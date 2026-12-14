@@ -1,0 +1,1756 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <link rel="icon" href="icons/app-192.png" />
+  <link rel="apple-touch-icon" href="icons/app-192.png" />
+  <title>준의 업무비서</title>
+  <script src="update.js"></script>
+  <style>
+    :root {
+      --bg: #f3f5f8;
+      --surface: #ffffff;
+      --text: #111827;
+      --subtext: #4b5563;
+      --border: #d1d5db;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --success: #15803d;
+      --success-soft: #f0fdf4;
+      --danger: #b91c1c;
+      --danger-soft: #fef2f2;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "맑은 고딕", sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-size: 17px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    .update-banner {
+      display: none;
+      background: #1e3a8a;
+      color: #ffffff;
+      padding: 12px 16px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .update-banner.show {
+      display: flex;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      display: none;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .topbar-title {
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .sample-tag {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--warn);
+      background: var(--warn-soft);
+      border: 1px solid #fcd34d;
+      padding: 2px 8px;
+      border-radius: 999px;
+      display: inline-block;
+      vertical-align: middle;
+    }
+
+    .main-content {
+      flex: 1;
+      padding: 16px 14px 96px;
+      max-width: 1240px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* 좁은 화면(폴드 커버 ~400px): 하단 탭 4개 */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      height: 72px;
+      z-index: 30;
+    }
+
+    .nav-btn {
+      background: none;
+      border: none;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--subtext);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      cursor: pointer;
+    }
+
+    .nav-btn.active {
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .nav-icon {
+      font-size: 19px;
+      line-height: 1;
+    }
+
+    /* 폴드 펼친 화면(700px+): 왼쪽 좁은 메뉴 + 2단 배치 */
+    @media (min-width: 700px) {
+      .app-shell {
+        flex-direction: row;
+      }
+
+      .topbar {
+        display: none;
+      }
+
+      .sidebar {
+        display: flex;
+        flex-direction: column;
+        width: 210px;
+        flex-shrink: 0;
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        padding: 20px 12px;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+      }
+
+      .sidebar-header {
+        font-size: 19px;
+        font-weight: 800;
+        margin-bottom: 20px;
+        padding: 0 6px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .side-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .side-btn {
+        background: none;
+        border: none;
+        border-radius: 12px;
+        padding: 13px 12px;
+        font-size: 17px;
+        font-weight: 700;
+        color: var(--subtext);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .side-btn.active {
+        background: var(--primary-soft);
+        color: var(--primary);
+      }
+
+      .bottom-nav {
+        display: none;
+      }
+
+      .main-content {
+        padding: 22px 24px 44px;
+      }
+
+      .two-col-fold {
+        display: grid;
+        grid-template-columns: 1fr 1.15fr;
+        gap: 16px;
+        align-items: start;
+      }
+    }
+
+    /* 폴드 펼침(700~1099px): 왼쪽 메뉴를 아이콘형으로 좁혀 본문 2단 공간 확보 (Claude 보정) */
+    @media (min-width: 700px) and (max-width: 1099px) {
+      .sidebar { width: 84px; padding: 16px 6px; }
+      .sidebar-header { display: none; }
+      .side-btn { flex-direction: column; gap: 4px; padding: 10px 4px; font-size: 13px; text-align: center; line-height: 1.25; }
+      .side-btn .nav-icon { font-size: 22px; }
+      .main-content { padding: 18px 16px 40px; }
+      .two-col-fold { grid-template-columns: 1fr 1fr; gap: 12px; }
+    }
+
+    /* PC(1280px+): 더 넓은 2단 배치 */
+    @media (min-width: 1280px) {
+      .sidebar {
+        width: 245px;
+        padding: 24px 16px;
+      }
+
+      .two-col-fold {
+        grid-template-columns: 420px 1fr;
+        gap: 22px;
+      }
+    }
+
+    .screen {
+      display: none;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .section-title {
+      font-size: 22px;
+      font-weight: 800;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .card-highlight {
+      border: 2px solid #93c5fd;
+      background: #f8fbff;
+    }
+
+    .card-title {
+      font-size: 18px;
+      font-weight: 800;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .muted {
+      color: var(--subtext);
+      font-size: 14px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .badge-ok {
+      background: var(--success-soft);
+      color: var(--success);
+    }
+
+    .badge-stop {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+
+    .badge-type {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .seg-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: #e5e7eb;
+      padding: 4px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+      gap: 4px;
+    }
+
+    .seg-tabs.two-col {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      padding: 10px 8px;
+      border-radius: 9px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--subtext);
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--primary);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .mini-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+
+    .dot-ok {
+      color: var(--success);
+      font-weight: 800;
+    }
+
+    .dot-stop {
+      color: var(--danger);
+      font-weight: 800;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 16px;
+      font-weight: 700;
+      padding: 10px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      min-height: 46px;
+    }
+
+    .btn-sm {
+      padding: 7px 11px;
+      font-size: 14px;
+      min-height: 38px;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-danger {
+      background: var(--danger-soft);
+      border-color: #fecaca;
+      color: var(--danger);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn-row .btn {
+      flex: 1;
+      min-width: 82px;
+    }
+
+    /* 달력 */
+    .cal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .cal-month-title {
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      text-align: center;
+    }
+
+    .cal-dow {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--subtext);
+      padding-bottom: 4px;
+    }
+
+    .cal-dow.sun { color: var(--danger); }
+    .cal-dow.sat { color: var(--primary); }
+
+    .cal-day {
+      border: 1px solid transparent;
+      background: none;
+      border-radius: 10px;
+      height: 46px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      color: var(--text);
+    }
+
+    .cal-day:hover {
+      background: #f3f4f6;
+    }
+
+    .cal-day.selected {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .cal-day.today {
+      border-color: var(--primary);
+    }
+
+    .cal-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--primary);
+    }
+
+    .cal-day.selected .cal-dot {
+      background: #ffffff;
+    }
+
+    .proposal-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px;
+      margin-top: 10px;
+    }
+
+    .origin-box {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: #f9fafb;
+      border-left: 4px solid var(--primary);
+      border-radius: 6px;
+      font-size: 15px;
+      color: var(--subtext);
+    }
+
+    .origin-box.open {
+      display: block;
+    }
+
+    .todo-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid #e5e7eb;
+    }
+
+    .todo-row:last-child {
+      border-bottom: none;
+    }
+
+    .todo-check {
+      width: 24px;
+      height: 24px;
+      margin-top: 3px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .todo-done {
+      text-decoration: line-through;
+      color: var(--subtext);
+    }
+
+    /* 날짜별 통합 카드 */
+    .flow-line {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 11px 12px;
+      margin: 8px 0 10px;
+      font-size: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .final-line {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 10px;
+    }
+
+    /* AI 대화 */
+    .chat-box {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 380px;
+      overflow-y: auto;
+      padding: 4px 0 12px;
+    }
+
+    .msg {
+      padding: 12px 14px;
+      border-radius: 12px;
+      max-width: 90%;
+      font-size: 16px;
+    }
+
+    .msg-user {
+      align-self: flex-end;
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .msg-ai {
+      align-self: flex-start;
+      background: #f3f4f6;
+      border: 1px solid var(--border);
+      color: var(--text);
+      width: 100%;
+      max-width: 100%;
+    }
+
+    .confirm-box {
+      background: var(--surface);
+      border: 2px solid #93c5fd;
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 8px;
+    }
+
+    .candidate-btn {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-top: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .candidate-btn:hover {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .input {
+      flex: 1;
+      height: 48px;
+      padding: 0 14px;
+      font-size: 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .chip-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .chip-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .date-group-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--subtext);
+      margin: 14px 0 8px;
+    }
+
+    .tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .chip {
+      background: #f3f4f6;
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 15px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chip button {
+      border: none;
+      background: none;
+      font-weight: 800;
+      color: var(--danger);
+      cursor: pointer;
+      font-size: 16px;
+    }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid #e5e7eb;
+    }
+
+    .switch-row:last-child {
+      border-bottom: none;
+    }
+
+    .toggle-switch {
+      width: 54px;
+      height: 30px;
+      appearance: none;
+      background: #cbd5e1;
+      border-radius: 999px;
+      position: relative;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .toggle-switch:checked {
+      background: var(--primary);
+    }
+
+    .toggle-switch::after {
+      content: "";
+      width: 24px;
+      height: 24px;
+      background: #ffffff;
+      border-radius: 50%;
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      transition: 0.2s;
+    }
+
+    .toggle-switch:checked::after {
+      left: 27px;
+    }
+
+    .radio-option {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-top: 8px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    .radio-option input {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--primary);
+    }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 20px;
+      width: 100%;
+      max-width: 460px;
+    }
+
+    .modal-box label {
+      display: block;
+      font-weight: 700;
+      margin: 12px 0 6px;
+    }
+    /* === v0.9: 홈 대시보드 + A스타일 그림 타일 === */
+    .nav-img { width:28px; height:28px; display:inline-block; vertical-align:middle; mix-blend-mode:multiply; }
+    .tile-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px; }
+    @media (min-width:700px){ .tile-grid{ grid-template-columns:repeat(6,1fr); } }
+    .tile { background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:10px 6px 12px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:4px; transition:transform .12s, box-shadow .12s; font-family:inherit; }
+    .tile:hover { transform:translateY(-2px); box-shadow:0 6px 16px rgba(29,78,216,.12); border-color:#bfdbfe; }
+    .tile:active { transform:scale(.97); }
+    .tile img { width:78%; max-width:110px; aspect-ratio:1; display:block; mix-blend-mode:multiply; }
+    .tile-label { font-size:15px; font-weight:800; color:var(--text); }
+    .tile-sub { font-size:13px; font-weight:700; color:var(--primary); }
+    .home-grid { display:grid; grid-template-columns:1fr; gap:14px; }
+    @media (min-width:700px){ .home-grid{ grid-template-columns:1fr 1fr; align-items:start; } }
+    .home-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--border); }
+    .home-row:last-child { border-bottom:none; }
+    .ub-btn { flex-shrink:0; }
+  </style>
+</head>
+<body>
+  <!-- 새 버전 안내 배너 -->
+  <div id="update-banner" class="update-banner">
+    <span class="ub-text"></span>
+    <button class="btn btn-sm btn-primary ub-btn" onclick="Updater.apply()">지금 적용</button>
+  </div>
+
+  <div class="app-shell">
+    <!-- 좁은 화면 상단바 (수집 상태 중복 표시 제거) -->
+    <header class="topbar">
+      <div class="topbar-title">준의 업무비서 <span class="sample-tag">예시</span></div>
+      <span class="badge badge-type" id="top-ai-badge">Claude</span>
+    </header>
+
+    <!-- 넓은 화면 왼쪽 메뉴 -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <span>준의 업무비서</span>
+        <span class="sample-tag">예시</span>
+      </div>
+      <nav class="side-nav">
+        <button class="side-btn active" data-screen="home" onclick="switchScreen('home')">
+          <span class="nav-icon">🏠</span> 홈
+        </button>
+        <button class="side-btn" data-screen="work" onclick="switchScreen('work')">
+          <span class="nav-icon"><img class="nav-img" src="icons/A_work.png" alt=""></span> 오늘 업무 (<span id="side-pending-cnt">2</span>)
+        </button>
+        <button class="side-btn" data-screen="ai" onclick="switchScreen('ai')">
+          <span class="nav-icon"><img class="nav-img" src="icons/A_ai.png" alt=""></span> AI와 대화하기
+        </button>
+        <button class="side-btn" data-screen="archive" onclick="switchScreen('archive')">
+          <span class="nav-icon"><img class="nav-img" src="icons/A_archive.png" alt=""></span> 보관함
+        </button>
+        <button class="side-btn" data-screen="settings" onclick="switchScreen('settings')">
+          <span class="nav-icon"><img class="nav-img" src="icons/A_settings.png" alt=""></span> 설정
+        </button>
+      </nav>
+    </aside>
+
+    <!-- 메인 -->
+    <main class="main-content">
+      <!-- 0. 홈 (대시보드) -->
+      <section id="screen-home" class="screen active">
+        <div class="section-header">
+          <div class="section-title"><span id="home-date">오늘</span> <span class="sample-tag">예시 데이터</span></div>
+          <div class="mini-status"><span class="dot-ok">●문자</span> <span class="dot-ok">●카톡</span> <span class="dot-stop">●통화</span></div>
+        </div>
+        <div class="tile-grid">
+          <button class="tile" onclick="switchScreen('work')"><img src="icons/A_approve.png" alt=""><span class="tile-label">승인 대기</span><span class="tile-sub" id="home-pending">0건</span></button>
+          <button class="tile" onclick="switchScreen('work')"><img src="icons/A_work.png" alt=""><span class="tile-label">오늘 업무</span><span class="tile-sub" id="home-today">0/0</span></button>
+          <button class="tile" onclick="switchScreen('ai'); setAiSub('summary')"><img src="icons/A_merge.png" alt=""><span class="tile-label">날짜별 통합</span><span class="tile-sub" id="home-merged">0건</span></button>
+          <button class="tile" onclick="switchScreen('ai'); setAiSub('chat')"><img src="icons/A_ai.png" alt=""><span class="tile-label">AI 대화</span><span class="tile-sub">질문하기</span></button>
+          <button class="tile" onclick="switchScreen('archive')"><img src="icons/A_archive.png" alt=""><span class="tile-label">보관함</span><span class="tile-sub" id="home-archive">0건</span></button>
+          <button class="tile" onclick="switchScreen('settings')"><img src="icons/A_settings.png" alt=""><span class="tile-label">설정</span><span class="tile-sub" id="home-version">v</span></button>
+        </div>
+        <div class="home-grid">
+          <div>
+            <div class="card">
+              <div class="card-title">승인 대기 <a href="#" class="muted" onclick="switchScreen('work');return false;" style="float:right">전체 보기 ▶</a></div>
+              <div id="home-pending-list"></div>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <div class="card-title">오늘 업무</div>
+              <div id="home-today-list"></div>
+            </div>
+            <div class="card">
+              <div class="card-title">날짜별 통합 (최종만)</div>
+              <div id="home-merged-list"></div>
+            </div>
+            <div class="card">
+              <div class="card-title">AI 빠른 질문</div>
+              <div class="input-row">
+                <input type="text" id="home-quick" class="input" placeholder="예: 이번 주 A상사 건 정리해줘" onkeydown="if(event.key==='Enter') homeQuickAsk()" />
+                <button class="btn btn-primary" onclick="homeQuickAsk()">질문</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 1. 오늘 업무 -->
+      <section id="screen-work" class="screen">
+        <div class="section-header">
+          <div class="section-title">오늘 업무 <span class="sample-tag">예시 데이터</span></div>
+          <div class="mini-status">
+            <span class="dot-ok">●문자</span>
+            <span class="dot-ok">●카톡</span>
+            <span class="dot-stop">●통화</span>
+          </div>
+        </div>
+
+        <div class="seg-tabs">
+          <button class="seg-btn active" data-period="today" onclick="setWorkPeriod('today')">오늘</button>
+          <button class="seg-btn" data-period="week" onclick="setWorkPeriod('week')">주간</button>
+          <button class="seg-btn" data-period="month" onclick="setWorkPeriod('month')">월간</button>
+        </div>
+
+        <div class="two-col-fold">
+          <div>
+            <!-- 달력 -->
+            <div class="card">
+              <div class="cal-header">
+                <button class="btn btn-sm" onclick="moveMonth(-1)">◀ 이전 달</button>
+                <div class="cal-month-title" id="cal-title">2026년 12월</div>
+                <button class="btn btn-sm" onclick="moveMonth(1)">다음 달 ▶</button>
+              </div>
+              <div class="cal-grid" id="cal-grid"></div>
+            </div>
+
+            <!-- 승인 대기 묶음 -->
+            <div class="card card-highlight">
+              <div class="card-title">
+                <span>✨ 승인 대기 (<span id="pending-cnt">2</span>건) <span class="sample-tag">예시</span></span>
+                <button class="btn btn-sm" id="toggle-pending-btn" onclick="togglePendingBox()">접기</button>
+              </div>
+              <div id="pending-list"></div>
+            </div>
+          </div>
+
+          <!-- 선택 날짜 / 기간 업무 -->
+          <div class="card">
+            <div class="card-title">
+              <span id="work-list-title">2026-12-14 업무 목록</span>
+              <span class="sample-tag">예시</span>
+            </div>
+            <div id="approved-work-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. AI와 대화하기 -->
+      <section id="screen-ai" class="screen">
+        <div class="section-header">
+          <div class="section-title">AI와 대화하기 <span class="sample-tag">예시</span></div>
+          <span class="badge badge-type" id="ai-current-badge">현재 AI: Claude</span>
+        </div>
+
+        <div class="seg-tabs two-col">
+          <button class="seg-btn active" data-aisub="chat" onclick="setAiSub('chat')">대화</button>
+          <button class="seg-btn" data-aisub="summary" onclick="setAiSub('summary')">날짜별 통합</button>
+        </div>
+
+        <!-- 하위 탭 1: 대화 -->
+        <div id="ai-sub-chat" class="card">
+          <div class="filter-row">
+            <button class="chip-btn active" onclick="runPresetNormal()">예시: 정상 등록 요청</button>
+            <button class="chip-btn" onclick="runPresetAmbiguous()">예시: 애매한 대상 선택</button>
+          </div>
+          <div class="chat-box" id="chat-box">
+            <div class="msg msg-ai">
+              <strong>[예시]</strong> "A상사 건과 B물류 건 변경된 수량을 업무 일정에 올려라"처럼 입력해 보세요. 확인 후에만 일정에 등록합니다.
+            </div>
+          </div>
+          <div class="input-row">
+            <input type="text" id="chat-input" class="input" placeholder="예: A상사 건과 B물류 건 변경된 수량을 업무 일정에 올려라" onkeydown="if(event.key==='Enter') handleChatSend()" />
+            <button class="btn btn-primary" onclick="handleChatSend()">전송</button>
+          </div>
+        </div>
+
+        <!-- 하위 탭 2: 날짜별 통합 -->
+        <div id="ai-sub-summary" style="display:none;">
+          <div class="card" style="padding:12px 16px;">
+            <div class="cal-header" style="margin-bottom:0;">
+              <button class="btn btn-sm" onclick="moveIntegratedDate(-1)">◀ 이전 날짜</button>
+              <strong style="font-size:18px;" id="integrated-date-label">2026-12-14 (예시)</strong>
+              <button class="btn btn-sm" onclick="moveIntegratedDate(1)">다음 날짜 ▶</button>
+            </div>
+          </div>
+          <div id="integrated-cards"></div>
+        </div>
+      </section>
+
+      <!-- 3. 보관함 (단순화: 단일 목록 + 필터 칩 + 검색창 1개) -->
+      <section id="screen-archive" class="screen">
+        <div class="section-header">
+          <div class="section-title">보관함 <span class="sample-tag">예시 데이터</span></div>
+        </div>
+
+        <div class="filter-row" id="archive-chips">
+          <button class="chip-btn active" data-arch="all" onclick="setArchiveFilter('all')">전체</button>
+          <button class="chip-btn" data-arch="문자" onclick="setArchiveFilter('문자')">💬 문자</button>
+          <button class="chip-btn" data-arch="카톡" onclick="setArchiveFilter('카톡')">💛 카톡</button>
+          <button class="chip-btn" data-arch="통화" onclick="setArchiveFilter('통화')">📞 통화</button>
+          <button class="chip-btn" data-arch="완료" onclick="setArchiveFilter('완료')">완료</button>
+          <button class="chip-btn" data-arch="거절" onclick="setArchiveFilter('거절')">거절</button>
+        </div>
+
+        <div style="margin-bottom:12px;">
+          <input type="text" id="archive-search" class="input" style="width:100%;" placeholder="거래처·제품·내용 검색" oninput="renderArchive()" />
+        </div>
+
+        <div id="archive-grouped-list"></div>
+      </section>
+
+      <!-- 4. 설정 -->
+      <section id="screen-settings" class="screen">
+        <div class="section-header">
+          <div class="section-title">설정 <span class="sample-tag">예시</span></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">AI 선택</div>
+          <label class="radio-option">
+            <input type="radio" name="aiSelect" value="Claude" checked onchange="changeAI(this.value)" />
+            Claude (기본)
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="aiSelect" value="Gemini" onchange="changeAI(this.value)" />
+            Gemini
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="aiSelect" value="GPT" onchange="changeAI(this.value)" />
+            GPT
+          </label>
+        </div>
+
+        <div class="card">
+          <div class="card-title">제외 번호 · 카톡방 <span class="sample-tag">예시</span></div>
+          <div class="input-row">
+            <input type="text" id="exclude-input" class="input" placeholder="제외 번호 또는 카톡방 입력" />
+            <button class="btn btn-primary" onclick="addExclude()">추가</button>
+          </div>
+          <div class="tag-list" id="exclude-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">기기 및 동기화 <span class="sample-tag">예시</span></div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <div><strong>갤럭시 Z Fold6</strong> · <span class="muted">윈도우 PC</span></div>
+            <span class="badge badge-ok">동기화 정상</span>
+          </div>
+          <div class="muted" id="sync-status-text">마지막 동기화: 2026-12-14 11:35</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">버전</div>
+          <div class="switch-row">
+            <div>
+              <strong>자동 업데이트</strong>
+              <div class="muted">켜짐: 새 버전을 스스로 받아 적용 / 꺼짐: 안내만</div>
+            </div>
+            <input type="checkbox" class="toggle-switch" id="auto-update-switch" checked onchange="toggleAutoUpdate()" />
+          </div>
+          <div style="margin-top:10px; display:flex; flex-direction:column; gap:6px;">
+            <div>비서 앱 현재 버전: <strong id="app-version-text">v</strong></div>
+            <div>수집 앱 버전: <strong id="collector-ver-text">v0.5.0 (자동 확인됨 · 예시)</strong></div>
+            <div class="muted" id="last-check-text">마지막 확인: -</div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm btn-primary" onclick="Updater.check(true)">지금 업데이트 확인</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 좁은 화면 하단 탭 4개 -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-screen="home" onclick="switchScreen('home')">
+        <span class="nav-icon">🏠</span>
+        <span>홈</span>
+      </button>
+      <button class="nav-btn" data-screen="work" onclick="switchScreen('work')">
+        <span class="nav-icon"><img class="nav-img" src="icons/A_work.png" alt=""></span>
+        <span>업무(<span id="bot-pending-cnt">2</span>)</span>
+      </button>
+      <button class="nav-btn" data-screen="ai" onclick="switchScreen('ai')">
+        <span class="nav-icon"><img class="nav-img" src="icons/A_ai.png" alt=""></span>
+        <span>AI대화</span>
+      </button>
+      <button class="nav-btn" data-screen="archive" onclick="switchScreen('archive')">
+        <span class="nav-icon"><img class="nav-img" src="icons/A_archive.png" alt=""></span>
+        <span>보관함</span>
+      </button>
+      <button class="nav-btn" data-screen="settings" onclick="switchScreen('settings')">
+        <span class="nav-icon"><img class="nav-img" src="icons/A_settings.png" alt=""></span>
+        <span>설정</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 수정 모달 (제안 승인 / AI 대화 등록 공용) -->
+  <div id="edit-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-title">내용 수정 후 등록</div>
+      <label for="edit-vendor">거래처</label>
+      <input type="text" id="edit-vendor" class="input" style="width:100%;" />
+      <label for="edit-summary">업무 내용</label>
+      <input type="text" id="edit-summary" class="input" style="width:100%;" />
+      <label for="edit-date">날짜</label>
+      <input type="date" id="edit-date" class="input" style="width:100%;" />
+      <div class="btn-row" style="margin-top:16px;">
+        <button class="btn" onclick="closeEditModal()">취소</button>
+        <button class="btn btn-primary" onclick="confirmEditedItem()">수정 후 등록</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 가상 예시 데이터
+    let pendingProposals = [
+      {
+        id: 1,
+        channel: "카톡",
+        icon: "💛",
+        type: "발주",
+        vendor: "C건설 (예시)",
+        summary: "제품B 10개 납품 요청",
+        date: "2026-12-16",
+        origin: "[카톡 / C건설] 제품B 10개 12/16까지 부탁드립니다."
+      },
+      {
+        id: 2,
+        channel: "통화",
+        icon: "📞",
+        type: "일정 변경",
+        vendor: "D건재 (예시)",
+        summary: "제품C 25개 출고 12/18 → 12/19 변경",
+        date: "2026-12-19",
+        origin: "[통화 녹음] D건재: 18일 출고 건 19일로 하루 미뤄주세요."
+      }
+    ];
+
+    let approvedTasks = [
+      { id: 101, vendor: "A상사 (예시)", summary: "제품A 30개 거래명세서 발행", date: "2026-12-14", done: false },
+      { id: 102, vendor: "B물류 (예시)", summary: "오전 배차 확정", date: "2026-12-14", done: true },
+      { id: 103, vendor: "D건재 (예시)", summary: "제품C 20개 납품 일정 확인", date: "2026-12-18", done: false }
+    ];
+
+    let rejectedItems = [
+      {
+        id: 201,
+        channel: "문자",
+        icon: "💬",
+        vendor: "C건설 (예시)",
+        summary: "제품A 5개 단가 문의 (거절됨 · 예시)",
+        date: "2026-12-13",
+        origin: "[문자] 제품A 5개 단가만 먼저 알려주세요."
+      }
+    ];
+
+    let archiveLogs = [
+      { id: 301, channel: "카톡", icon: "💛", vendor: "A상사 (예시)", date: "2026-12-14", time: "10:12", text: "제품A 40개 요청 (예시)" },
+      { id: 302, channel: "통화", icon: "📞", vendor: "A상사 (예시)", date: "2026-12-14", time: "10:40", text: "제품A 50개로 변경 (예시)" },
+      { id: 303, channel: "문자", icon: "💬", vendor: "A상사 (예시)", date: "2026-12-14", time: "11:05", text: "제품A 50개 12/15 출고 확정 (예시)" },
+      { id: 304, channel: "카톡", icon: "💛", vendor: "B물류 (예시)", date: "2026-12-14", time: "09:20", text: "상차 수량 20개 → 30개 변경 (예시)" }
+    ];
+
+    // 날짜별 통합 카드 데이터 (날짜별 묶음)
+    const integratedByDate = {
+      "2026-12-14": [
+        {
+          id: "int-1",
+          vendor: "A상사 (예시)",
+          title: "A상사 · 제품A 발주 건 (예시)",
+          steps: [
+            { icon: "💛", time: "10:12", ch: "카톡", text: "40개 요청" },
+            { icon: "📞", time: "10:40", ch: "통화", text: "50개로 변경" },
+            { icon: "💬", time: "11:05", ch: "문자", text: "확정" }
+          ],
+          finalText: "최종: 50개, 12/15 출고",
+          targetDate: "2026-12-15",
+          summary: "제품A 50개 출고"
+        },
+        {
+          id: "int-2",
+          vendor: "B물류 (예시)",
+          title: "B물류 · 제품B 상차 수량 변경 건 (예시)",
+          steps: [
+            { icon: "💛", time: "09:20", ch: "카톡", text: "20개 요청" },
+            { icon: "📞", time: "09:55", ch: "통화", text: "30개로 변경" }
+          ],
+          finalText: "최종: 30개, 12/14 상차",
+          targetDate: "2026-12-14",
+          summary: "제품B 30개 상차 변경"
+        }
+      ],
+      "2026-12-15": [
+        {
+          id: "int-3",
+          vendor: "C건설 (예시)",
+          title: "C건설 · 제품B 납품 건 (예시)",
+          steps: [
+            { icon: "💬", time: "13:10", ch: "문자", text: "15개 요청" },
+            { icon: "💛", time: "14:05", ch: "카톡", text: "20개로 변경" }
+          ],
+          finalText: "최종: 20개, 12/16 출고",
+          targetDate: "2026-12-16",
+          summary: "제품B 20개 출고"
+        }
+      ]
+    };
+
+    const integratedDates = Object.keys(integratedByDate).sort();
+    let integratedIdx = 0;
+
+    // AI 대화 변경 후보 풀
+    const changeCandidates = {
+      normal: [
+        { cid: "c1", vendor: "A상사 (예시)", before: "40개", after: "50개", summary: "제품A 50개 출고", date: "2026-12-15" },
+        { cid: "c2", vendor: "B물류 (예시)", before: "20개", after: "30개", summary: "제품B 30개 상차 변경", date: "2026-12-14" }
+      ],
+      ambiguous: [
+        { cid: "a1", vendor: "A상사 (예시)", before: "40개", after: "50개", summary: "제품A 50개 출고 (10:40 통화 건)", date: "2026-12-15" },
+        { cid: "a2", vendor: "A상사 (예시)", before: "10개", after: "15개", summary: "제품C 15개 추가 납품 (11:20 카톡 건)", date: "2026-12-17" }
+      ]
+    };
+
+    let excludes = ["가족 단톡방 (예시)", "010-1234-5678 (예시)"];
+
+    // UI 상태
+    let calYear = 2026;
+    let calMonth = 11; // 12월
+    let selectedDate = "2026-12-14";
+    let workPeriod = "today";
+    let pendingCollapsed = false;
+    let archiveFilter = "all";
+    let editContext = null; // { mode: 'proposal'|'chatConfirm', id or data }
+
+    function switchScreen(name) {
+      if (name === "home") setTimeout(renderHome, 0);
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.getElementById("screen-" + name).classList.add("active");
+      document.querySelectorAll("[data-screen]").forEach(b => {
+        b.classList.toggle("active", b.dataset.screen === name);
+      });
+    }
+
+    // 1. 오늘 업무
+    function renderPending() {
+      setTimeout(renderHome, 0);
+      const cnt = pendingProposals.length;
+      document.getElementById("pending-cnt").textContent = cnt;
+      document.getElementById("side-pending-cnt").textContent = cnt;
+      document.getElementById("bot-pending-cnt").textContent = cnt;
+
+      const box = document.getElementById("pending-list");
+      box.style.display = pendingCollapsed ? "none" : "block";
+      if (cnt === 0) {
+        box.innerHTML = `<div class="muted" style="padding:8px 0;">승인 대기 항목이 없습니다.</div>`;
+        return;
+      }
+
+      box.innerHTML = pendingProposals.map(p => `
+        <div class="proposal-item">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <strong>${p.icon} ${p.channel} · ${p.vendor}</strong>
+            <span class="badge badge-type">${p.type}</span>
+          </div>
+          <div style="font-weight:800; font-size:17px;">${p.summary}</div>
+          <div class="muted">날짜: ${p.date}</div>
+          <div id="p-orig-${p.id}" class="origin-box">${p.origin}</div>
+          <div class="btn-row">
+            <button class="btn btn-sm" onclick="togglePOrigin(${p.id})">원문</button>
+            <button class="btn btn-sm btn-primary" onclick="approveProposal(${p.id})">승인</button>
+            <button class="btn btn-sm" onclick="openEditProposal(${p.id})">수정</button>
+            <button class="btn btn-sm btn-danger" onclick="rejectProposal(${p.id})">거절</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function togglePendingBox() {
+      pendingCollapsed = !pendingCollapsed;
+      document.getElementById("toggle-pending-btn").textContent = pendingCollapsed ? "펼치기" : "접기";
+      renderPending();
+    }
+
+    function togglePOrigin(id) {
+      document.getElementById("p-orig-" + id).classList.toggle("open");
+    }
+
+    function addTaskToCalendar(vendor, summary, date) {
+      approvedTasks.unshift({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        vendor,
+        summary,
+        date,
+        done: false
+      });
+      selectedDate = date;
+      const parts = date.split("-");
+      calYear = parseInt(parts[0], 10);
+      calMonth = parseInt(parts[1], 10) - 1;
+      renderCalendar();
+      renderWorkList();
+      renderArchive();
+    }
+
+    function approveProposal(id) {
+      const p = pendingProposals.find(item => item.id === id);
+      if (!p) return;
+      addTaskToCalendar(p.vendor, p.summary, p.date);
+      pendingProposals = pendingProposals.filter(item => item.id !== id);
+      renderPending();
+    }
+
+    function rejectProposal(id) {
+      const p = pendingProposals.find(item => item.id === id);
+      if (!p) return;
+      rejectedItems.unshift({
+        id: Date.now(),
+        channel: p.channel,
+        icon: p.icon,
+        vendor: p.vendor,
+        summary: p.summary + " (거절됨)",
+        date: p.date,
+        origin: p.origin
+      });
+      pendingProposals = pendingProposals.filter(item => item.id !== id);
+      renderPending();
+      renderArchive();
+    }
+
+    function openEditProposal(id) {
+      const p = pendingProposals.find(item => item.id === id);
+      if (!p) return;
+      editContext = { mode: "proposal", id };
+      document.getElementById("edit-vendor").value = p.vendor;
+      document.getElementById("edit-summary").value = p.summary;
+      document.getElementById("edit-date").value = p.date;
+      document.getElementById("edit-modal").classList.add("open");
+    }
+
+    function closeEditModal() {
+      editContext = null;
+      document.getElementById("edit-modal").classList.remove("open");
+    }
+
+    function confirmEditedItem() {
+      if (!editContext) return;
+      const v = document.getElementById("edit-vendor").value.trim();
+      const s = document.getElementById("edit-summary").value.trim();
+      const d = document.getElementById("edit-date").value;
+
+      if (editContext.mode === "proposal") {
+        const p = pendingProposals.find(item => item.id === editContext.id);
+        if (p) {
+          addTaskToCalendar(v || p.vendor, s || p.summary, d || p.date);
+          pendingProposals = pendingProposals.filter(item => item.id !== p.id);
+          renderPending();
+        }
+      } else if (editContext.mode === "chatConfirm") {
+        const item = editContext.item;
+        const finalV = v || item.vendor;
+        const finalS = s || item.summary;
+        const finalD = d || item.date;
+        addTaskToCalendar(finalV, finalS, finalD);
+        appendAiMessage(`등록 완료, ${finalD.slice(5).replace("-", "/")} 달력에 표시했습니다. (${finalV} · ${finalS})`);
+      }
+      closeEditModal();
+    }
+
+    function formatDate(y, mZero, d) {
+      return `${y}-${String(mZero + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    }
+
+    function moveMonth(delta) {
+      calMonth += delta;
+      if (calMonth < 0) { calMonth = 11; calYear -= 1; }
+      else if (calMonth > 11) { calMonth = 0; calYear += 1; }
+      renderCalendar();
+    }
+
+    function selectCalDate(dateStr) {
+      selectedDate = dateStr;
+      workPeriod = "today";
+      document.querySelectorAll("[data-period]").forEach(b => b.classList.toggle("active", b.dataset.period === "today"));
+      renderCalendar();
+      renderWorkList();
+    }
+
+    function renderCalendar() {
+      document.getElementById("cal-title").textContent = `${calYear}년 ${calMonth + 1}월`;
+      const grid = document.getElementById("cal-grid");
+      const dows = ["일", "월", "화", "수", "목", "금", "토"];
+      let html = dows.map((d, i) => `<div class="cal-dow ${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${d}</div>`).join("");
+
+      const firstDay = new Date(calYear, calMonth, 1).getDay();
+      const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+      for (let i = 0; i < firstDay; i++) html += `<div></div>`;
+
+      const taskDates = new Set(approvedTasks.map(t => t.date));
+      for (let d = 1; d <= daysInMonth; d++) {
+        const ds = formatDate(calYear, calMonth, d);
+        html += `
+          <button class="cal-day ${ds === selectedDate ? "selected" : ""} ${ds === "2026-12-14" ? "today" : ""}" onclick="selectCalDate('${ds}')">
+            <span>${d}</span>
+            ${taskDates.has(ds) ? `<span class="cal-dot"></span>` : `<span style="height:6px;"></span>`}
+          </button>
+        `;
+      }
+      grid.innerHTML = html;
+    }
+
+    function setWorkPeriod(period) {
+      workPeriod = period;
+      document.querySelectorAll("[data-period]").forEach(b => b.classList.toggle("active", b.dataset.period === period));
+      renderWorkList();
+    }
+
+    function renderWorkList() {
+      const titleEl = document.getElementById("work-list-title");
+      const listEl = document.getElementById("approved-work-list");
+      let list = [];
+      if (workPeriod === "today") {
+        titleEl.textContent = `${selectedDate} 업무`;
+        list = approvedTasks.filter(t => t.date === selectedDate);
+      } else if (workPeriod === "week") {
+        titleEl.textContent = `주간 업무 (12/14 ~ 12/20)`;
+        list = approvedTasks.filter(t => t.date >= "2026-12-14" && t.date <= "2026-12-20");
+      } else {
+        const prefix = `${calYear}-${String(calMonth + 1).padStart(2, "0")}`;
+        titleEl.textContent = `${calYear}년 ${calMonth + 1}월 업무`;
+        list = approvedTasks.filter(t => t.date.startsWith(prefix));
+      }
+
+      if (list.length === 0) {
+        listEl.innerHTML = `<div class="muted" style="padding:16px 0; text-align:center;">등록된 업무가 없습니다.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = list.map(t => `
+        <div class="todo-row">
+          <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${t.id})" />
+          <div style="flex:1;">
+            <div style="font-weight:800;">${t.vendor} <span class="muted" style="font-weight:400;">· ${t.date}</span></div>
+            <div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${t.summary}</div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function toggleTaskDone(id) {
+      const t = approvedTasks.find(item => item.id === id);
+      if (t) {
+        t.done = !t.done;
+        renderWorkList();
+        renderArchive();
+      }
+    }
+
+    // 2. AI와 대화하기 - 하위 탭 & 날짜별 통합
+    function setAiSub(sub) {
+      document.querySelectorAll("[data-aisub]").forEach(b => b.classList.toggle("active", b.dataset.aisub === sub));
+      document.getElementById("ai-sub-chat").style.display = sub === "chat" ? "block" : "none";
+      document.getElementById("ai-sub-summary").style.display = sub === "summary" ? "block" : "none";
+      if (sub === "summary") renderIntegratedCards();
+    }
+
+    function moveIntegratedDate(delta) {
+      integratedIdx = (integratedIdx + delta + integratedDates.length) % integratedDates.length;
+      renderIntegratedCards();
+    }
+
+    function renderIntegratedCards() {
+      const dateStr = integratedDates[integratedIdx];
+      document.getElementById("integrated-date-label").textContent = `${dateStr} (예시)`;
+      const cards = integratedByDate[dateStr] || [];
+      const container = document.getElementById("integrated-cards");
+
+      if (cards.length === 0) {
+        container.innerHTML = `<div class="card muted" style="text-align:center;">통합 내역이 없습니다.</div>`;
+        return;
+      }
+
+      container.innerHTML = cards.map((c, idx) => `
+        <div class="card">
+          <div class="card-title">
+            <span>${c.title}</span>
+            <span class="sample-tag">예시</span>
+          </div>
+          <div class="flow-line">
+            ${c.steps.map(s => `<div>${s.icon} <strong>${s.time}</strong> ${s.ch} ${s.text}</div>`).join("")}
+          </div>
+          <div class="final-line">${c.finalText}</div>
+          <button class="btn btn-primary" style="width:100%;" onclick="registerIntegratedCard('${dateStr}', ${idx})">업무 일정에 등록</button>
+        </div>
+      `).join("");
+    }
+
+    function registerIntegratedCard(dateStr, idx) {
+      const c = integratedByDate[dateStr][idx];
+      if (!c) return;
+      addTaskToCalendar(c.vendor, c.summary, c.targetDate);
+      showToast(`"${c.vendor} · ${c.summary}"가 ${c.targetDate} 달력에 등록되었습니다.`);
+    }
+
+    // 2. AI 대화 - 확인 카드 및 애매한 대상 선택
+    function appendUserMessage(text) {
+      const box = document.getElementById("chat-box");
+      box.innerHTML += `<div class="msg msg-user">${text}</div>`;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function appendAiMessage(html) {
+      const box = document.getElementById("chat-box");
+      box.innerHTML += `<div class="msg msg-ai">${html}</div>`;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function runPresetNormal() {
+      document.getElementById("chat-input").value = "A상사 건과 B물류 건 변경된 수량을 업무 일정에 올려라";
+      handleChatSend("normal");
+    }
+
+    function runPresetAmbiguous() {
+      document.getElementById("chat-input").value = "A상사 건 변경된 수량 업무 일정에 올려줘";
+      handleChatSend("ambiguous");
+    }
+
+    function handleChatSend(forcedMode) {
+      const input = document.getElementById("chat-input");
+      const text = input.value.trim();
+      if (!text) return;
+      appendUserMessage(text);
+      input.value = "";
+
+      const isAmbiguous = forcedMode === "ambiguous" || (!forcedMode && text.includes("A상사") && !text.includes("B물류"));
+
+      if (isAmbiguous) {
+        const listHtml = changeCandidates.ambiguous.map((item, idx) => `
+          <button class="candidate-btn" onclick="selectAmbiguousCandidate(${idx})">
+            후보 ${idx + 1}: ${item.vendor} · ${item.summary} (${item.before} → ${item.after}, ${item.date})
+          </button>
+        `).join("");
+        appendAiMessage(`<strong>[예시]</strong> "A상사 건"에 해당하는 변경 건이 2개 있습니다. 등록할 건을 선택해 주세요.${listHtml}`);
+        return;
+      }
+
+      renderBatchConfirmCard(changeCandidates.normal);
+    }
+
+    function selectAmbiguousCandidate(idx) {
+      const chosen = changeCandidates.ambiguous[idx];
+      if (!chosen) return;
+      renderBatchConfirmCard([chosen]);
+    }
+
+    function renderBatchConfirmCard(items) {
+      const box = document.getElementById("chat-box");
+      const uid = "batch-" + Date.now();
+      const rowsHtml = items.map((it, i) => `
+        <div style="padding:8px 0; border-bottom:1px solid #e5e7eb;" id="${uid}-row-${i}">
+          <div><strong>${it.vendor}</strong> · <span class="muted">${it.date}</span></div>
+          <div>${it.summary} (${it.before} → <strong>${it.after}</strong>)</div>
+          <div class="btn-row" style="margin-top:8px;">
+            <button class="btn btn-sm btn-primary" onclick="confirmSingleBatchItem('${uid}', ${i}, ${JSON.stringify(it).replace(/"/g, "&quot;")})">등록</button>
+            <button class="btn btn-sm" onclick="editSingleBatchItem(${JSON.stringify(it).replace(/"/g, "&quot;")})">수정</button>
+            <button class="btn btn-sm btn-danger" onclick="cancelSingleBatchItem('${uid}', ${i})">취소</button>
+          </div>
+        </div>
+      `).join("");
+
+      box.innerHTML += `
+        <div class="msg msg-ai" id="${uid}">
+          <strong>[예시]</strong> 아래 ${items.length}건을 업무 일정에 등록할까요?
+          <div class="confirm-box">${rowsHtml}</div>
+        </div>
+      `;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function confirmSingleBatchItem(uid, idx, item) {
+      addTaskToCalendar(item.vendor, item.summary, item.date);
+      const row = document.getElementById(`${uid}-row-${idx}`);
+      if (row) {
+        row.innerHTML = `<span class="badge badge-ok">등록 완료</span> <strong>${item.vendor}</strong> · ${item.date} 달력에 표시`;
+      }
+      appendAiMessage(`등록 완료, ${item.date.slice(5).replace("-", "/")} 달력에 표시했습니다. (${item.vendor} · ${item.summary})`);
+    }
+
+    function editSingleBatchItem(item) {
+      editContext = { mode: "chatConfirm", item };
+      document.getElementById("edit-vendor").value = item.vendor;
+      document.getElementById("edit-summary").value = item.summary;
+      document.getElementById("edit-date").value = item.date;
+      document.getElementById("edit-modal").classList.add("open");
+    }
+
+    function cancelSingleBatchItem(uid, idx) {
+      const row = document.getElementById(`${uid}-row-${idx}`);
+      if (row) {
+        row.innerHTML = `<span class="muted">등록 취소됨</span>`;
+      }
+    }
+
+    // 3. 보관함 (단일 목록 + 필터 칩 + 검색창 1개 + 날짜별 그룹)
+    function setArchiveFilter(f) {
+      archiveFilter = f;
+      document.querySelectorAll("#archive-chips .chip-btn").forEach(b => b.classList.toggle("active", b.dataset.arch === f));
+      renderArchive();
+    }
+
+    function restoreRejectedItem(id) {
+      const idx = rejectedItems.findIndex(r => r.id === id);
+      if (idx === -1) return;
+      const item = rejectedItems[idx];
+      pendingProposals.unshift({
+        id: Date.now(),
+        channel: item.channel,
+        icon: item.icon,
+        type: "복구 제안",
+        vendor: item.vendor,
+        summary: item.summary.replace(" (거절됨 · 예시)", "").replace(" (거절됨)", ""),
+        date: item.date,
+        origin: item.origin
+      });
+      rejectedItems.splice(idx, 1);
+      renderPending();
+      renderArchive();
+    }
+
+    function renderArchive() {
+      const q = document.getElementById("archive-search").value.trim().toLowerCase();
+      const combined = [];
+
+      archiveLogs.forEach(m => {
+        combined.push({
+          kind: m.channel,
+          icon: m.icon,
+          date: m.date,
+          vendor: m.vendor,
+          text: `${m.time} · ${m.text}`,
+          canRestore: false
+        });
+      });
+
+      approvedTasks.filter(t => t.done).forEach(t => {
+        combined.push({
+          kind: "완료",
+          icon: "✅",
+          date: t.date,
+          vendor: t.vendor,
+          text: t.summary,
+          canRestore: false
+        });
+      });
+
+      rejectedItems.forEach(r => {
+        combined.push({
+          kind: "거절",
+          icon: "⛔",
+          date: r.date,
+          vendor: r.vendor,
+          text: r.summary,
+          canRestore: true,
+          rejectId: r.id
+        });
+      });
+
+      const filtered = combined.filter(entry => {
+        const matchChip = archiveFilter === "all" || entry.kind === archiveFilter;
+        const matchQ = !q || entry.vendor.toLowerCase().includes(q) || entry.text.toLowerCase().includes(q) || entry.date.includes(q);
+        return matchChip && matchQ;
+      });
+
+      const box = document.getElementById("archive-grouped-list");
+      if (filtered.length === 0) {
+        box.innerHTML = `<div class="card muted" style="text-align:center;">표시할 기록이 없습니다.</div>`;
+        return;
+      }
+
+      const groups = {};
+      filtered.forEach(item => {
+        if (!groups[item.date]) groups[item.date] = [];
+        groups[item.date].push(item);
+      });
+
+      const sortedDates = Object.keys(groups).sort().reverse();
+      box.innerHTML = sortedDates.map(dt => `
+        <div class="date-group-title">${dt} <span class="sample-tag">예시</span></div>
+        ${groups[dt].map(entry => `
+          <div class="card" style="padding:13px 16px; margin-bottom:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <strong>${entry.icon} ${entry.kind} · ${entry.vendor}</strong>
+              ${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${entry.rejectId})">복구</button>` : ""}
+            </div>
+            <div style="margin-top:4px;">${entry.text}</div>
+          </div>
+        `).join("")}
+      `).join("");
+    }
+
+    // 4. 설정
+    function changeAI(val) {
+      document.getElementById("ai-current-badge").textContent = "현재 AI: " + val;
+      document.getElementById("top-ai-badge").textContent = val;
+    }
+
+    function renderExcludes() {
+      const box = document.getElementById("exclude-list");
+      box.innerHTML = excludes.map((item, idx) => `
+        <span class="chip">${item} <button onclick="removeExclude(${idx})" aria-label="삭제">×</button></span>
+      `).join("");
+    }
+
+    function addExclude() {
+      const input = document.getElementById("exclude-input");
+      const val = input.value.trim();
+      if (!val) return;
+      excludes.push(val);
+      input.value = "";
+      renderExcludes();
+    }
+
+    function removeExclude(idx) {
+      excludes.splice(idx, 1);
+      renderExcludes();
+    }
+
+    function toggleAutoUpdate() {
+      const on = document.getElementById("auto-update-switch").checked;
+      Updater.setAuto(on);
+      if (on) Updater.check(false);
+    }
+
+    function showToast(msg) {
+      let t = document.getElementById("toast");
+      if (!t) { t = document.createElement("div"); t.id = "toast"; t.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111827;color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;z-index:99;max-width:90%"; document.body.appendChild(t); }
+      t.textContent = msg; t.style.display = "block";
+      clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 2500);
+    }
+
+    // === 홈 대시보드 ===
+    function homeRow(left, right) { return `<div class="home-row"><div>${left}</div><div>${right || ""}</div></div>`; }
+    function renderHome() {
+      const d = new Date(selectedDate + "T00:00:00");
+      const days = ["일","월","화","수","목","금","토"];
+      document.getElementById("home-date").textContent = `${selectedDate} (${days[d.getDay()]})`;
+      const todays = approvedTasks.filter(t => t.date === selectedDate && t.status !== "취소됨");
+      const merged = integratedByDate[selectedDate] || [];
+      document.getElementById("home-pending").textContent = pendingProposals.length + "건";
+      document.getElementById("home-today").textContent = `${todays.filter(t => t.done).length}/${todays.length}`;
+      document.getElementById("home-merged").textContent = merged.length + "건";
+      document.getElementById("home-archive").textContent = archiveLogs.length + "건";
+      document.getElementById("home-version").textContent = "v" + APP_VERSION;
+      document.getElementById("home-pending-list").innerHTML = pendingProposals.length
+        ? pendingProposals.slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong>${p.icon} ${p.vendor}</strong><div>${p.summary}</div><div class="muted">${p.date}</div></div>
+            <div style="display:flex;gap:6px"><button class="btn btn-sm btn-primary" onclick="approveProposal(${p.id})">승인</button><button class="btn btn-sm btn-danger" onclick="rejectProposal(${p.id})">거절</button></div></div>`).join("")
+        : `<div class="muted">승인 대기 없음</div>`;
+      document.getElementById("home-today-list").innerHTML = todays.length
+        ? todays.map(t => homeRow(`<strong>${t.vendor}</strong> ${t.done ? "<s>" + t.summary + "</s>" : t.summary}`, t.done ? "완료" : "")).join("")
+        : `<div class="muted">오늘 업무 없음</div>`;
+      document.getElementById("home-merged-list").innerHTML = merged.length
+        ? merged.slice(0, 2).map(m => homeRow(`<div class="muted">${m.title}</div><strong>${m.finalText}</strong>`)).join("")
+        : `<div class="muted">통합된 건 없음</div>`;
+    }
+    function homeQuickAsk() {
+      const q = document.getElementById("home-quick").value.trim();
+      if (!q) return;
+      switchScreen("ai"); setAiSub("chat");
+      document.getElementById("chat-input").value = q;
+      document.getElementById("home-quick").value = "";
+      handleChatSend();
+    }
+
+    // 초기 렌더링
+    renderPending();
+    renderCalendar();
+    renderWorkList();
+    renderIntegratedCards();
+    renderArchive();
+    renderExcludes();
+    renderHome();
+  </script>
+</body>
+</html>
