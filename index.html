@@ -89,6 +89,13 @@
     }
 
     body.cloud .sample-tag.ds { display: none; }
+    body.cloud .demo-only { display: none !important; }
+    .cloud-only { display: none !important; }
+    body.cloud .cloud-only { display: flex !important; }
+    body.cloud .cloud-only.block { display: block !important; }
+    .msg-meta { font-size: 13px; color: var(--muted, #6b7280); margin-top: 6px; }
+    .confirm-row { padding: 8px 0; border-bottom: 1px solid #e5e7eb; }
+    .confirm-row:last-child { border-bottom: none; }
     .cloud-pill { font-size: 13px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #e5e7eb; color: #374151; }
     .cloud-pill.ok { background: var(--success-soft); color: var(--success); }
     .cloud-pill.err { background: var(--danger-soft); color: var(--danger); }
@@ -870,7 +877,7 @@
             <div class="card">
               <div class="card-title">AI 빠른 질문</div>
               <div class="input-row">
-                <input type="text" id="home-quick" class="input" placeholder="예: 이번 주 A상사 건 정리해줘" onkeydown="if(event.key==='Enter') homeQuickAsk()" />
+                <input type="text" id="home-quick" class="input" placeholder="예: 이번 주 거래처A 건 정리해줘" onkeydown="if(event.key==='Enter') homeQuickAsk()" />
                 <button class="btn btn-primary" onclick="homeQuickAsk()">질문</button>
               </div>
             </div>
@@ -931,7 +938,7 @@
       <!-- 2. AI와 대화하기 -->
       <section id="screen-ai" class="screen">
         <div class="section-header">
-          <div class="section-title">AI와 대화하기 <span class="sample-tag">예시</span></div>
+          <div class="section-title">AI와 대화하기 <span class="sample-tag ds">예시</span></div>
           <span class="badge badge-type" id="ai-current-badge">현재 AI: Claude</span>
         </div>
 
@@ -942,18 +949,23 @@
 
         <!-- 하위 탭 1: 대화 -->
         <div id="ai-sub-chat" class="card">
-          <div class="filter-row">
+          <div class="filter-row cloud-only">
+            <button class="chip-btn" onclick="askPreset('오늘 할 일 알려줘')">오늘 할 일</button>
+            <button class="chip-btn" onclick="askPreset('이번 주 일정 정리해줘')">이번 주 일정</button>
+            <button class="chip-btn" onclick="askPreset('승인 대기 요약해줘')">승인 대기 요약</button>
+          </div>
+          <div class="filter-row demo-only">
             <button class="chip-btn active" onclick="runPresetNormal()">예시: 정상 등록 요청</button>
             <button class="chip-btn" onclick="runPresetAmbiguous()">예시: 애매한 대상 선택</button>
           </div>
           <div class="chat-box" id="chat-box">
-            <div class="msg msg-ai">
+            <div class="msg msg-ai demo-only">
               <strong>[예시]</strong> "A상사 건과 B물류 건 변경된 수량을 업무 일정에 올려라"처럼 입력해 보세요. 확인 후에만 일정에 등록합니다.
             </div>
           </div>
           <div class="input-row">
-            <input type="text" id="chat-input" class="input" placeholder="예: A상사 건과 B물류 건 변경된 수량을 업무 일정에 올려라" onkeydown="if(event.key==='Enter') handleChatSend()" />
-            <button class="btn btn-primary" onclick="handleChatSend()">전송</button>
+            <input type="text" id="chat-input" class="input" placeholder="예: 오늘 할 일 알려줘 / 거래처A 납품일 12/20으로 바꿔" maxlength="500" onkeydown="if(event.key==='Enter' && !event.isComposing) handleChatSend()" />
+            <button class="btn btn-primary" id="chat-send-btn" onclick="handleChatSend()">전송</button>
           </div>
         </div>
 
@@ -1012,6 +1024,7 @@
             <input type="radio" name="aiSelect" value="GPT" onchange="changeAI(this.value)" />
             GPT
           </label>
+          <div class="muted cloud-only block" style="font-size:14px; margin-top:8px;">Gemini는 무료 키라 문자·카톡 요약 내용도 구글 서비스 개선에 쓰일 수 있습니다. GPT는 키·모델 이름이 등록돼 있어야 하며, 없으면 Claude가 대신 처리합니다(화면에 "(대체)" 표시).</div>
         </div>
 
         <div class="card">
@@ -1365,10 +1378,7 @@
             await Store.approve(ctx.id, v, s, d);
             showToast("수정한 내용으로 등록했습니다");
           } else if (ctx.mode === "chatConfirm") {
-            const it = ctx.item;
-            const fv = v || it.vendor, fs = s || it.summary, fd = d || it.date;
-            await Store.confirmChatItems("확인 카드(수정 후 등록)", [{ vendor: fv, content: fs, task_date: fd }]);
-            appendAiMessage(`등록 완료, ${fd.slice(5).replace("-", "/")} 달력에 표시했습니다. (${Store.esc(fv)} · ${Store.esc(fs)})`);
+            showToast("AI 대화 내용은 AI에게 고칠 내용을 다시 말해 주세요"); // v1.4: 카드는 서버만 만듦
           }
           closeEditModal();
         } catch (e) {}
@@ -1584,6 +1594,7 @@
       const input = document.getElementById("chat-input");
       const text = input.value.trim();
       if (!text) return;
+      if (CLOUD() && !forcedMode) { cloudChatSend(text); return; }
       appendUserMessage(text);
       input.value = "";
 
@@ -1633,11 +1644,8 @@
     }
 
     async function confirmSingleBatchItem(uid, idx, item) {
-      if (CLOUD()) {
-        try { await Store.confirmChatItems("확인 카드 등록", [{ vendor: item.vendor, content: item.summary, task_date: item.date }]); } catch (e) { return; }
-      } else {
-        addTaskToCalendar(item.vendor, item.summary, item.date);
-      }
+      if (CLOUD()) return; // v1.4: 클라우드에서는 서버가 만든 확인 카드로만 등록
+      addTaskToCalendar(item.vendor, item.summary, item.date);
       const row = document.getElementById(`${uid}-row-${idx}`);
       if (row) {
         row.innerHTML = `<span class="badge badge-ok">등록 완료</span> <strong>${item.vendor}</strong> · ${item.date} 달력에 표시`;
@@ -1839,6 +1847,59 @@
       handleChatSend();
     }
 
+    // === v1.4 AI 대화 (클라우드) ===
+    let cloudChat = [], chatBusy = false, chatPendingText = null;
+    const ACT = { add: "추가", change: "변경", cancel: "취소" };
+    function askPreset(q) { document.getElementById("chat-input").value = q; handleChatSend(); }
+    function renderCloudChat() {
+      const box = document.getElementById("chat-box");
+      if (!box) return;
+      const atBottom = !box.dataset.cloud || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+      box.dataset.cloud = "1";
+      let html = cloudChat.length ? "" : `<div class="msg msg-ai">무엇이든 물어보세요. 예: "오늘 할 일 알려줘", "거래처A 납품일 12/20으로 바꿔". 일정을 바꾸는 지시는 확인 카드에서 [등록]을 눌러야 반영됩니다.</div>`;
+      cloudChat.forEach(m => {
+        if (m.role === "user") { html += `<div class="msg msg-user">${m.text}</div>`; return; }
+        let card = "";
+        if (m.items.length && m.status === "후보") {
+          card = `<div class="confirm-box"><div class="muted">어느 건인지 골라 주세요</div>${m.items.map((it, i) =>
+            `<button class="candidate-btn" onclick="pickChatCandidate('${m.id}', ${i})">후보 ${i + 1}: ${it.label}${it.after ? " → " + it.after : ""}</button>`).join("")}
+            <div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" onclick="dismissChatCard('${m.id}')">취소</button></div></div>`;
+        } else if (m.items.length) {
+          const rows = m.items.map(it => `<div class="confirm-row"><span class="badge badge-type">${ACT[it.type] || "?"}</span> ${it.before ? it.before + " → " : ""}<strong>${it.after}</strong></div>`).join("");
+          const st = m.status === "대기"
+            ? `<div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm btn-primary" onclick="confirmChatCard('${m.id}', this)">등록</button><button class="btn btn-sm" onclick="dismissChatCard('${m.id}')">취소</button></div>`
+            : `<div class="msg-meta">${m.status === "등록" ? "✅ 반영 완료" : m.status === "취소" ? "취소됨 (반영 안 함)" : ""}</div>`;
+          card = `<div class="confirm-box">${rows}${st}</div>`;
+        }
+        html += `<div class="msg msg-ai">${m.text.replace(/\n/g, "<br>")}${card}${m.ai ? `<div class="msg-meta">${m.ai} · ${m.time}</div>` : ""}</div>`;
+      });
+      if (chatPendingText !== null) html += `<div class="msg msg-user">${Store.esc(chatPendingText)}</div><div class="msg msg-ai">답을 만드는 중… (보통 5~20초)</div>`;
+      box.innerHTML = html;
+      if (atBottom || chatPendingText !== null) box.scrollTop = box.scrollHeight;
+    }
+    async function cloudChatSend(text) {
+      if (chatBusy) return;
+      if (!navigator.onLine) { showToast("인터넷 연결이 필요합니다"); return; }
+      const input = document.getElementById("chat-input");
+      chatBusy = true; chatPendingText = text; input.value = "";
+      document.getElementById("chat-send-btn").disabled = true;
+      renderCloudChat();
+      try { await Store.chat(text); }
+      catch (e) { showToast((e && e.message) || "AI 응답 실패 — 다시 시도해 주세요"); if (!input.value) input.value = text; }
+      finally {
+        chatBusy = false; chatPendingText = null;
+        document.getElementById("chat-send-btn").disabled = false;
+        if (window.Store) Store.reload();
+      }
+    }
+    async function confirmChatCard(id, btn) {
+      if (btn) btn.disabled = true;
+      try { const n = await Store.confirmChat(id); showToast(`${n}건을 업무 일정에 반영했습니다`); }
+      catch (e) { if (btn) btn.disabled = false; }
+    }
+    async function pickChatCandidate(id, idx) { try { await Store.pickCandidate(id, idx); } catch (e) {} }
+    async function dismissChatCard(id) { try { await Store.dismissChat(id); showToast("반영하지 않았습니다"); } catch (e) {} }
+
     // === 클라우드 연결 (v1.0) ===
     function CLOUD() { return !!(window.Store && Store.enabled && Store.user); }
 
@@ -1917,6 +1978,7 @@
         excludes = []; renderExcludes();
       }
       renderCollectors(d.collectors || []);
+      if (d.chat) { cloudChat = d.chat; renderCloudChat(); }
       if (d.integratedByDate) {
         integratedByDate = d.integratedByDate;
         integratedDates = Object.keys(integratedByDate).sort();

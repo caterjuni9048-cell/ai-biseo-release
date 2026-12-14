@@ -1,4 +1,4 @@
-// 비서 앱 클라우드 저장소 (v1.3)
+// 비서 앱 클라우드 저장소 (v1.4: AI 대화 실제 연결)
 // - 로그인(이메일 6자리 코드), 불러오기, 실시간 동기화, 서버 함수 호출
 // - 오프라인: 마지막 내용을 기기에 저장해 두고 보기만 가능
 (function () {
@@ -75,6 +75,16 @@
         pendingId: pending ? pending.id : null, cloud: true
       });
     });
+    // v1.4 AI 대화: 최근 30개 (화면 글자는 escape, 카드 항목도 escape)
+    out.chat = (d.chat_messages || []).slice().reverse().map(m => ({
+      id: m.id, role: m.role, text: esc(m.content), time: kst(m.created_at).time, date: kst(m.created_at).date,
+      status: m.confirm_status || null,
+      ai: m.role === "assistant" && m.ai_provider ? esc((AI_NAME[m.ai_provider] || m.ai_provider) + (m.ai_fallback ? " (대체)" : "")) : "",
+      items: Array.isArray(m.confirm) ? m.confirm.map(x => {
+        const a = x && x.action ? x.action : x;
+        return { label: esc(x && x.label ? x.label : ""), type: a && a.type, before: esc(a && a.before || ""), after: esc(a && a.after || "") };
+      }) : []
+    }));
     out.collectors = (d.devices || []).filter(v => v.kind === "collector").map(v => ({
       id: v.id, name: esc(v.name || "수집 앱"), blocked: !!v.blocked,
       lastSeen: v.last_seen ? kst(v.last_seen).date + " " + kst(v.last_seen).time : "아직 없음"
@@ -87,17 +97,18 @@
     try {
       const since = new Date(Date.now() - 90 * 86400000).toISOString();
       const since10 = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
-      const [p, t, r, s, v, c] = await Promise.all([
+      const [p, t, r, s, v, c, ch] = await Promise.all([
         sb.from("proposals").select("*").order("created_at", { ascending: false }).limit(500),
         sb.from("tasks").select("*").order("task_date", { ascending: true }).limit(2000),
         sb.from("raw_messages").select("id,source,sender,room,body,sent_at").gte("sent_at", since).order("sent_at", { ascending: false }).limit(500),
         sb.from("settings").select("*").maybeSingle(),
         sb.from("devices").select("id,name,kind,blocked,last_seen").order("created_at", { ascending: false }).limit(50),
-        sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200)
+        sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200),
+        sb.from("chat_messages").select("id,role,content,confirm,confirm_status,ai_provider,ai_fallback,created_at").order("created_at", { ascending: false }).limit(30)
       ]);
-      const err = p.error || t.error || r.error || s.error || v.error || c.error;
+      const err = p.error || t.error || r.error || s.error || v.error || c.error || ch.error;
       if (err) throw err;
-      const data = { proposals: p.data, tasks: t.data, raw_messages: r.data, settings: s.data, devices: v.data, cases: c.data };
+      const data = { proposals: p.data, tasks: t.data, raw_messages: r.data, settings: s.data, devices: v.data, cases: c.data, chat_messages: ch.data };
       try { localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: user.id, at: Date.now(), data })); } catch (e) {}
       lastSync = new Date();
       applyData(data);
@@ -121,7 +132,7 @@
   function subscribe() {
     if (channel) sb.removeChannel(channel);
     channel = sb.channel("biseo-" + user.id);
-    ["proposals", "tasks", "raw_messages", "settings", "devices", "cases"].forEach(tb => {
+    ["proposals", "tasks", "raw_messages", "settings", "devices", "cases", "chat_messages"].forEach(tb => {
       channel.on("postgres_changes", { event: "*", schema: "public", table: tb, filter: "owner_id=eq." + user.id }, scheduleReload);
     });
     let first = true;
@@ -253,13 +264,26 @@
       if (error) { showToast(friendly(error)); throw error; }
       scheduleReload();
     },
-    async confirmChatItems(text, items) {
-      // 확인 카드를 대화 기록으로 저장한 뒤 서버 함수로 한 번만 등록
+    // ---- v1.4 AI 대화 ----
+    // 질문 → 서버가 AI에 묻고 대화·확인 카드를 저장 (화면은 다시 불러오기로 그림)
+    async chat(text) {
       if (!needOnline()) throw new Error("오프라인");
-      const { data, error } = await sb.from("chat_messages").insert({ role: "assistant", content: text, confirm: items, confirm_status: "대기" }).select("id").single();
-      if (error) { showToast(friendly(error)); throw error; }
-      return rpc("confirm_chat", { p_chat_id: data.id });
+      const { data } = await sb.auth.getSession();
+      const token = data && data.session && data.session.access_token;
+      let res, body = {};
+      try {
+        res = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/chat", {
+          method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, apikey: CFG.anonKey },
+          body: JSON.stringify({ text })
+        });
+        body = await res.json().catch(() => ({}));
+      } finally { scheduleReload(); }
+      if (!res.ok) throw new Error(body.error || "AI 응답 실패 — 다시 시도해 주세요");
+      return body;
     },
+    confirmChat(id) { return rpc("confirm_chat", { p_chat_id: id }); },
+    pickCandidate(id, idx) { return rpc("pick_candidate", { p_chat_id: id, p_idx: idx }); },
+    dismissChat(id) { return rpc("dismiss_chat", { p_chat_id: id }); },
     // ---- v1.1 수집 앱 ----
     createPairCode() { return rpc("create_pair_code", {}); },
     blockDevice(id) { return rpc("block_device", { p_id: id }); },
