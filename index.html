@@ -1023,6 +1023,21 @@
           <div class="tag-list" id="exclude-list"></div>
         </div>
 
+        <div class="card" id="collector-card">
+          <div class="card-title">수집 앱 (휴대폰 문자)</div>
+          <div class="muted">휴대폰에 수집 앱을 설치하고 연결하면, 새 문자를 AI가 정리해 승인 대기에 올립니다.</div>
+          <div class="btn-row">
+            <a class="btn btn-sm" href="collector/biseo-collector.apk" download>수집 앱 내려받기 (안드로이드)</a>
+            <button class="btn btn-sm btn-primary" onclick="makePairCode()">수집 앱 연결</button>
+          </div>
+          <div id="pair-code-box" style="display:none; margin-top:10px; text-align:center;">
+            <div class="muted">수집 앱에 이 숫자를 입력하세요</div>
+            <div id="pair-code" style="font-size:34px; font-weight:800; letter-spacing:6px;">------</div>
+            <div class="muted" id="pair-code-left"></div>
+          </div>
+          <div id="collector-list" style="margin-top:10px;"><div class="muted">연결된 수집 앱 없음</div></div>
+        </div>
+
         <div class="card">
           <div class="card-title">기기 및 동기화 <span class="sample-tag ds">예시</span></div>
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
@@ -1252,10 +1267,11 @@
             <span class="badge badge-type">${p.type}</span>
           </div>
           <div style="font-weight:800; font-size:17px;">${p.summary}</div>
-          <div class="muted">날짜: ${p.date}</div>
+          <div class="muted">날짜: ${p.date || "없음"}${p.ai ? " · 정리: " + p.ai : ""}</div>
           <div id="p-orig-${p.id}" class="origin-box">${p.origin}</div>
           <div class="btn-row">
             <button class="btn btn-sm" onclick="togglePOrigin(${idArg(p.id)})">원문</button>
+            ${p.unsure && CLOUD() ? `<button class="btn btn-sm" onclick="reprocessProposal(${idArg(p.id)})">다시 처리</button>` : ""}
             <button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)})">승인</button>
             <button class="btn btn-sm" onclick="openEditProposal(${idArg(p.id)})">수정</button>
             <button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button>
@@ -1814,6 +1830,57 @@
 
     // === 클라우드 연결 (v1.0) ===
     function CLOUD() { return !!(window.Store && Store.enabled && Store.user); }
+
+    // === 수집 앱 (v1.1) ===
+    let pairTimer = null;
+    async function makePairCode() {
+      if (!CLOUD()) { showToast("로그인 후 사용할 수 있습니다"); return; }
+      let code;
+      try { code = await Store.createPairCode(); } catch (e) { return; }
+      const box = document.getElementById("pair-code-box");
+      box.style.display = "block";
+      document.getElementById("pair-code").textContent = String(code);
+      const until = Date.now() + 10 * 60 * 1000;
+      clearInterval(pairTimer);
+      const tick = () => {
+        const left = Math.max(0, Math.round((until - Date.now()) / 1000));
+        document.getElementById("pair-code-left").textContent = left ? `남은 시간 ${Math.floor(left / 60)}분 ${left % 60}초 · 1번만 사용` : "만료됨 — 다시 누르세요";
+        if (!left) { clearInterval(pairTimer); document.getElementById("pair-code").textContent = "------"; }
+      };
+      tick(); pairTimer = setInterval(tick, 1000);
+    }
+    function renderCollectors(list) {
+      const box = document.getElementById("collector-list");
+      if (!box) return;
+      if (list.length && document.getElementById("pair-code-box").style.display === "block") {
+        // 연결되면 코드 숨김
+        clearInterval(pairTimer); document.getElementById("pair-code-box").style.display = "none";
+      }
+      box.innerHTML = list.length ? list.map(v => `
+        <div class="home-row" style="justify-content:space-between">
+          <div><strong>${v.blocked ? "⛔" : "📱"} ${v.name}</strong><div class="muted">마지막 수신: ${v.lastSeen}${v.blocked ? " · 차단됨" : ""}</div></div>
+          ${v.blocked ? "" : `<button class="btn btn-sm btn-danger" onclick="blockCollector(${idArg(v.id)})">차단</button>`}
+        </div>`).join("") : `<div class="muted">연결된 수집 앱 없음</div>`;
+    }
+    async function blockCollector(id) {
+      if (!confirm("이 수집 앱을 차단할까요? 차단하면 그 기기의 문자는 더 이상 받지 않습니다. (다시 쓰려면 새로 연결)")) return;
+      try { await Store.blockDevice(id); showToast("차단했습니다"); } catch (e) {}
+    }
+    async function reprocessProposal(id) {
+      showToast("AI에게 다시 정리를 맡겼습니다…");
+      const r = await Store.reprocess(id).catch(() => null);
+      if (r && r.error) showToast("다시 처리 실패: " + r.error);
+      else if (r) showToast(r.proposals ? `다시 처리 완료: 제안 ${r.proposals}건` : "다시 처리했지만 업무 문자로 보이지 않습니다");
+    }
+    async function loadCollectorVersion() {
+      try {
+        const r = await fetch("collector.json?t=" + Date.now(), { cache: "no-store" });
+        if (!r.ok) throw 0;
+        const j = await r.json();
+        document.getElementById("collector-ver-text").textContent = "v" + j.versionName + " (최신 배포)";
+      } catch (e) { document.getElementById("collector-ver-text").textContent = "아직 배포 전"; }
+    }
+    document.addEventListener("DOMContentLoaded", loadCollectorVersion);
     function setCloudData(d) {
       document.body.classList.add("cloud");
       pendingProposals = d.pendingProposals;
@@ -1829,6 +1896,7 @@
       } else {
         excludes = []; renderExcludes();
       }
+      renderCollectors(d.collectors || []);
       renderPending(); renderCalendar(); renderWorkList(); renderArchive(); renderHome();
       const em = Store.user && Store.user.email;
       document.getElementById("account-text").textContent = em ? "로그인: " + em : "로그인 정보 없음 (오프라인)";

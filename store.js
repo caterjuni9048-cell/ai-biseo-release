@@ -1,4 +1,4 @@
-// 비서 앱 클라우드 저장소 (v1.0)
+// 비서 앱 클라우드 저장소 (v1.1)
 // - 로그인(이메일 6자리 코드), 불러오기, 실시간 동기화, 서버 함수 호출
 // - 오프라인: 마지막 내용을 기기에 저장해 두고 보기만 가능
 (function () {
@@ -14,6 +14,7 @@
   function day(v) { return v ? String(v).slice(0, 10) : ""; }
   const SRC = { sms: ["문자", "💬"], kakao: ["카톡", "💛"], call: ["통화", "📞"], chat: ["AI 대화", "🤖"] };
   function src(s) { return SRC[s] || ["기타", "📌"]; }
+  const AI_NAME = { claude: "Claude", gemini: "Gemini", gpt: "GPT" };
   function kst(ts) {
     const d = new Date(ts);
     const p = n => String(n).padStart(2, "0");
@@ -31,7 +32,9 @@
     out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(p => ({
       id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
       vendor: esc(p.vendor || "미확인"), summary: esc(p.summary), date: day(p.target_date),
-      origin: esc(p.origin_text || "원문 없음"), raw: { vendor: p.vendor || "", summary: p.summary, date: day(p.target_date) }
+      origin: esc(p.origin_text || "원문 없음"), raw: { vendor: p.vendor || "", summary: p.summary, date: day(p.target_date) },
+      unsure: p.status === "미확인",
+      ai: p.ai_model ? esc((AI_NAME[p.ai_provider] || p.ai_provider || "AI") + (p.ai_fallback ? " (대체)" : "")) : ""
     }));
     out.rejectedItems = props.filter(p => p.status === "거절").map(p => ({
       id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], vendor: esc(p.vendor || "미확인"),
@@ -46,6 +49,10 @@
       return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(m.sender || m.room || "미확인"), date: k.date, time: k.time, text: esc(m.body) };
     });
     out.settings = d.settings || null;
+    out.collectors = (d.devices || []).filter(v => v.kind === "collector").map(v => ({
+      id: v.id, name: esc(v.name || "수집 앱"), blocked: !!v.blocked,
+      lastSeen: v.last_seen ? kst(v.last_seen).date + " " + kst(v.last_seen).time : "아직 없음"
+    }));
     window.setCloudData && window.setCloudData(out);
   }
 
@@ -53,15 +60,16 @@
     if (!sb || !user) return;
     try {
       const since = new Date(Date.now() - 90 * 86400000).toISOString();
-      const [p, t, r, s] = await Promise.all([
+      const [p, t, r, s, v] = await Promise.all([
         sb.from("proposals").select("*").order("created_at", { ascending: false }).limit(500),
         sb.from("tasks").select("*").order("task_date", { ascending: true }).limit(2000),
         sb.from("raw_messages").select("id,source,sender,room,body,sent_at").gte("sent_at", since).order("sent_at", { ascending: false }).limit(500),
-        sb.from("settings").select("*").maybeSingle()
+        sb.from("settings").select("*").maybeSingle(),
+        sb.from("devices").select("id,name,kind,blocked,last_seen").order("created_at", { ascending: false }).limit(50)
       ]);
-      const err = p.error || t.error || r.error || s.error;
+      const err = p.error || t.error || r.error || s.error || v.error;
       if (err) throw err;
-      const data = { proposals: p.data, tasks: t.data, raw_messages: r.data, settings: s.data };
+      const data = { proposals: p.data, tasks: t.data, raw_messages: r.data, settings: s.data, devices: v.data };
       try { localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: user.id, at: Date.now(), data })); } catch (e) {}
       lastSync = new Date();
       applyData(data);
@@ -85,10 +93,20 @@
   function subscribe() {
     if (channel) sb.removeChannel(channel);
     channel = sb.channel("biseo-" + user.id);
-    ["proposals", "tasks", "raw_messages", "settings"].forEach(tb => {
+    ["proposals", "tasks", "raw_messages", "settings", "devices"].forEach(tb => {
       channel.on("postgres_changes", { event: "*", schema: "public", table: tb, filter: "owner_id=eq." + user.id }, scheduleReload);
     });
-    channel.subscribe(st => { if (st === "SUBSCRIBED") setStatus("ok", "클라우드 정상 · 실시간"); });
+    let first = true;
+    channel.subscribe(st => {
+      if (st === "SUBSCRIBED") {
+        setStatus("ok", "클라우드 정상 · 실시간");
+        // 실시간이 끊겼다가 다시 붙으면 그 사이 바뀐 내용을 놓칠 수 있으니 전체 다시 불러오기
+        if (!first) scheduleReload();
+        first = false;
+      } else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") {
+        if (user && navigator.onLine) setStatus("ok", "클라우드 정상 · 실시간 재연결 중");
+      }
+    });
   }
 
   async function registerDevice() {
@@ -201,6 +219,22 @@
       const { data, error } = await sb.from("chat_messages").insert({ role: "assistant", content: text, confirm: items, confirm_status: "대기" }).select("id").single();
       if (error) { showToast(friendly(error)); throw error; }
       return rpc("confirm_chat", { p_chat_id: data.id });
+    },
+    // ---- v1.1 수집 앱 ----
+    createPairCode() { return rpc("create_pair_code", {}); },
+    blockDevice(id) { return rpc("block_device", { p_id: id }); },
+    async reprocess(id) {
+      await rpc("reprocess_proposal", { p_id: id });
+      // 서버 함수에 바로 처리 요청 (실패해도 다음 문자 수신 때 다시 처리됨)
+      try {
+        const { data } = await sb.auth.getSession();
+        const res = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/process", {
+          method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session && data.session.access_token) }, body: "{}"
+        });
+        const j = await res.json().catch(() => ({}));
+        scheduleReload();
+        return res.ok ? j : { error: j.error || "처리 요청 실패" };
+      } catch (e) { return { error: friendly(e) }; }
     },
     async saveSettings(patch) {
       if (!user || !navigator.onLine) return;
