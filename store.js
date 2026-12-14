@@ -160,6 +160,7 @@
       } else if (!navigator.onLine && loadCache()) {
         setStatus("err", "연결 끊김 (보기만 가능)");
       } else {
+        setStatus("login", "로그인 필요");
         window.showLogin && window.showLogin();
       }
     },
