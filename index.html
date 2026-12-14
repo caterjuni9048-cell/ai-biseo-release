@@ -1017,15 +1017,16 @@
         <div class="card">
           <div class="card-title">제외 번호 · 카톡방 <span class="sample-tag ds">예시</span></div>
           <div class="input-row">
-            <input type="text" id="exclude-input" class="input" placeholder="제외할 번호, 또는 카톡방 이름(정확히 같게)" />
+            <input type="text" id="exclude-input" class="input" placeholder="제외할 번호, 통화 상대·카톡방 이름(정확히 같게)" />
             <button class="btn btn-primary" onclick="addExclude()">추가</button>
           </div>
           <div class="tag-list" id="exclude-list"></div>
         </div>
 
         <div class="card" id="collector-card">
-          <div class="card-title">수집 앱 (휴대폰 문자)</div>
-          <div class="muted">휴대폰에 수집 앱을 설치하고 연결하면, 새 문자를 AI가 정리해 승인 대기에 올립니다.</div>
+          <div class="card-title">수집 앱 (휴대폰 문자·카톡·통화)</div>
+          <div class="muted">휴대폰에 수집 앱을 설치하고 연결하면, 새 문자·카톡·통화 녹음을 AI가 정리해 승인 대기에 올립니다.</div>
+          <div class="muted" id="stt-status">통화 받아쓰기: 확인 중…</div>
           <div class="btn-row">
             <a class="btn btn-sm" href="collector/biseo-collector.apk" download>수집 앱 내려받기 (안드로이드)</a>
             <button class="btn btn-sm btn-primary" onclick="makePairCode()">수집 앱 연결</button>
@@ -1882,6 +1883,14 @@
       if (r && r.error) showToast("다시 처리 실패: " + r.error);
       else if (r) showToast(r.proposals ? `다시 처리 완료: 제안 ${r.proposals}건` : "다시 처리했지만 업무 문자로 보이지 않습니다");
     }
+    async function loadSttStatus() {
+      const el = document.getElementById("stt-status");
+      if (!el || !window.Store || !Store.health) return;
+      const h = await Store.health();
+      el.textContent = !h ? "통화 받아쓰기: 서버 확인 실패"
+        : h.gemini_key ? `통화 받아쓰기: Gemini 키 있음 (${h.stt_model || "기본 모델"})`
+        : "통화 받아쓰기: Gemini 키 없음 — 통화 녹음은 키 등록 전까지 대기";
+    }
     async function loadCollectorVersion() {
       try {
         const r = await fetch("collector.json?t=" + Date.now(), { cache: "no-store" });
@@ -1891,6 +1900,7 @@
       } catch (e) { document.getElementById("collector-ver-text").textContent = "아직 배포 전"; }
     }
     document.addEventListener("DOMContentLoaded", loadCollectorVersion);
+    document.addEventListener("DOMContentLoaded", loadSttStatus);
     function setCloudData(d) {
       document.body.classList.add("cloud");
       pendingProposals = d.pendingProposals;

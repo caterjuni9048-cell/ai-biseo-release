@@ -1,4 +1,4 @@
-// 비서 앱 클라우드 저장소 (v1.2)
+// 비서 앱 클라우드 저장소 (v1.3)
 // - 로그인(이메일 6자리 코드), 불러오기, 실시간 동기화, 서버 함수 호출
 // - 오프라인: 마지막 내용을 기기에 저장해 두고 보기만 가능
 (function () {
@@ -275,6 +275,11 @@
         scheduleReload();
         return res.ok ? j : { error: j.error || "처리 요청 실패" };
       } catch (e) { return { error: friendly(e) }; }
+    },
+    // v1.3: 서버 상태(받아쓰기 키 유무)
+    async health() {
+      try { const r = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/health", { cache: "no-store" }); return r.ok ? await r.json() : null; }
+      catch (e) { return null; }
     },
     async saveSettings(patch) {
       if (!user || !navigator.onLine) return;
