@@ -1,0 +1,207 @@
+// 비서 앱 클라우드 저장소 (v1.0)
+// - 로그인(이메일 6자리 코드), 불러오기, 실시간 동기화, 서버 함수 호출
+// - 오프라인: 마지막 내용을 기기에 저장해 두고 보기만 가능
+(function () {
+  const CFG = window.BISEO_CONFIG || {};
+  const CACHE_KEY = "biseo_cache_v1";
+  const enabled = !!(CFG.supabaseUrl && CFG.anonKey && window.supabase);
+  let sb = null, user = null, channel = null, online = navigator.onLine, lastSync = null;
+  let reloadTimer = null;
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function day(v) { return v ? String(v).slice(0, 10) : ""; }
+  const SRC = { sms: ["문자", "💬"], kakao: ["카톡", "💛"], call: ["통화", "📞"], chat: ["AI 대화", "🤖"] };
+  function src(s) { return SRC[s] || ["기타", "📌"]; }
+  function kst(ts) {
+    const d = new Date(ts);
+    const p = n => String(n).padStart(2, "0");
+    return { date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, time: `${p(d.getHours())}:${p(d.getMinutes())}` };
+  }
+
+  function setStatus(state, text) {
+    window.dispatchEvent(new CustomEvent("biseo-cloud", { detail: { state, text } }));
+  }
+
+  // DB 행 → 화면 배열 (화면에 넣는 글자는 모두 escape)
+  function applyData(d) {
+    const props = d.proposals || [];
+    const out = {};
+    out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(p => ({
+      id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
+      vendor: esc(p.vendor || "미확인"), summary: esc(p.summary), date: day(p.target_date),
+      origin: esc(p.origin_text || "원문 없음"), raw: { vendor: p.vendor || "", summary: p.summary, date: day(p.target_date) }
+    }));
+    out.rejectedItems = props.filter(p => p.status === "거절").map(p => ({
+      id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], vendor: esc(p.vendor || "미확인"),
+      summary: esc(p.summary) + " (거절됨)", date: day(p.target_date) || kst(p.updated_at).date, origin: esc(p.origin_text || "")
+    }));
+    out.approvedTasks = (d.tasks || []).map(t => ({
+      id: t.id, vendor: esc(t.vendor || ""), summary: esc(t.content), date: day(t.task_date), done: t.done, status: t.status,
+      proposalId: t.proposal_id
+    }));
+    out.archiveLogs = (d.raw_messages || []).map(m => {
+      const k = kst(m.sent_at);
+      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(m.sender || m.room || "미확인"), date: k.date, time: k.time, text: esc(m.body) };
+    });
+    out.settings = d.settings || null;
+    window.setCloudData && window.setCloudData(out);
+  }
+
+  async function loadAll() {
+    if (!sb || !user) return;
+    try {
+      const since = new Date(Date.now() - 90 * 86400000).toISOString();
+      const [p, t, r, s] = await Promise.all([
+        sb.from("proposals").select("*").order("created_at", { ascending: false }).limit(500),
+        sb.from("tasks").select("*").order("task_date", { ascending: true }).limit(2000),
+        sb.from("raw_messages").select("id,source,sender,room,body,sent_at").gte("sent_at", since).order("sent_at", { ascending: false }).limit(500),
+        sb.from("settings").select("*").maybeSingle()
+      ]);
+      const err = p.error || t.error || r.error || s.error;
+      if (err) throw err;
+      const data = { proposals: p.data, tasks: t.data, raw_messages: r.data, settings: s.data };
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: user.id, at: Date.now(), data })); } catch (e) {}
+      lastSync = new Date();
+      applyData(data);
+      setStatus("ok", "클라우드 정상");
+    } catch (e) {
+      setStatus("err", "연결 끊김 (마지막 저장 내용 표시)");
+      loadCache();
+    }
+  }
+
+  function loadCache() {
+    try {
+      const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+      if (c && (!user || c.uid === user.id)) { lastSync = new Date(c.at); applyData(c.data); return true; }
+    } catch (e) {}
+    return false;
+  }
+
+  function scheduleReload() { clearTimeout(reloadTimer); reloadTimer = setTimeout(loadAll, 400); }
+
+  function subscribe() {
+    if (channel) sb.removeChannel(channel);
+    channel = sb.channel("biseo-" + user.id);
+    ["proposals", "tasks", "raw_messages", "settings"].forEach(tb => {
+      channel.on("postgres_changes", { event: "*", schema: "public", table: tb, filter: "owner_id=eq." + user.id }, scheduleReload);
+    });
+    channel.subscribe(st => { if (st === "SUBSCRIBED") setStatus("ok", "클라우드 정상 · 실시간"); });
+  }
+
+  async function registerDevice() {
+    let name = localStorage.getItem("biseo_device_name");
+    if (!name) {
+      name = /Android/i.test(navigator.userAgent) ? "휴대폰" : (/Windows/i.test(navigator.userAgent) ? "윈도우 PC" : "기기");
+      localStorage.setItem("biseo_device_name", name);
+    }
+    let id = localStorage.getItem("biseo_device_id_" + user.id);
+    if (id) {
+      const { data } = await sb.from("devices").update({ last_seen: new Date().toISOString() }).eq("id", id).select("id");
+      if (data && data.length) return;
+    }
+    const { data } = await sb.from("devices").insert({ name, kind: "pwa" }).select("id").single();
+    if (data) localStorage.setItem("biseo_device_id_" + user.id, data.id);
+  }
+
+  async function onSignedIn(u) {
+    user = u;
+    window.hideLogin && window.hideLogin();
+    loadCache();
+    await loadAll();
+    subscribe();
+    registerDevice().catch(() => {});
+  }
+
+  function needOnline() {
+    if (!navigator.onLine) { window.showToast && showToast("인터넷 연결이 필요합니다"); return false; }
+    return true;
+  }
+  function friendly(e) {
+    const m = (e && (e.message || e.error_description)) || "알 수 없는 오류";
+    if (/Failed to fetch|NetworkError/i.test(m)) return "인터넷 연결이 필요합니다";
+    return m;
+  }
+  async function rpc(fn, args) {
+    if (!needOnline()) throw new Error("오프라인");
+    const { data, error } = await sb.rpc(fn, args);
+    if (error) { window.showToast && showToast(friendly(error)); throw error; }
+    scheduleReload();
+    return data;
+  }
+
+  const Store = {
+    enabled,
+    get user() { return user; },
+    get lastSync() { return lastSync; },
+    esc,
+    async init() {
+      if (!enabled) { setStatus("demo", "예시 모드 (클라우드 미연결)"); return; }
+      sb = window.supabase.createClient(CFG.supabaseUrl, CFG.anonKey, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" }
+      });
+      window.addEventListener("online", () => { online = true; loadAll(); });
+      window.addEventListener("offline", () => { online = false; setStatus("err", "연결 끊김 (보기만 가능)"); });
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && user) loadAll(); });
+      sb.auth.onAuthStateChange((ev, session) => {
+        if (ev === "SIGNED_OUT") { user = null; window.showLogin && window.showLogin(); }
+        else if (ev === "SIGNED_IN" && session && !user) { setTimeout(() => onSignedIn(session.user), 0); }
+      });
+      const { data } = await sb.auth.getSession();
+      if (location.hash.includes("access_token") || location.hash.includes("error")) {
+        const err = new URLSearchParams(location.hash.slice(1)).get("error_description");
+        history.replaceState(null, "", location.pathname);
+        if (err && !(data && data.session)) setTimeout(() => window.loginMessage && loginMessage("로그인 링크가 만료되었습니다. 다시 받아 주세요"), 0);
+      }
+      if (data && data.session) {
+        await onSignedIn(data.session.user);
+      } else if (!navigator.onLine && loadCache()) {
+        setStatus("err", "연결 끊김 (보기만 가능)");
+      } else {
+        window.showLogin && window.showLogin();
+      }
+    },
+    async sendCode(email) {
+      if (!needOnline()) return { ok: false, msg: "인터넷 연결이 필요합니다" };
+      const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname.replace(/index\.html$/, "") } });
+      if (error) return { ok: false, msg: /not found|Signups not allowed|not allowed/i.test(error.message) ? "등록된 계정이 아닙니다" : friendly(error) };
+      return { ok: true };
+    },
+    async verifyCode(email, token) {
+      const { data, error } = await sb.auth.verifyOtp({ email, token, type: "email" });
+      if (error) return { ok: false, msg: /expired|invalid/i.test(error.message) ? "코드가 틀렸거나 만료되었습니다" : friendly(error) };
+      await onSignedIn(data.user);
+      return { ok: true };
+    },
+    async signOut() {
+      if (channel) sb.removeChannel(channel);
+      localStorage.removeItem(CACHE_KEY);
+      await sb.auth.signOut();
+    },
+    approve(id, vendor, content, date) { return rpc("approve_proposal", { p_id: id, p_vendor: vendor || null, p_content: content || null, p_date: date || null }); },
+    reject(id) { return rpc("reject_proposal", { p_id: id }); },
+    restore(id) { return rpc("restore_proposal", { p_id: id }); },
+    cancelTask(id, restoreProposal) { return rpc("cancel_task", { p_id: id, p_restore_proposal: !!restoreProposal }); },
+    async setDone(id, done) {
+      if (!needOnline()) throw new Error("오프라인");
+      const { error } = await sb.from("tasks").update({ done, updated_at: new Date().toISOString() }).eq("id", id);
+      if (error) { showToast(friendly(error)); throw error; }
+      scheduleReload();
+    },
+    async confirmChatItems(text, items) {
+      // 확인 카드를 대화 기록으로 저장한 뒤 서버 함수로 한 번만 등록
+      if (!needOnline()) throw new Error("오프라인");
+      const { data, error } = await sb.from("chat_messages").insert({ role: "assistant", content: text, confirm: items, confirm_status: "대기" }).select("id").single();
+      if (error) { showToast(friendly(error)); throw error; }
+      return rpc("confirm_chat", { p_chat_id: data.id });
+    },
+    async saveSettings(patch) {
+      if (!user || !navigator.onLine) return;
+      await sb.from("settings").upsert(Object.assign({ owner_id: user.id, updated_at: new Date().toISOString() }, patch));
+    },
+    reload: loadAll
+  };
+  window.Store = Store;
+})();

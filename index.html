@@ -9,6 +9,9 @@
   <link rel="apple-touch-icon" href="icons/app-192.png" />
   <title>준의 업무비서</title>
   <script src="update.js"></script>
+  <script src="supabase.js"></script>
+  <script src="config.js"></script>
+  <script src="store.js"></script>
   <style>
     :root {
       --bg: #f3f5f8;
@@ -85,6 +88,14 @@
       font-weight: 800;
     }
 
+    body.cloud .sample-tag.ds { display: none; }
+    .cloud-pill { font-size: 13px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #e5e7eb; color: #374151; }
+    .cloud-pill.ok { background: var(--success-soft); color: var(--success); }
+    .cloud-pill.err { background: var(--danger-soft); color: var(--danger); }
+    #login-overlay { position: fixed; inset: 0; background: var(--bg); z-index: 200; display: none; align-items: center; justify-content: center; padding: 20px; }
+    #login-overlay.open { display: flex; }
+    #login-overlay .card { width: 100%; max-width: 400px; }
+    .task-cancelled { text-decoration: line-through; color: #9ca3af; }
     .sample-tag {
       font-size: 12px;
       font-weight: 700;
@@ -795,7 +806,7 @@
   <div class="app-shell">
     <!-- 좁은 화면 상단바 (수집 상태 중복 표시 제거) -->
     <header class="topbar">
-      <div class="topbar-title">준의 업무비서 <span class="sample-tag">예시</span></div>
+      <div class="topbar-title">준의 업무비서 <span class="sample-tag ds">예시</span></div>
       <span class="badge badge-type" id="top-ai-badge">Claude</span>
     </header>
 
@@ -803,7 +814,7 @@
     <aside class="sidebar">
       <div class="sidebar-header">
         <span>준의 업무비서</span>
-        <span class="sample-tag">예시</span>
+        <span class="sample-tag ds">예시</span>
       </div>
       <nav class="side-nav">
         <button class="side-btn active" data-screen="home" onclick="switchScreen('home')">
@@ -829,7 +840,7 @@
       <!-- 0. 홈 (대시보드) -->
       <section id="screen-home" class="screen active">
         <div class="section-header">
-          <div class="section-title"><span id="home-date">오늘</span> <span class="sample-tag">예시 데이터</span></div>
+          <div class="section-title"><span id="home-date">오늘</span> <span class="sample-tag ds">예시 데이터</span> <span class="cloud-pill" id="cloud-pill">예시 모드</span></div>
           <div class="mini-status"><span class="dot-ok">●문자</span> <span class="dot-ok">●카톡</span> <span class="dot-stop">●통화</span></div>
         </div>
         <div class="tile-grid">
@@ -870,7 +881,7 @@
       <!-- 1. 오늘 업무 -->
       <section id="screen-work" class="screen">
         <div class="section-header">
-          <div class="section-title">오늘 업무 <span class="sample-tag">예시 데이터</span></div>
+          <div class="section-title">오늘 업무 <span class="sample-tag ds">예시 데이터</span></div>
           <div class="mini-status">
             <span class="dot-ok">●문자</span>
             <span class="dot-ok">●카톡</span>
@@ -899,7 +910,7 @@
             <!-- 승인 대기 묶음 -->
             <div class="card card-highlight">
               <div class="card-title">
-                <span>✨ 승인 대기 (<span id="pending-cnt">2</span>건) <span class="sample-tag">예시</span></span>
+                <span>✨ 승인 대기 (<span id="pending-cnt">2</span>건) <span class="sample-tag ds">예시</span></span>
                 <button class="btn btn-sm" id="toggle-pending-btn" onclick="togglePendingBox()">접기</button>
               </div>
               <div id="pending-list"></div>
@@ -910,7 +921,7 @@
           <div class="card">
             <div class="card-title">
               <span id="work-list-title">2026-12-14 업무 목록</span>
-              <span class="sample-tag">예시</span>
+              <span class="sample-tag ds">예시</span>
             </div>
             <div id="approved-work-list"></div>
           </div>
@@ -962,7 +973,7 @@
       <!-- 3. 보관함 (단순화: 단일 목록 + 필터 칩 + 검색창 1개) -->
       <section id="screen-archive" class="screen">
         <div class="section-header">
-          <div class="section-title">보관함 <span class="sample-tag">예시 데이터</span></div>
+          <div class="section-title">보관함 <span class="sample-tag ds">예시 데이터</span></div>
         </div>
 
         <div class="filter-row" id="archive-chips">
@@ -984,7 +995,7 @@
       <!-- 4. 설정 -->
       <section id="screen-settings" class="screen">
         <div class="section-header">
-          <div class="section-title">설정 <span class="sample-tag">예시</span></div>
+          <div class="section-title">설정 <span class="sample-tag ds">예시</span></div>
         </div>
 
         <div class="card">
@@ -1004,7 +1015,7 @@
         </div>
 
         <div class="card">
-          <div class="card-title">제외 번호 · 카톡방 <span class="sample-tag">예시</span></div>
+          <div class="card-title">제외 번호 · 카톡방 <span class="sample-tag ds">예시</span></div>
           <div class="input-row">
             <input type="text" id="exclude-input" class="input" placeholder="제외 번호 또는 카톡방 입력" />
             <button class="btn btn-primary" onclick="addExclude()">추가</button>
@@ -1013,12 +1024,16 @@
         </div>
 
         <div class="card">
-          <div class="card-title">기기 및 동기화 <span class="sample-tag">예시</span></div>
+          <div class="card-title">기기 및 동기화 <span class="sample-tag ds">예시</span></div>
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-            <div><strong>갤럭시 Z Fold6</strong> · <span class="muted">윈도우 PC</span></div>
-            <span class="badge badge-ok">동기화 정상</span>
+            <div><strong id="account-text">로그인 안 됨 (예시 모드)</strong></div>
+            <span class="cloud-pill" id="cloud-pill-2">예시 모드</span>
           </div>
-          <div class="muted" id="sync-status-text">마지막 동기화: 2026-12-14 11:35</div>
+          <div class="muted" id="sync-status-text">마지막 동기화: -</div>
+          <div class="btn-row" id="logout-row" style="display:none">
+            <button class="btn btn-sm" onclick="Store.reload()">지금 동기화</button>
+            <button class="btn btn-sm btn-danger" onclick="doLogout()">로그아웃</button>
+          </div>
         </div>
 
         <div class="card">
@@ -1197,9 +1212,10 @@
     let excludes = ["가족 단톡방 (예시)", "010-1234-5678 (예시)"];
 
     // UI 상태
-    let calYear = 2026;
-    let calMonth = 11; // 12월
-    let selectedDate = "2026-12-14";
+    const TODAY = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+    let calYear = parseInt(TODAY.slice(0, 4), 10);
+    let calMonth = parseInt(TODAY.slice(5, 7), 10) - 1;
+    let selectedDate = TODAY;
     let workPeriod = "today";
     let pendingCollapsed = false;
     let archiveFilter = "all";
@@ -1239,10 +1255,10 @@
           <div class="muted">날짜: ${p.date}</div>
           <div id="p-orig-${p.id}" class="origin-box">${p.origin}</div>
           <div class="btn-row">
-            <button class="btn btn-sm" onclick="togglePOrigin(${p.id})">원문</button>
-            <button class="btn btn-sm btn-primary" onclick="approveProposal(${p.id})">승인</button>
-            <button class="btn btn-sm" onclick="openEditProposal(${p.id})">수정</button>
-            <button class="btn btn-sm btn-danger" onclick="rejectProposal(${p.id})">거절</button>
+            <button class="btn btn-sm" onclick="togglePOrigin(${idArg(p.id)})">원문</button>
+            <button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)})">승인</button>
+            <button class="btn btn-sm" onclick="openEditProposal(${idArg(p.id)})">수정</button>
+            <button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button>
           </div>
         </div>
       `).join("");
@@ -1275,17 +1291,20 @@
       renderArchive();
     }
 
-    function approveProposal(id) {
+    function idArg(id) { return typeof id === "string" ? `'${id}'` : id; }
+    async function approveProposal(id) {
       const p = pendingProposals.find(item => item.id === id);
       if (!p) return;
+      if (CLOUD()) { try { await Store.approve(id); showToast("업무 일정에 등록했습니다"); } catch (e) {} return; }
       addTaskToCalendar(p.vendor, p.summary, p.date);
       pendingProposals = pendingProposals.filter(item => item.id !== id);
       renderPending();
     }
 
-    function rejectProposal(id) {
+    async function rejectProposal(id) {
       const p = pendingProposals.find(item => item.id === id);
       if (!p) return;
+      if (CLOUD()) { try { await Store.reject(id); showToast("거절했습니다 (보관함에서 복구 가능)"); } catch (e) {} return; }
       rejectedItems.unshift({
         id: Date.now(),
         channel: p.channel,
@@ -1304,9 +1323,10 @@
       const p = pendingProposals.find(item => item.id === id);
       if (!p) return;
       editContext = { mode: "proposal", id };
-      document.getElementById("edit-vendor").value = p.vendor;
-      document.getElementById("edit-summary").value = p.summary;
-      document.getElementById("edit-date").value = p.date;
+      const r = p.raw || p;
+      document.getElementById("edit-vendor").value = r.vendor;
+      document.getElementById("edit-summary").value = r.summary;
+      document.getElementById("edit-date").value = r.date;
       document.getElementById("edit-modal").classList.add("open");
     }
 
@@ -1315,8 +1335,27 @@
       document.getElementById("edit-modal").classList.remove("open");
     }
 
-    function confirmEditedItem() {
+    async function confirmEditedItem() {
       if (!editContext) return;
+      if (CLOUD()) {
+        const v = document.getElementById("edit-vendor").value.trim();
+        const s = document.getElementById("edit-summary").value.trim();
+        const d = document.getElementById("edit-date").value;
+        const ctx = editContext;
+        try {
+          if (ctx.mode === "proposal") {
+            await Store.approve(ctx.id, v, s, d);
+            showToast("수정한 내용으로 등록했습니다");
+          } else if (ctx.mode === "chatConfirm") {
+            const it = ctx.item;
+            const fv = v || it.vendor, fs = s || it.summary, fd = d || it.date;
+            await Store.confirmChatItems("확인 카드(수정 후 등록)", [{ vendor: fv, content: fs, task_date: fd }]);
+            appendAiMessage(`등록 완료, ${fd.slice(5).replace("-", "/")} 달력에 표시했습니다. (${Store.esc(fv)} · ${Store.esc(fs)})`);
+          }
+          closeEditModal();
+        } catch (e) {}
+        return;
+      }
       const v = document.getElementById("edit-vendor").value.trim();
       const s = document.getElementById("edit-summary").value.trim();
       const d = document.getElementById("edit-date").value;
@@ -1368,7 +1407,7 @@
       const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
       for (let i = 0; i < firstDay; i++) html += `<div></div>`;
 
-      const taskDates = new Set(approvedTasks.map(t => t.date));
+      const taskDates = new Set(approvedTasks.filter(t => t.status !== "취소됨").map(t => t.date));
       for (let d = 1; d <= daysInMonth; d++) {
         const ds = formatDate(calYear, calMonth, d);
         html += `
@@ -1395,14 +1434,16 @@
         titleEl.textContent = `${selectedDate} 업무`;
         list = approvedTasks.filter(t => t.date === selectedDate);
       } else if (workPeriod === "week") {
-        titleEl.textContent = `주간 업무 (12/14 ~ 12/20)`;
-        list = approvedTasks.filter(t => t.date >= "2026-12-14" && t.date <= "2026-12-20");
+        const [ws, we] = weekRange(selectedDate);
+        titleEl.textContent = `주간 업무 (${ws.slice(5).replace("-", "/")} ~ ${we.slice(5).replace("-", "/")})`;
+        list = approvedTasks.filter(t => t.date >= ws && t.date <= we);
       } else {
         const prefix = `${calYear}-${String(calMonth + 1).padStart(2, "0")}`;
         titleEl.textContent = `${calYear}년 ${calMonth + 1}월 업무`;
         list = approvedTasks.filter(t => t.date.startsWith(prefix));
       }
 
+      list = list.filter(t => t.status !== "취소됨");
       if (list.length === 0) {
         listEl.innerHTML = `<div class="muted" style="padding:16px 0; text-align:center;">등록된 업무가 없습니다.</div>`;
         return;
@@ -1410,17 +1451,32 @@
 
       listEl.innerHTML = list.map(t => `
         <div class="todo-row">
-          <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${t.id})" />
+          <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div style="flex:1;">
             <div style="font-weight:800;">${t.vendor} <span class="muted" style="font-weight:400;">· ${t.date}</span></div>
             <div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${t.summary}</div>
           </div>
+          ${CLOUD() ? `<button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button>` : ""}
         </div>
       `).join("");
     }
 
-    function toggleTaskDone(id) {
+    function weekRange(ds) {
+      const d = new Date(ds + "T00:00:00");
+      const mon = new Date(d); mon.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+      const f = x => formatDate(x.getFullYear(), x.getMonth(), x.getDate());
+      return [f(mon), f(sun)];
+    }
+    async function cancelTask(id) {
       const t = approvedTasks.find(item => item.id === id);
+      if (!t) return;
+      const restore = !!t.proposalId && confirm("업무 등록을 취소합니다.\n[확인] 원래 제안을 승인 대기로 되돌림 / [취소] 업무만 취소");
+      try { await Store.cancelTask(id, restore); showToast(restore ? "등록 취소, 승인 대기로 되돌렸습니다" : "등록 취소했습니다 (보관함에 취소선으로 남음)"); } catch (e) {}
+    }
+    async function toggleTaskDone(id) {
+      const t = approvedTasks.find(item => item.id === id);
+      if (CLOUD() && t) { try { await Store.setDone(id, !t.done); } catch (e) { renderWorkList(); } return; }
       if (t) {
         t.done = !t.done;
         renderWorkList();
@@ -1549,8 +1605,12 @@
       box.scrollTop = box.scrollHeight;
     }
 
-    function confirmSingleBatchItem(uid, idx, item) {
-      addTaskToCalendar(item.vendor, item.summary, item.date);
+    async function confirmSingleBatchItem(uid, idx, item) {
+      if (CLOUD()) {
+        try { await Store.confirmChatItems("확인 카드 등록", [{ vendor: item.vendor, content: item.summary, task_date: item.date }]); } catch (e) { return; }
+      } else {
+        addTaskToCalendar(item.vendor, item.summary, item.date);
+      }
       const row = document.getElementById(`${uid}-row-${idx}`);
       if (row) {
         row.innerHTML = `<span class="badge badge-ok">등록 완료</span> <strong>${item.vendor}</strong> · ${item.date} 달력에 표시`;
@@ -1580,7 +1640,8 @@
       renderArchive();
     }
 
-    function restoreRejectedItem(id) {
+    async function restoreRejectedItem(id) {
+      if (CLOUD()) { try { await Store.restore(id); showToast("승인 대기로 복구했습니다"); } catch (e) {} return; }
       const idx = rejectedItems.findIndex(r => r.id === id);
       if (idx === -1) return;
       const item = rejectedItems[idx];
@@ -1625,6 +1686,10 @@
         });
       });
 
+      approvedTasks.filter(t => t.status === "취소됨").forEach(t => {
+        combined.push({ kind: "취소", icon: "🚫", date: t.date, vendor: t.vendor, text: `<span class="task-cancelled">${t.summary}</span> (등록 취소됨)`, canRestore: false });
+      });
+
       rejectedItems.forEach(r => {
         combined.push({
           kind: "거절",
@@ -1657,12 +1722,12 @@
 
       const sortedDates = Object.keys(groups).sort().reverse();
       box.innerHTML = sortedDates.map(dt => `
-        <div class="date-group-title">${dt} <span class="sample-tag">예시</span></div>
+        <div class="date-group-title">${dt} <span class="sample-tag ds">예시</span></div>
         ${groups[dt].map(entry => `
           <div class="card" style="padding:13px 16px; margin-bottom:10px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
               <strong>${entry.icon} ${entry.kind} · ${entry.vendor}</strong>
-              ${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${entry.rejectId})">복구</button>` : ""}
+              ${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${idArg(entry.rejectId)})">복구</button>` : ""}
             </div>
             <div style="margin-top:4px;">${entry.text}</div>
           </div>
@@ -1671,9 +1736,11 @@
     }
 
     // 4. 설정
-    function changeAI(val) {
+    const AI_CODE = { "Claude": "claude", "Gemini": "gemini", "GPT": "gpt" };
+    function changeAI(val, fromCloud) {
       document.getElementById("ai-current-badge").textContent = "현재 AI: " + val;
       document.getElementById("top-ai-badge").textContent = val;
+      if (!fromCloud && CLOUD() && AI_CODE[val]) Store.saveSettings({ ai_provider: AI_CODE[val] });
     }
 
     function renderExcludes() {
@@ -1690,11 +1757,13 @@
       excludes.push(val);
       input.value = "";
       renderExcludes();
+      if (CLOUD()) Store.saveSettings({ excludes });
     }
 
     function removeExclude(idx) {
       excludes.splice(idx, 1);
       renderExcludes();
+      if (CLOUD()) Store.saveSettings({ excludes });
     }
 
     function toggleAutoUpdate() {
@@ -1725,7 +1794,7 @@
       document.getElementById("home-version").textContent = "v" + APP_VERSION;
       document.getElementById("home-pending-list").innerHTML = pendingProposals.length
         ? pendingProposals.slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong>${p.icon} ${p.vendor}</strong><div>${p.summary}</div><div class="muted">${p.date}</div></div>
-            <div style="display:flex;gap:6px"><button class="btn btn-sm btn-primary" onclick="approveProposal(${p.id})">승인</button><button class="btn btn-sm btn-danger" onclick="rejectProposal(${p.id})">거절</button></div></div>`).join("")
+            <div style="display:flex;gap:6px"><button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)})">승인</button><button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button></div></div>`).join("")
         : `<div class="muted">승인 대기 없음</div>`;
       document.getElementById("home-today-list").innerHTML = todays.length
         ? todays.map(t => homeRow(`<strong>${t.vendor}</strong> ${t.done ? "<s>" + t.summary + "</s>" : t.summary}`, t.done ? "완료" : "")).join("")
@@ -1743,6 +1812,74 @@
       handleChatSend();
     }
 
+    // === 클라우드 연결 (v1.0) ===
+    function CLOUD() { return !!(window.Store && Store.enabled && Store.user); }
+    function setCloudData(d) {
+      document.body.classList.add("cloud");
+      pendingProposals = d.pendingProposals;
+      rejectedItems = d.rejectedItems;
+      approvedTasks = d.approvedTasks;
+      archiveLogs = d.archiveLogs;
+      if (d.settings) {
+        const name = { claude: "Claude", gemini: "Gemini", gpt: "GPT" }[d.settings.ai_provider] || "Claude";
+        document.querySelectorAll("input[name=aiSelect]").forEach(r => { r.checked = r.value === name; });
+        changeAI(name, true);
+        excludes = Array.isArray(d.settings.excludes) ? d.settings.excludes.map(x => Store.esc(x)) : [];
+        renderExcludes();
+      } else {
+        excludes = []; renderExcludes();
+      }
+      renderPending(); renderCalendar(); renderWorkList(); renderArchive(); renderHome();
+      const em = Store.user && Store.user.email;
+      document.getElementById("account-text").textContent = em ? "로그인: " + em : "로그인 정보 없음 (오프라인)";
+      document.getElementById("logout-row").style.display = "flex";
+      if (Store.lastSync) document.getElementById("sync-status-text").textContent = "마지막 동기화: " + Store.lastSync.toLocaleString("ko-KR");
+    }
+    window.addEventListener("biseo-cloud", e => {
+      ["cloud-pill", "cloud-pill-2"].forEach(idn => {
+        const el = document.getElementById(idn); if (!el) return;
+        el.textContent = e.detail.text;
+        el.className = "cloud-pill " + (e.detail.state === "ok" ? "ok" : e.detail.state === "err" ? "err" : "");
+      });
+    });
+    let loginCooldown = 0, loginTimer = null;
+    function loginMessage(t) { document.getElementById("login-msg").textContent = t; }
+    function showLogin() { document.getElementById("login-overlay").classList.add("open"); }
+    function hideLogin() { document.getElementById("login-overlay").classList.remove("open"); }
+    async function loginSend() {
+      if (Date.now() < loginCooldown) return;
+      const email = document.getElementById("login-email").value.trim();
+      const msg = document.getElementById("login-msg");
+      if (!email) { msg.textContent = "이메일을 입력하세요"; return; }
+      msg.textContent = "보내는 중...";
+      const r = await Store.sendCode(email);
+      if (!r.ok) { msg.textContent = r.msg; return; }
+      msg.textContent = "메일을 보냈습니다. 이 기기에서 메일의 [Log In]을 누르세요 (숫자 코드가 있으면 아래에 입력)";
+      document.getElementById("login-code-box").style.display = "block";
+      loginCooldown = Date.now() + 60000;
+      const btn = document.getElementById("login-send");
+      clearInterval(loginTimer);
+      loginTimer = setInterval(() => {
+        const left = Math.ceil((loginCooldown - Date.now()) / 1000);
+        if (left <= 0) { clearInterval(loginTimer); btn.disabled = false; btn.textContent = "메일 다시 받기"; }
+        else { btn.disabled = true; btn.textContent = `다시 받기 (${left}초)`; }
+      }, 500);
+    }
+    async function loginVerify() {
+      const email = document.getElementById("login-email").value.trim();
+      const code = document.getElementById("login-code").value.trim();
+      const msg = document.getElementById("login-msg");
+      if (!/^\d{6}$/.test(code)) { msg.textContent = "6자리 숫자를 입력하세요"; return; }
+      msg.textContent = "확인 중...";
+      const r = await Store.verifyCode(email, code);
+      msg.textContent = r.ok ? "" : r.msg;
+    }
+    async function doLogout() {
+      if (!confirm("로그아웃할까요? 이 기기에 저장된 내용도 지웁니다.")) return;
+      await Store.signOut();
+      location.reload();
+    }
+
     // 초기 렌더링
     renderPending();
     renderCalendar();
@@ -1751,6 +1888,20 @@
     renderArchive();
     renderExcludes();
     renderHome();
+    window.addEventListener("DOMContentLoaded", () => { if (window.Store) Store.init(); });
   </script>
+  <div id="login-overlay">
+    <div class="card">
+      <div class="card-title" style="font-size:20px">준의 업무비서 로그인</div>
+      <div class="muted" style="margin-bottom:12px">등록된 이메일로 로그인 메일을 보내 드립니다. 이 기기에서 메일을 열어 [Log In]을 누르세요.</div>
+      <input type="email" id="login-email" class="input" placeholder="이메일" autocomplete="email" style="width:100%;margin-bottom:8px" />
+      <button class="btn btn-primary" id="login-send" onclick="loginSend()" style="width:100%">로그인 메일 받기</button>
+      <div id="login-code-box" style="display:none;margin-top:12px">
+        <input type="text" id="login-code" class="input" inputmode="numeric" maxlength="6" placeholder="메일에 숫자 코드가 있으면 입력" autocomplete="one-time-code" style="width:100%;margin-bottom:8px" onkeydown="if(event.key==='Enter') loginVerify()" />
+        <button class="btn btn-primary" onclick="loginVerify()" style="width:100%">로그인</button>
+      </div>
+      <div id="login-msg" class="muted" style="margin-top:10px"></div>
+    </div>
+  </div>
 </body>
 </html>
