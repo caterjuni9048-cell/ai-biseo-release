@@ -1017,7 +1017,7 @@
         <div class="card">
           <div class="card-title">제외 번호 · 카톡방 <span class="sample-tag ds">예시</span></div>
           <div class="input-row">
-            <input type="text" id="exclude-input" class="input" placeholder="제외 번호 또는 카톡방 입력" />
+            <input type="text" id="exclude-input" class="input" placeholder="제외할 번호, 또는 카톡방 이름(정확히 같게)" />
             <button class="btn btn-primary" onclick="addExclude()">추가</button>
           </div>
           <div class="tag-list" id="exclude-list"></div>
@@ -1165,7 +1165,7 @@
     ];
 
     // 날짜별 통합 카드 데이터 (날짜별 묶음)
-    const integratedByDate = {
+    let integratedByDate = {
       "2026-12-14": [
         {
           id: "int-1",
@@ -1209,7 +1209,7 @@
       ]
     };
 
-    const integratedDates = Object.keys(integratedByDate).sort();
+    let integratedDates = Object.keys(integratedByDate).sort();
     let integratedIdx = 0;
 
     // AI 대화 변경 후보 풀
@@ -1268,6 +1268,7 @@
           </div>
           <div style="font-weight:800; font-size:17px;">${p.summary}</div>
           <div class="muted">날짜: ${p.date || "없음"}${p.ai ? " · 정리: " + p.ai : ""}</div>
+          ${p.caseTitle ? `<div class="muted">🔗 통합: ${p.caseTitle} (단계 ${p.caseSteps}개)${p.isChange ? " · <strong>승인하면 기존 업무를 고칩니다</strong>" : ""}</div>` : ""}
           <div id="p-orig-${p.id}" class="origin-box">${p.origin}</div>
           <div class="btn-row">
             <button class="btn btn-sm" onclick="togglePOrigin(${idArg(p.id)})">원문</button>
@@ -1509,13 +1510,14 @@
     }
 
     function moveIntegratedDate(delta) {
+      if (!integratedDates.length) return;
       integratedIdx = (integratedIdx + delta + integratedDates.length) % integratedDates.length;
       renderIntegratedCards();
     }
 
     function renderIntegratedCards() {
-      const dateStr = integratedDates[integratedIdx];
-      document.getElementById("integrated-date-label").textContent = `${dateStr} (예시)`;
+      const dateStr = integratedDates[integratedIdx] || "";
+      document.getElementById("integrated-date-label").textContent = CLOUD() ? (dateStr || "최근 10일 통합 없음") : `${dateStr} (예시)`;
       const cards = integratedByDate[dateStr] || [];
       const container = document.getElementById("integrated-cards");
 
@@ -1524,7 +1526,15 @@
         return;
       }
 
-      container.innerHTML = cards.map((c, idx) => `
+      container.innerHTML = cards.map((c, idx) => c.cloud ? `
+        <div class="card">
+          <div class="card-title"><span>${c.title}</span><span class="badge badge-type">${c.state}</span></div>
+          <div class="flow-line">
+            ${c.steps.map(s => `<div>${s.icon} <strong>${s.time}</strong> ${s.ch} ${s.text}</div>`).join("")}
+          </div>
+          <div class="final-line">${c.finalText}</div>
+          ${c.pendingId ? `<button class="btn btn-primary" style="width:100%;" onclick="switchScreen('work')">승인 대기에서 확인</button>` : ""}
+        </div>` : `
         <div class="card">
           <div class="card-title">
             <span>${c.title}</span>
@@ -1897,6 +1907,13 @@
         excludes = []; renderExcludes();
       }
       renderCollectors(d.collectors || []);
+      if (d.integratedByDate) {
+        integratedByDate = d.integratedByDate;
+        integratedDates = Object.keys(integratedByDate).sort();
+        const ti = integratedDates.indexOf(TODAY);
+        integratedIdx = ti >= 0 ? ti : Math.max(0, integratedDates.length - 1);
+        if (document.getElementById("ai-sub-summary").style.display !== "none") renderIntegratedCards();
+      }
       renderPending(); renderCalendar(); renderWorkList(); renderArchive(); renderHome();
       const em = Store.user && Store.user.email;
       document.getElementById("account-text").textContent = em ? "로그인: " + em : "로그인 정보 없음 (오프라인)";

@@ -1,4 +1,4 @@
-// 비서 앱 클라우드 저장소 (v1.1)
+// 비서 앱 클라우드 저장소 (v1.2)
 // - 로그인(이메일 6자리 코드), 불러오기, 실시간 동기화, 서버 함수 호출
 // - 오프라인: 마지막 내용을 기기에 저장해 두고 보기만 가능
 (function () {
@@ -29,11 +29,16 @@
   function applyData(d) {
     const props = d.proposals || [];
     const out = {};
+    const caseById = {};
+    (d.cases || []).forEach(c => { caseById[c.id] = c; });
     out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(p => ({
       id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
       vendor: esc(p.vendor || "미확인"), summary: esc(p.summary), date: day(p.target_date),
       origin: esc(p.origin_text || "원문 없음"), raw: { vendor: p.vendor || "", summary: p.summary, date: day(p.target_date) },
       unsure: p.status === "미확인",
+      isChange: p.kind === "일정변경",
+      caseTitle: p.case_id && caseById[p.case_id] ? esc(caseById[p.case_id].title) : "",
+      caseSteps: p.case_id && caseById[p.case_id] ? (caseById[p.case_id].steps || []).length : 0,
       ai: p.ai_model ? esc((AI_NAME[p.ai_provider] || p.ai_provider || "AI") + (p.ai_fallback ? " (대체)" : "")) : ""
     }));
     out.rejectedItems = props.filter(p => p.status === "거절").map(p => ({
@@ -46,9 +51,26 @@
     }));
     out.archiveLogs = (d.raw_messages || []).map(m => {
       const k = kst(m.sent_at);
-      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(m.sender || m.room || "미확인"), date: k.date, time: k.time, text: esc(m.body) };
+      const who = m.source === "kakao" ? (m.room ? m.room + " · " : "") + (m.sender || "") : (m.sender || "");
+      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body) };
     });
     out.settings = d.settings || null;
+    // 날짜별 통합: 묶음 날짜별 카드
+    const ST = { "제안됨": "승인 대기", "미확인": "승인 대기(미확인)", "등록됨": "업무 등록됨", "거절": "거절", "대체됨": "변경됨" };
+    out.integratedByDate = {};
+    (d.cases || []).forEach(c => {
+      const ps = props.filter(p => p.case_id === c.id);
+      const pending = ps.find(p => p.status === "제안됨" || p.status === "미확인");
+      const done = ps.some(p => p.status === "등록됨");
+      const day0 = day(c.case_date);
+      (out.integratedByDate[day0] = out.integratedByDate[day0] || []).push({
+        id: c.id, title: esc(c.title), vendor: esc(c.vendor || "미확인"),
+        steps: (c.steps || []).map(st => ({ icon: src(st.ch)[1], ch: src(st.ch)[0], time: esc(st.time || ""), text: esc(st.text || "") })),
+        finalText: esc(c.final_text || "최종 내용 미정"), targetDate: day(c.target_date),
+        state: c.status === "종료" ? "종료" : pending ? ST[pending.status] : done ? "업무 등록됨" : "진행 중",
+        pendingId: pending ? pending.id : null, cloud: true
+      });
+    });
     out.collectors = (d.devices || []).filter(v => v.kind === "collector").map(v => ({
       id: v.id, name: esc(v.name || "수집 앱"), blocked: !!v.blocked,
       lastSeen: v.last_seen ? kst(v.last_seen).date + " " + kst(v.last_seen).time : "아직 없음"
@@ -60,16 +82,18 @@
     if (!sb || !user) return;
     try {
       const since = new Date(Date.now() - 90 * 86400000).toISOString();
-      const [p, t, r, s, v] = await Promise.all([
+      const since10 = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+      const [p, t, r, s, v, c] = await Promise.all([
         sb.from("proposals").select("*").order("created_at", { ascending: false }).limit(500),
         sb.from("tasks").select("*").order("task_date", { ascending: true }).limit(2000),
         sb.from("raw_messages").select("id,source,sender,room,body,sent_at").gte("sent_at", since).order("sent_at", { ascending: false }).limit(500),
         sb.from("settings").select("*").maybeSingle(),
-        sb.from("devices").select("id,name,kind,blocked,last_seen").order("created_at", { ascending: false }).limit(50)
+        sb.from("devices").select("id,name,kind,blocked,last_seen").order("created_at", { ascending: false }).limit(50),
+        sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200)
       ]);
-      const err = p.error || t.error || r.error || s.error || v.error;
+      const err = p.error || t.error || r.error || s.error || v.error || c.error;
       if (err) throw err;
-      const data = { proposals: p.data, tasks: t.data, raw_messages: r.data, settings: s.data, devices: v.data };
+      const data = { proposals: p.data, tasks: t.data, raw_messages: r.data, settings: s.data, devices: v.data, cases: c.data };
       try { localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: user.id, at: Date.now(), data })); } catch (e) {}
       lastSync = new Date();
       applyData(data);
@@ -93,7 +117,7 @@
   function subscribe() {
     if (channel) sb.removeChannel(channel);
     channel = sb.channel("biseo-" + user.id);
-    ["proposals", "tasks", "raw_messages", "settings", "devices"].forEach(tb => {
+    ["proposals", "tasks", "raw_messages", "settings", "devices", "cases"].forEach(tb => {
       channel.on("postgres_changes", { event: "*", schema: "public", table: tb, filter: "owner_id=eq." + user.id }, scheduleReload);
     });
     let first = true;
@@ -203,7 +227,19 @@
       signedInFor = null;
       await sb.auth.signOut();
     },
-    approve(id, vendor, content, date) { return rpc("approve_proposal", { p_id: id, p_vendor: vendor || null, p_content: content || null, p_date: date || null }); },
+    async approve(id, vendor, content, date) {
+      if (!needOnline()) throw new Error("오프라인");
+      const { data, error } = await sb.rpc("approve_proposal", { p_id: id, p_vendor: vendor || null, p_content: content || null, p_date: date || null });
+      if (error) {
+        // 그 사이 새 변경이 도착해 제안이 바뀌었는지 확인
+        const { data: cur } = await sb.from("proposals").select("status").eq("id", id).maybeSingle();
+        window.showToast && showToast(cur && cur.status === "대체됨" ? "새 변경 내용이 도착해 이전 제안이 바뀌었습니다. 새 제안을 확인하세요" : friendly(error));
+        scheduleReload();
+        throw error;
+      }
+      scheduleReload();
+      return data;
+    },
     reject(id) { return rpc("reject_proposal", { p_id: id }); },
     restore(id) { return rpc("restore_proposal", { p_id: id }); },
     cancelTask(id, restoreProposal) { return rpc("cancel_task", { p_id: id, p_restore_proposal: !!restoreProposal }); },
