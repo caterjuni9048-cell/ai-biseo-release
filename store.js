@@ -31,12 +31,16 @@
     const out = {};
     const caseById = {};
     (d.cases || []).forEach(c => { caseById[c.id] = c; });
+    // 묶음에 이미 등록된(정상) 업무가 있으면 → 승인 시 그 업무를 고침
+    const caseOfProp = {};
+    props.forEach(p => { if (p.case_id) caseOfProp[p.id] = p.case_id; });
+    const caseHasTask = new Set((d.tasks || []).filter(t => t.status === "정상" && t.proposal_id && caseOfProp[t.proposal_id]).map(t => caseOfProp[t.proposal_id]));
     out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(p => ({
       id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
       vendor: esc(p.vendor || "미확인"), summary: esc(p.summary), date: day(p.target_date),
       origin: esc(p.origin_text || "원문 없음"), raw: { vendor: p.vendor || "", summary: p.summary, date: day(p.target_date) },
       unsure: p.status === "미확인",
-      isChange: p.kind === "일정변경",
+      isChange: !!(p.case_id && caseHasTask.has(p.case_id)),
       caseTitle: p.case_id && caseById[p.case_id] ? esc(caseById[p.case_id].title) : "",
       caseSteps: p.case_id && caseById[p.case_id] ? (caseById[p.case_id].steps || []).length : 0,
       ai: p.ai_model ? esc((AI_NAME[p.ai_provider] || p.ai_provider || "AI") + (p.ai_fallback ? " (대체)" : "")) : ""
