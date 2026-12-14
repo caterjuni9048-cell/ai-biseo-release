@@ -1,5 +1,5 @@
 /* 준의 업무비서 — 서비스워커 (오프라인 보기 + 버전별 캐시) */
-const VERSION = "1.0.1";
+const VERSION = "1.0.2";
 const CACHE = "biseo-v" + VERSION;
 const SHELL = [
   "./", "index.html", "update.js", "config.js", "store.js", "supabase.js", "manifest.webmanifest",
@@ -9,7 +9,7 @@ const SHELL = [
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))));
 });
 
 self.addEventListener("activate", e => {
@@ -32,10 +32,9 @@ self.addEventListener("fetch", e => {
   }
   // 나머지: 인터넷 먼저, 안 되면 저장본
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request.url, { cache: "no-cache" }) // 브라우저 캐시의 옛 파일 대신 서버에 확인
       .then(res => {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy));
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
         return res;
       })
       .catch(() => caches.match(e.request).then(r => r || caches.match("index.html")))

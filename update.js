@@ -2,13 +2,14 @@
  * 버전 원본은 version.json 하나. 이 파일의 APP_VERSION, sw.js의 VERSION은
  * tools/bump_version.py 가 같이 바꾼다. (손으로 고치지 말 것)
  */
-const APP_VERSION = "1.0.1";
+const APP_VERSION = "1.0.2";
 
 const Updater = (() => {
   const CHECK_EVERY_MS = 10 * 60 * 1000; // 10분마다
   const LS_AUTO = "biseo.autoUpdate";      // 자동 업데이트 켜짐/꺼짐 (기본 켜짐)
   const LS_JUST = "biseo.justUpdated";     // 방금 적용된 버전 (안내 배너용)
   const LS_LAST = "biseo.lastCheck";
+  const LS_TRY = "biseo.updateTry";        // 새로고침 시도한 버전·시각 (반복 새로고침 방지)
   let reg = null;
   let latest = null;       // 서버의 version.json 내용
   let pendingReload = false;
@@ -75,7 +76,14 @@ const Updater = (() => {
         if (manual) banner(`최신 버전입니다 (v${APP_VERSION})`, false, 3000);
         return "latest";
       }
+      // 같은 버전으로 이미 새로고침했는데도 옛 파일이 오면(서버 캐시 지연) 10분간 반복 새로고침 금지
+      const tried = JSON.parse(localStorage.getItem(LS_TRY) || "null");
+      if (tried && tried.v === latest.version && Date.now() - tried.at < 10 * 60 * 1000) {
+        banner(`새 버전 v${latest.version} 준비 중 (잠시 후 자동 적용)`, false, 5000);
+        return "waiting";
+      }
       if (isAuto()) {
+        localStorage.setItem(LS_TRY, JSON.stringify({ v: latest.version, at: Date.now() }));
         await apply();
         return "applying";
       }
@@ -114,6 +122,7 @@ const Updater = (() => {
     const just = localStorage.getItem(LS_JUST);
     if (just) {
       localStorage.removeItem(LS_JUST);
+      if (just === APP_VERSION) localStorage.removeItem(LS_TRY);
       if (just === APP_VERSION) {
         banner(`v${APP_VERSION} 적용됨`, false, 5000);
       }
