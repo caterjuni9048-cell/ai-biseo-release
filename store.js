@@ -106,7 +106,10 @@
     if (data) localStorage.setItem("biseo_device_id_" + user.id, data.id);
   }
 
+  let signedInFor = null;
   async function onSignedIn(u) {
+    if (signedInFor === u.id) return; // 같은 로그인으로 두 번 불려도 한 번만 처리(기기 중복 등록 방지)
+    signedInFor = u.id;
     user = u;
     window.hideLogin && window.hideLogin();
     loadCache();
@@ -179,6 +182,7 @@
     async signOut() {
       if (channel) sb.removeChannel(channel);
       localStorage.removeItem(CACHE_KEY);
+      signedInFor = null;
       await sb.auth.signOut();
     },
     approve(id, vendor, content, date) { return rpc("approve_proposal", { p_id: id, p_vendor: vendor || null, p_content: content || null, p_date: date || null }); },
