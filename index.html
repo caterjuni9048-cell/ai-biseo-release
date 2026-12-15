@@ -1361,7 +1361,22 @@
     let archiveFilter = "all";
     let editContext = null; // { mode: 'proposal'|'chatConfirm', id or data }
 
-    function switchScreen(name) {
+    // v1.9.3 폰 뒤로 가기 = 앱 홈: 하위 화면에 들어갈 때 기록 1개만 남김
+    function currentScreen() {
+      const s = document.querySelector(".screen.active");
+      return s ? s.id.replace("screen-", "") : "home";
+    }
+    let navBackPending = false;
+    function switchScreen(name, fromPop) {
+      if (!fromPop) {
+        const inSub = history.state && history.state.biseo === "sub";
+        if (name !== "home" && !inSub) {
+          try { history.pushState({ biseo: "sub" }, ""); } catch (e) {}
+        } else if (name === "home" && inSub) {
+          navBackPending = true;
+          history.back(); // 쌓아 둔 기록만 정리(화면은 바로 홈으로)
+        }
+      }
       if (name === "home") setTimeout(renderHome, 0);
       document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
       document.getElementById("screen-" + name).classList.add("active");
@@ -2543,6 +2558,21 @@
     renderArchive();
     renderExcludes();
     renderHome();
+    window.addEventListener("popstate", () => {
+      if (navBackPending) { // 홈 버튼이 부른 기록 정리: 그사이 다른 화면으로 갔으면 기록만 다시 남김
+        navBackPending = false;
+        if (currentScreen() !== "home") { try { history.pushState({ biseo: "sub" }, ""); } catch (e) {} }
+        return;
+      }
+      const modal = document.getElementById("edit-modal");
+      if (modal && modal.classList.contains("open")) {
+        closeEditModal(); // 수정 창만 닫음
+        if (currentScreen() !== "home" && !(history.state && history.state.biseo === "sub")) { try { history.pushState({ biseo: "sub" }, ""); } catch (e) {} }
+        return;
+      }
+      switchScreen("home", true);
+    });
+    if (history.state && history.state.biseo === "sub") { try { history.replaceState({ biseo: "home" }, ""); } catch (e) {} }
     window.addEventListener("DOMContentLoaded", () => { if (window.Store) Store.init(); });
   </script>
   <div id="login-overlay">
