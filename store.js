@@ -49,7 +49,9 @@
       origin: esc(p.origin_text || "원문 없음"), raw: { vendor: p.vendor || "", summary: p.summary, date: day(p.target_date) },
       unsure: p.status === "미확인",
       isChange: !!(p.case_id && caseHasTask.has(p.case_id)),
-      target: p.case_id && caseTarget[p.case_id] ? (t => ({ id: t.id, date: day(t.task_date), vendor: esc(t.vendor || ""), summary: esc(t.content), done: !!t.done }))(caseTarget[p.case_id]) : null,
+      category: ["출고", "생산", "기타"].includes(p.category) ? p.category : null,   // v1.7.1: AI가 정한 종류(없으면 null)
+      target: p.case_id && caseTarget[p.case_id] ? (t => ({ id: t.id, date: day(t.task_date), vendor: esc(t.vendor || ""), summary: esc(t.content), done: !!t.done,
+        category: ["출고", "생산", "기타"].includes(t.category) ? t.category : null }))(caseTarget[p.case_id]) : null,
       caseTitle: p.case_id && caseById[p.case_id] ? esc(caseById[p.case_id].title) : "",
       caseSteps: p.case_id && caseById[p.case_id] ? (caseById[p.case_id].steps || []).length : 0,
       ai: p.ai_model ? esc((AI_NAME[p.ai_provider] || p.ai_provider || "AI") + (p.ai_fallback ? " (대체)" : "")) : ""
@@ -298,7 +300,10 @@
       if (!res.ok) throw new Error(body.error || "AI 응답 실패 — 다시 시도해 주세요");
       return body;
     },
-    confirmChat(id) { return rpc("confirm_chat", { p_chat_id: id }); },
+    confirmChat(id, cats) {   // v1.7.1: cats = 항목 순서대로 종류 배열(추가 항목만 쓰임, null = 자동)
+      const ok = Array.isArray(cats) && cats.some(c => ["출고", "생산", "기타"].includes(c));
+      return rpc("confirm_chat", ok ? { p_chat_id: id, p_cats: cats.map(c => ["출고", "생산", "기타"].includes(c) ? c : null) } : { p_chat_id: id });
+    },
     pickCandidate(id, idx) { return rpc("pick_candidate", { p_chat_id: id, p_idx: idx }); },
     dismissChat(id) { return rpc("dismiss_chat", { p_chat_id: id }); },
     // ---- v1.1 수집 앱 ----

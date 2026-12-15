@@ -810,6 +810,8 @@
     .cat-group-title.cat-생산 { background: #dbeafe; color: #1d4ed8; }
     .cat-group-title.cat-기타 { background: #dcfce7; color: #15803d; }
     .cat-select { font-size: 13px; font-weight: 700; border-radius: 999px; padding: 2px 6px; border: 1px solid var(--border); background: #fff; margin-left: 4px; }
+    .cat-pick { margin: 6px 0 2px; font-size: 14px; font-weight: 700; color: var(--subtext); }
+    .cat-select.cat-자동 { color: #374151; }
     .cat-select.cat-출고 { color: #b91c1c; border-color: #fca5a5; } .cat-select.cat-생산 { color: #1d4ed8; border-color: #93c5fd; } .cat-select.cat-기타 { color: #15803d; border-color: #86efac; }
     .src-icon { font-size: 15px; margin-right: 2px; }
     .chip-btn.cat-out.active { background: #ef4444; border-color: #ef4444; } .chip-btn.cat-make.active { background: #3b82f6; border-color: #3b82f6; } .chip-btn.cat-etc.active { background: #22c55e; border-color: #22c55e; }
@@ -820,8 +822,10 @@
     .talk-row.me { justify-content: flex-end; }
     .talk-bubble { max-width: 82%; padding: 7px 11px; border-radius: 16px; font-size: 15px; line-height: 1.5; color: #1f2937; white-space: pre-wrap; word-break: break-word;
       box-shadow: 0 2px 5px rgba(80,120,200,.12); }
-    .talk-row.other .talk-bubble { background: #ffffff; border: 1px solid #e5e7eb; border-top-left-radius: 4px; }
-    .talk-row.me .talk-bubble { background: #dbeafe; border-top-right-radius: 4px; }
+    .talk-row.other .talk-bubble { background: #ffffff; border: 1px solid #9ca3af; border-top-left-radius: 4px; }
+    /* v1.7.1: 삼성 인터넷 어두운 화면에서도 보이게 진한 파랑 + 흰 글씨 + 테두리 */
+    .talk-row.me .talk-bubble { background: #2563eb; color: #ffffff; border: 1px solid #1d4ed8; border-top-right-radius: 4px; text-align: left; }
+    .talk-row.me .talk-who { color: #dbeafe; text-align: right; }
     .talk-who { display: block; font-size: 12px; font-weight: 800; color: #6b7280; margin-bottom: 2px; }
     .talk-note { font-size: 12px; color: var(--subtext); }
     .plain-lines { white-space: pre-wrap; word-break: break-word; }
@@ -1196,6 +1200,7 @@
       <input type="text" id="edit-summary" class="input" style="width:100%;" />
       <label for="edit-date">날짜</label>
       <input type="date" id="edit-date" class="input" style="width:100%;" />
+      <div id="edit-cat-row" style="display:none; margin-top:10px;"><label>종류</label> <span></span></div>
       <div class="btn-row" style="margin-top:16px;">
         <button class="btn" onclick="closeEditModal()">취소</button>
         <button class="btn btn-primary" id="edit-save-btn" onclick="confirmEditedItem('new')">수정 후 등록</button>
@@ -1365,6 +1370,7 @@
             <div><span class="change-label new">바뀔 내용</span> ${p.date || p.target.date} · ${p.summary.replace(/^변경:\s*/, "")}</div>
             <div class="muted">같은 일이 바뀐 것이면 [기존 업무 고치기], 다른 일이면 [새 업무로 추가]를 누르세요.</div>
           </div>` : ""}
+          ${CLOUD() ? `<div class="cat-pick">종류 ${catPickSelect("pc-" + p.id, propCatValue(p), `setPropCat(${idArg(p.id)}, this.value)`)}</div>` : ""}
           <div id="p-orig-${p.id}" class="origin-box">${talkHtml(p.origin)}</div>
           <div class="btn-row">
             <button class="btn btn-sm" onclick="togglePOrigin(${idArg(p.id)})">원문</button>
@@ -1434,15 +1440,30 @@
         + `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'new')">새 업무로 추가</button>`;
       return `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'new')">승인</button>`;
     }
+    // v1.7.1: 등록할 때 종류 직접 고르기 (자동 = 지금처럼 AI·글자 추정)
+    const propCatPick = {};   // 제안 id → 준이 고른 값 (다시 그려도 유지)
+    function propCatValue(p) { return propCatPick[p.id] || p.category || (p.target && p.target.category) || "자동"; }
+    function setPropCat(id, v) { propCatPick[id] = v; }
+    function catPickSelect(elId, val, onchange) {
+      return `<select id="${elId}" class="cat-select cat-${val}" aria-label="업무 종류" onchange="this.className='cat-select cat-'+this.value;${onchange || ""}">`
+        + ["자동", ...CATS].map(x => `<option value="${x}" ${x === val ? "selected" : ""}>${x === "자동" ? "자동(AI)" : x}</option>`).join("") + `</select>`;
+    }
+    async function applyPickedCategory(taskId, cat) {   // 등록 뒤 고른 종류 저장 (자동이면 그대로)
+      if (!taskId || !CATS.includes(cat)) return true;
+      try { await Store.setCategory(taskId, cat); return true; }
+      catch (e) { showToast("등록은 됐고 종류 저장은 실패했습니다. 목록에서 종류를 다시 바꿔 주세요"); return false; }
+    }
     async function approveProposal(id, mode) {
       const p = pendingProposals.find(item => item.id === id);
       if (!p) return;
       if (CLOUD()) {
         const m = p.target && mode === "update" ? "update" : "new";
-        try {
-          await Store.approve(id, null, null, null, m, p.target ? p.target.id : null);
-          showToast(m === "update" ? "기존 업무를 고쳤습니다" : (p.target ? "새 업무로 추가했습니다" : "업무 일정에 등록했습니다"));
-        } catch (e) {}
+        const cat = propCatValue(p);
+        let taskId;
+        try { taskId = await Store.approve(id, null, null, null, m, p.target ? p.target.id : null); } catch (e) { return; }
+        delete propCatPick[id];
+        if (await applyPickedCategory(taskId, cat))
+          showToast((m === "update" ? "기존 업무를 고쳤습니다" : (p.target ? "새 업무로 추가했습니다" : "업무 일정에 등록했습니다")) + (CATS.includes(cat) ? ` (종류: ${cat})` : ""));
         return;
       }
       addTaskToCalendar(p.vendor, p.summary, p.date);
@@ -1477,7 +1498,14 @@
       document.getElementById("edit-vendor").value = r.vendor;
       document.getElementById("edit-summary").value = r.summary;
       document.getElementById("edit-date").value = r.date;
+      setEditCat(CLOUD() ? propCatValue(p) : null);
       document.getElementById("edit-modal").classList.add("open");
+    }
+    function setEditCat(v) {   // v1.7.1: 수정 창 종류 칸 (null이면 숨김)
+      const row = document.getElementById("edit-cat-row");
+      if (!row) return;
+      row.style.display = v ? "" : "none";
+      if (v) row.querySelector("span").innerHTML = catPickSelect("edit-cat", v, "");
     }
 
     function closeEditModal() {
@@ -1502,8 +1530,11 @@
           if (ctx.mode === "proposal") {
             const p = pendingProposals.find(item => item.id === ctx.id);
             const m = p && p.target && mode === "update" ? "update" : "new";
-            await Store.approve(ctx.id, v, s, d, m, p && p.target ? p.target.id : null);
-            showToast(m === "update" ? "수정한 내용으로 기존 업무를 고쳤습니다" : "수정한 내용으로 등록했습니다");
+            const ce = document.getElementById("edit-cat"), cat = ce ? ce.value : "자동";
+            const taskId = await Store.approve(ctx.id, v, s, d, m, p && p.target ? p.target.id : null);
+            delete propCatPick[ctx.id];
+            if (await applyPickedCategory(taskId, cat))
+              showToast((m === "update" ? "수정한 내용으로 기존 업무를 고쳤습니다" : "수정한 내용으로 등록했습니다") + (CATS.includes(cat) ? ` (종류: ${cat})` : ""));
           } else if (ctx.mode === "chatConfirm") {
             showToast("AI 대화 내용은 AI에게 고칠 내용을 다시 말해 주세요"); // v1.4: 카드는 서버만 만듦
           }
@@ -1602,7 +1633,7 @@
       // v1.6: 출처(카톡·통화·문자·직접)·종류(출고·생산·기타) 칩
       syncWorkChips();
       const all = list.length;
-      list = list.filter(t => (workSrc === "all" || (t.source || "direct") === workSrc) && (workCat === "all" || (t.category || "기타") === workCat));
+      list = list.filter(t => (!workSrc.length || workSrc.includes(t.source || "direct")) && (!workCat.length || workCat.includes(t.category || "기타")));
       if (list.length === 0) {
         listEl.innerHTML = `<div class="muted" style="padding:16px 0; text-align:center;">${all ? "고른 칩에 맞는 업무가 없습니다." : "등록된 업무가 없습니다."}</div>`;
         return;
@@ -1629,15 +1660,26 @@
     const CAT_ICON = { "출고": "🚚", "생산": "🏭", "기타": "📌" };
     const SRC_ICON = { kakao: "💛", call: "📞", sms: "💬", direct: "✍️" };
     const SRC_NAME = { kakao: "카톡", call: "통화", sms: "문자", direct: "직접 입력" };
-    let workSrc = localStorage.getItem("biseo-work-src") || "all";
-    let workCat = localStorage.getItem("biseo-work-cat") || "all";
-    function syncWorkChips() {
-      document.querySelectorAll("[data-wsrc]").forEach(b => b.classList.toggle("active", b.dataset.wsrc === workSrc));
-      document.querySelectorAll("[data-wcat]").forEach(b => b.classList.toggle("active", b.dataset.wcat === workCat));
+    // v1.7.1: 칩 여러 개 함께 켜기 (빈 목록 = 전체). 이 기기에 쉼표 목록으로 기억, 예전 값("all"·"kakao")도 읽음
+    const SRC_KEYS = ["kakao", "call", "sms", "direct"];
+    function loadChipSet(key, allowed) {
+      const v = (localStorage.getItem(key) || "all").split(",").filter(x => allowed.includes(x));
+      return v.length >= allowed.length ? [] : v;
     }
-    function setWorkFilter(kind, val) {   // 칩 선택은 이 기기에 기억
-      if (kind === "src") { workSrc = val; localStorage.setItem("biseo-work-src", val); }
-      else { workCat = val; localStorage.setItem("biseo-work-cat", val); }
+    let workSrc = loadChipSet("biseo-work-src", SRC_KEYS);
+    let workCat = loadChipSet("biseo-work-cat", CATS);
+    function syncWorkChips() {
+      document.querySelectorAll("[data-wsrc]").forEach(b => b.classList.toggle("active", b.dataset.wsrc === "all" ? !workSrc.length : workSrc.includes(b.dataset.wsrc)));
+      document.querySelectorAll("[data-wcat]").forEach(b => b.classList.toggle("active", b.dataset.wcat === "all" ? !workCat.length : workCat.includes(b.dataset.wcat)));
+    }
+    function setWorkFilter(kind, val) {   // 누를 때마다 켜짐/꺼짐, [전체]·[모든 종류]는 그 줄 선택 풀기
+      const allowed = kind === "src" ? SRC_KEYS : CATS;
+      let cur = kind === "src" ? workSrc : workCat;
+      if (val === "all") cur = [];
+      else cur = cur.includes(val) ? cur.filter(x => x !== val) : allowed.filter(x => x === val || cur.includes(x));
+      if (cur.length >= allowed.length) cur = [];
+      if (kind === "src") { workSrc = cur; localStorage.setItem("biseo-work-src", cur.length ? cur.join(",") : "all"); }
+      else { workCat = cur; localStorage.setItem("biseo-work-cat", cur.length ? cur.join(",") : "all"); }
       renderWorkList();
     }
     function catSelect(t) {
@@ -1826,6 +1868,7 @@
       document.getElementById("edit-vendor").value = item.vendor;
       document.getElementById("edit-summary").value = item.summary;
       document.getElementById("edit-date").value = item.date;
+      setEditCat(null);
       document.getElementById("edit-modal").classList.add("open");
     }
 
@@ -2041,7 +2084,9 @@
             `<button class="candidate-btn" onclick="pickChatCandidate('${m.id}', ${i})">후보 ${i + 1}: ${it.label}${it.after ? " → " + it.after : ""}</button>`).join("")}
             <div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" onclick="dismissChatCard('${m.id}')">취소</button></div></div>`;
         } else if (m.items.length) {
-          const rows = m.items.map(it => `<div class="confirm-row"><span class="badge badge-type">${ACT[it.type] || "?"}</span> ${it.before ? it.before + " → " : ""}<strong>${it.after}</strong></div>`).join("");
+          const pickable = m.status === "대기";
+          const rows = m.items.map((it, i) => `<div class="confirm-row"><span class="badge badge-type">${ACT[it.type] || "?"}</span> ${it.before ? it.before + " → " : ""}<strong>${it.after}</strong>`
+            + (pickable && (it.type || "add") === "add" ? ` <span class="cat-pick">종류 ${catPickSelect(`cc-${m.id}-${i}`, chatCatPick[m.id + ":" + i] || "자동", `chatCatPick['${m.id}:${i}']=this.value`)}</span>` : "") + `</div>`).join("");
           const st = m.status === "대기"
             ? `<div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm btn-primary" onclick="confirmChatCard('${m.id}', this)">등록</button><button class="btn btn-sm" onclick="dismissChatCard('${m.id}')">취소</button></div>`
             : `<div class="msg-meta">${m.status === "등록" ? "✅ 반영 완료" : m.status === "취소" ? "취소됨 (반영 안 함)" : ""}</div>`;
@@ -2068,9 +2113,12 @@
         if (window.Store) Store.reload();
       }
     }
+    const chatCatPick = {};   // v1.7.1: "카드id:순번" → 고른 종류 (다시 그려도 유지)
     async function confirmChatCard(id, btn) {
       if (btn) btn.disabled = true;
-      try { const n = await Store.confirmChat(id); showToast(`${n}건을 업무 일정에 반영했습니다`); }
+      const m = cloudChat.find(x => x.id === id);
+      const cats = m ? m.items.map((it, i) => (it.type || "add") === "add" && CATS.includes(chatCatPick[id + ":" + i]) ? chatCatPick[id + ":" + i] : null) : [];
+      try { const n = await Store.confirmChat(id, cats); showToast(`${n}건을 업무 일정에 반영했습니다`); }
       catch (e) { if (btn) btn.disabled = false; }
     }
     async function pickChatCandidate(id, idx) { try { await Store.pickCandidate(id, idx); } catch (e) {} }
