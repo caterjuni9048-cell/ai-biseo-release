@@ -810,6 +810,7 @@
     .cat-group-title.cat-생산 { background: #dbeafe; color: #1d4ed8; }
     .cat-group-title.cat-기타 { background: #dcfce7; color: #15803d; }
     .cat-select { font-size: 13px; font-weight: 700; border-radius: 999px; padding: 2px 6px; border: 1px solid var(--border); background: #fff; margin-left: 4px; }
+    .dispatch-badge { display: inline-block; font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: #ef4444; color: #fff; vertical-align: middle; }
     .cat-pick { margin: 6px 0 2px; font-size: 14px; font-weight: 700; color: var(--subtext); }
     .cat-select.cat-자동 { color: #374151; }
     .cat-select.cat-출고 { color: #b91c1c; border-color: #fca5a5; } .cat-select.cat-생산 { color: #1d4ed8; border-color: #93c5fd; } .cat-select.cat-기타 { color: #15803d; border-color: #86efac; }
@@ -1093,6 +1094,16 @@
           <div class="muted" style="font-size:14px;margin-top:6px;">휴대폰 반영은 최대 1시간 걸립니다(수집 앱에서 [지금 보내기]를 누르면 바로). 수집 앱 1.7.0 이상이 필요합니다.</div>
         </div>
 
+        <div class="card cloud-only block" id="senders-card">
+          <div class="card-title">🚚 항상 등록할 보낸 사람 (배차)</div>
+          <div class="muted">여기 있는 보낸 사람의 문자·채팅은 AI가 업무가 아니라고 봐도 항상 승인 대기에 🚚 배차로 올라옵니다. 이름(연락처에 저장된 이름 일부) 또는 전화번호로 넣으세요. 일반 문자는 번호로 들어오므로 번호도 함께 넣는 것이 좋습니다.</div>
+          <div id="senders-list" style="margin-top:8px;"></div>
+          <div class="btn-row" style="flex-wrap:wrap;">
+            <input type="text" id="sender-match" class="input" placeholder="이름 또는 번호" maxlength="40" style="flex:1;min-width:140px;" />
+            <input type="text" id="sender-vendor" class="input" placeholder="거래처 이름" maxlength="40" style="flex:1;min-width:120px;" />
+            <button class="btn btn-sm btn-primary" onclick="addSender()">추가</button>
+          </div>
+        </div>
         <div class="card cloud-only block" id="gcal-card">
           <div class="card-title">📅 구글 캘린더 연결</div>
           <div class="muted">업무를 구글 캘린더 "업무비서" 캘린더에 5분마다 넣습니다. 출고 빨강 · 생산 파랑 · 기타 녹색. 기본 캘린더 화면에서 다른 일정과 함께 보입니다.</div>
@@ -1645,7 +1656,7 @@
         <div class="todo-row">
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div style="flex:1;">
-            <div style="font-weight:800;"><span class="src-icon" title="${SRC_NAME[t.source] || "직접 입력"}">${SRC_ICON[t.source] || "✍️"}</span>${t.vendor} <span class="muted" style="font-weight:400;">· ${t.date}</span>${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${CLOUD() ? catSelect(t) : ""}</div>
+            <div style="font-weight:800;"><span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="muted" style="font-weight:400;">· ${t.date}</span>${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${CLOUD() ? catSelect(t) : ""}</div>
             <div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${t.summary}</div>
           </div>
           ${CLOUD() ? `<button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button>` : ""}
@@ -2217,6 +2228,32 @@
       try { await Store.saveSettingsChecked(patch); showToast(patch.brief_on ? `저장했습니다: ${days.map(d => DOW[d - 1]).join("·")} ${patch.brief_time}` : "아침 브리핑을 껐습니다"); }
       catch (e) { showToast("저장하지 못했습니다: " + (e.message || e)); }
     }
+    // ---- v1.7.2 항상 등록할 보낸 사람(배차) ----
+    let alwaysSenders = [];
+    function renderSenders(st) {
+      alwaysSenders = st && Array.isArray(st.always_senders) ? st.always_senders.filter(x => x && typeof x.match === "string") : [];
+      const el = document.getElementById("senders-list");
+      if (!el) return;
+      el.innerHTML = alwaysSenders.length ? alwaysSenders.map((x, i) => `<div class="home-row"><div style="flex:1">🚚 <strong>${Store.esc(x.match)}</strong> <span class="muted">→ 거래처 ${Store.esc(x.vendor || x.match)} · 배차</span></div><button class="btn btn-sm btn-danger" onclick="removeSender(${i})">삭제</button></div>`).join("")
+        : `<div class="muted">아직 없습니다.</div>`;
+    }
+    async function saveSenders(list, msg) {
+      try { await Store.saveSettingsChecked({ always_senders: list }); alwaysSenders = list; renderSenders({ always_senders: list }); showToast(msg); }
+      catch (e) { showToast("저장하지 못했습니다: " + (e.message || e)); }
+    }
+    async function addSender() {
+      const m = document.getElementById("sender-match").value.trim(), v = document.getElementById("sender-vendor").value.trim();
+      if (m.length < 2) { showToast("이름 또는 번호를 2자 이상 넣으세요"); return; }
+      if (alwaysSenders.length >= 20) { showToast("최대 20개까지 넣을 수 있습니다"); return; }
+      if (alwaysSenders.some(x => x.match === m)) { showToast("이미 있습니다"); return; }
+      await saveSenders([...alwaysSenders, { match: m, vendor: v || m, tag: "배차" }], `추가했습니다: ${m}`);
+      document.getElementById("sender-match").value = ""; document.getElementById("sender-vendor").value = "";
+    }
+    async function removeSender(i) {
+      const x = alwaysSenders[i]; if (!x) return;
+      if (!confirm(`'${x.match}'을(를) 목록에서 뺄까요? 이후 이 보낸 사람의 문자는 AI 판단대로만 등록됩니다.`)) return;
+      await saveSenders(alwaysSenders.filter((_, j) => j !== i), "목록에서 뺐습니다");
+    }
     // ---- v1.7 구글 캘린더 ----
     function renderGcal(st) {
       const el = document.getElementById("gcal-status");
@@ -2268,7 +2305,7 @@
       } else {
         excludes = []; renderExcludes();
       }
-      renderBrief(d.settings); renderGcal(d.settings);
+      renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings);
       renderCollectors(d.collectors || []);
       if (d.chat) { cloudChat = d.chat; renderCloudChat(); }
       if (d.integratedByDate) {
