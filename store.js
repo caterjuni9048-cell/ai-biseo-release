@@ -63,7 +63,7 @@
     }));
     out.approvedTasks = (d.tasks || []).map(t => ({
       id: t.id, vendor: esc(t.vendor || ""), summary: esc(t.content), date: day(t.task_date), done: t.done, status: t.status,
-      proposalId: t.proposal_id,
+      proposalId: t.proposal_id, rawVendor: t.vendor || "", rawContent: t.content || "", rawCategory: t.category || "기타",   // v1.9.6 고치기 창용 원래 값
       origin: t.origin || (t.proposal_id ? "자동" : "직접"), source: t.source || "direct", category: t.category || "기타", tag: t.tag === "배차" ? "배차" : null   // v1.5 / v1.7.2 tag
     }));
     out.archiveLogs = (d.raw_messages || []).map(m => {
@@ -292,6 +292,10 @@
       const { error } = await sb.from("tasks").update({ category, updated_at: new Date().toISOString() }).eq("id", id);
       if (error) { showToast(friendly(error)); throw error; }
       scheduleReload();
+    },
+    async editTask(id, date, vendor, content, category) {   // v1.9.6 등록된 업무 고치기 (DB 019)
+      if (!needOnline()) throw new Error("오프라인");
+      return rpc("edit_task", { p_id: id, p_date: date, p_vendor: vendor, p_content: content, p_category: category });
     },
     async setDone(id, done) {
       if (!needOnline()) throw new Error("오프라인");

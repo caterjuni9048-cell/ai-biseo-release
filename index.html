@@ -496,6 +496,16 @@
       background: #ffffff;
     }
 
+    /* v1.9.6 오늘=하루 카드, 주간=한 줄 */
+    .cal-oneday { grid-column: 1 / -1; border: 2px solid var(--primary); border-radius: 14px; padding: 14px 8px; }
+    .cal-oneday .big { font-size: 22px; font-weight: 800; }
+    .cal-oneday .sub { font-size: 15px; color: var(--subtext); margin-top: 4px; }
+    .today-badge { display: inline-block; background: var(--primary); color: #fff; border-radius: 8px; padding: 1px 8px; font-size: 14px; margin-left: 6px; vertical-align: middle; }
+    .cal-today-btn { margin-left: 6px; }
+    .task-btns { display: flex; flex-direction: column; gap: 6px; }
+    .task-edit-btn { border: 2px solid #2563eb; color: #1d4ed8; font-weight: 800; }
+    #edit-summary { min-height: 64px; resize: vertical; font-family: inherit; }
+
     .proposal-item {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -945,9 +955,9 @@
             <!-- 달력 -->
             <div class="card">
               <div class="cal-header">
-                <button class="btn btn-sm" onclick="moveMonth(-1)">◀ 이전 달</button>
+                <button class="btn btn-sm" id="cal-prev" onclick="moveMonth(-1)">◀ 이전 달</button>
                 <div class="cal-month-title" id="cal-title">2026년 12월</div>
-                <button class="btn btn-sm" onclick="moveMonth(1)">다음 달 ▶</button>
+                <button class="btn btn-sm" id="cal-next" onclick="moveMonth(1)">다음 달 ▶</button>
               </div>
               <div class="cal-grid" id="cal-grid"></div>
             </div>
@@ -1236,11 +1246,11 @@
   <!-- 수정 모달 (제안 승인 / AI 대화 등록 공용) -->
   <div id="edit-modal" class="modal-backdrop">
     <div class="modal-box">
-      <div class="card-title">내용 수정 후 등록</div>
+      <div class="card-title" id="edit-title">내용 수정 후 등록</div>
       <label for="edit-vendor">거래처</label>
       <input type="text" id="edit-vendor" class="input" style="width:100%;" />
       <label for="edit-summary">업무 내용</label>
-      <input type="text" id="edit-summary" class="input" style="width:100%;" />
+      <textarea id="edit-summary" class="input" rows="3" style="width:100%;"></textarea>
       <label for="edit-date">날짜</label>
       <input type="date" id="edit-date" class="input" style="width:100%;" />
       <div id="edit-cat-row" style="display:none; margin-top:10px;"><label>종류</label> <span></span></div>
@@ -1249,6 +1259,7 @@
         <button class="btn btn-primary" id="edit-save-btn" onclick="confirmEditedItem('new')">수정 후 등록</button>
         <button class="btn btn-primary" id="edit-update-btn" style="display:none" onclick="confirmEditedItem('update')">수정해서 기존 업무 고치기</button>
         <button class="btn btn-primary" id="edit-new-btn" style="display:none" onclick="confirmEditedItem('new')">수정해서 새 업무로 추가</button>
+        <button class="btn btn-primary" id="edit-task-btn" style="display:none" onclick="confirmEditedItem('task')">저장</button>
       </div>
     </div>
   </div>
@@ -1371,6 +1382,10 @@
     let calMonth = parseInt(TODAY.slice(5, 7), 10) - 1;
     let selectedDate = TODAY;
     let workPeriod = "today";
+    let dayPick = null;   // v1.9.6 주간·월간에서 누른 날(없으면 기간 전체)
+    function todayStr() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+    function addDays(ds, n) { const d = new Date(ds + "T00:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+    function dayLabel(ds) { const d = new Date(ds + "T00:00:00"); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${"일월화수목금토"[d.getDay()]})`; }
     let pendingCollapsed = false;
     let archiveFilter = "all";
     let editContext = null; // { mode: 'proposal'|'chatConfirm', id or data }
@@ -1393,6 +1408,7 @@
       }
       if (name === "home") setTimeout(renderHome, 0);
       if (name === "settings") setTimeout(renderHiddenCard, 0);   // v1.9.5
+      if (name === "work") resetWorkView();   // v1.9.6 업무 탭은 들어올 때마다 오늘
       document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
       document.getElementById("screen-" + name).classList.add("active");
       document.querySelectorAll("[data-screen]").forEach(b => {
@@ -1554,6 +1570,7 @@
       const p = pendingProposals.find(item => item.id === id);
       if (!p) return;
       editContext = { mode: "proposal", id };
+      document.getElementById("edit-title").textContent = "내용 수정 후 등록";
       const r = p.raw || p;
       setEditButtons(!!p.target);
       document.getElementById("edit-vendor").value = r.vendor;
@@ -1578,6 +1595,24 @@
       document.getElementById("edit-save-btn").style.display = hasTarget ? "none" : "";
       document.getElementById("edit-update-btn").style.display = hasTarget ? "" : "none";
       document.getElementById("edit-new-btn").style.display = hasTarget ? "" : "none";
+      document.getElementById("edit-task-btn").style.display = "none";
+    }
+    // v1.9.6 등록된 업무 고치기 (거래처·내용·날짜·종류)
+    function openEditTask(id) {
+      const t = approvedTasks.find(item => item.id === id);
+      if (!t || !CLOUD()) return;
+      editContext = { mode: "task", id, before: { date: t.date, vendor: t.rawVendor || "", content: t.rawContent || "", category: t.rawCategory || t.category || "기타" } };
+      document.getElementById("edit-title").textContent = "업무 고치기";
+      ["edit-save-btn", "edit-update-btn", "edit-new-btn"].forEach(x => document.getElementById(x).style.display = "none");
+      document.getElementById("edit-task-btn").style.display = "";
+      document.getElementById("edit-vendor").value = t.rawVendor || "";
+      document.getElementById("edit-summary").value = t.rawContent || "";
+      document.getElementById("edit-date").value = t.date;
+      const row = document.getElementById("edit-cat-row");
+      row.style.display = "";
+      const c = CATS.includes(t.category) ? t.category : "기타";
+      row.querySelector("span").innerHTML = `<select id="edit-cat" class="cat-select cat-${c}" aria-label="업무 종류" onchange="this.className='cat-select cat-'+this.value">${CATS.map(x => `<option value="${x}" ${x === c ? "selected" : ""}>${x}</option>`).join("")}</select>`;
+      document.getElementById("edit-modal").classList.add("open");
     }
 
     async function confirmEditedItem(mode) {
@@ -1587,6 +1622,19 @@
         const s = document.getElementById("edit-summary").value.trim();
         const d = document.getElementById("edit-date").value;
         const ctx = editContext;
+        if (ctx.mode === "task") {
+          if (!s) { showToast("업무 내용을 적어 주세요"); return; }
+          if (!d) { showToast("날짜를 골라 주세요"); return; }
+          const ce = document.getElementById("edit-cat"), cat = ce && CATS.includes(ce.value) ? ce.value : null;
+          const b = ctx.before;
+          if (d === b.date && v === b.vendor.trim() && s === b.content.trim() && (cat || b.category) === b.category) { closeEditModal(); showToast("바뀐 내용이 없습니다"); return; }
+          try {
+            await Store.editTask(ctx.id, d, v, s, cat);
+            closeEditModal();
+            showToast("업무를 고쳤습니다", { label: "되돌리기", ms: 5000, run: async () => { try { await Store.editTask(ctx.id, b.date, b.vendor, b.content, b.category); showToast("되돌렸습니다"); } catch (e) {} } });
+          } catch (e) {}
+          return;
+        }
         try {
           if (ctx.mode === "proposal") {
             const p = pendingProposals.find(item => item.id === ctx.id);
@@ -1629,49 +1677,88 @@
       return `${y}-${String(mZero + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     }
 
-    function moveMonth(delta) {
-      calMonth += delta;
-      if (calMonth < 0) { calMonth = 11; calYear -= 1; }
-      else if (calMonth > 11) { calMonth = 0; calYear += 1; }
-      renderCalendar();
-    }
-
-    function selectCalDate(dateStr) {
-      selectedDate = dateStr;
-      workPeriod = "today";
-      document.querySelectorAll("[data-period]").forEach(b => b.classList.toggle("active", b.dataset.period === "today"));
+    function moveMonth(delta) {   // v1.9.6 기간에 맞게 옮김: 오늘=하루, 주간=7일, 월간=한 달
+      if (workPeriod === "today") selectedDate = addDays(selectedDate, delta);
+      else if (workPeriod === "week") selectedDate = addDays(selectedDate, 7 * delta);
+      else {
+        calMonth += delta;
+        if (calMonth < 0) { calMonth = 11; calYear -= 1; }
+        else if (calMonth > 11) { calMonth = 0; calYear += 1; }
+      }
+      dayPick = null;
       renderCalendar();
       renderWorkList();
     }
+    function goToday() { setWorkPeriod("today"); }
 
-    function renderCalendar() {
-      document.getElementById("cal-title").textContent = `${calYear}년 ${calMonth + 1}월`;
-      const grid = document.getElementById("cal-grid");
-      const dows = ["일", "월", "화", "수", "목", "금", "토"];
-      let html = dows.map((d, i) => `<div class="cal-dow ${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${d}</div>`).join("");
+    function selectCalDate(dateStr) {   // 주간·월간: 기간 화면은 그대로, 목록만 그날 (다시 누르면 전체)
+      dayPick = dayPick === dateStr ? null : dateStr;
+      renderCalendar();
+      renderWorkList();
+    }
+    function clearDayPick() { dayPick = null; renderCalendar(); renderWorkList(); }
 
-      const firstDay = new Date(calYear, calMonth, 1).getDay();
-      const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
-      for (let i = 0; i < firstDay; i++) html += `<div></div>`;
-
-      const taskDates = new Set(approvedTasks.filter(t => t.status !== "취소됨").map(t => t.date));
-      for (let d = 1; d <= daysInMonth; d++) {
-        const ds = formatDate(calYear, calMonth, d);
-        html += `
-          <button class="cal-day ${ds === selectedDate ? "selected" : ""} ${ds === "2026-12-14" ? "today" : ""}" onclick="selectCalDate('${ds}')">
-            <span>${d}</span>
+    function calDayBtn(ds, label, taskDates, today) {
+      return `
+          <button class="cal-day ${ds === dayPick ? "selected" : ""} ${ds === today ? "today" : ""}" data-ds="${ds}" onclick="selectCalDate('${ds}')">
+            <span>${label}</span>
             ${taskDates.has(ds) ? `<span class="cal-dot"></span>` : `<span style="height:6px;"></span>`}
           </button>
         `;
+    }
+
+    function renderCalendar() {
+      const grid = document.getElementById("cal-grid");
+      const titleEl = document.getElementById("cal-title");
+      const prev = document.getElementById("cal-prev"), next = document.getElementById("cal-next");
+      const today = todayStr();
+      const live = approvedTasks.filter(t => t.status !== "취소됨");
+      const taskDates = new Set(live.map(t => t.date));
+      grid.dataset.mode = workPeriod;
+      if (workPeriod === "today") {   // 하루만
+        if (prev) prev.textContent = "◀ 전날";
+        if (next) next.textContent = "다음 날 ▶";
+        titleEl.innerHTML = selectedDate === today ? `${dayLabel(selectedDate)}<span class="today-badge">오늘</span>`
+          : `${dayLabel(selectedDate)} <button class="btn btn-sm cal-today-btn" onclick="goToday()">오늘로</button>`;
+        const ts = live.filter(t => t.date === selectedDate);
+        grid.innerHTML = `<div class="cal-oneday"><div class="big">${selectedDate.slice(0, 4)}년 ${dayLabel(selectedDate)}</div><div class="sub">업무 ${ts.length}건 · 완료 ${ts.filter(t => t.done).length}건</div></div>`;
+        return;
       }
+      if (workPeriod === "week") {   // 그 주 월~일 한 줄
+        if (prev) prev.textContent = "◀ 이전";
+        if (next) next.textContent = "다음 ▶";
+        const [ws, we] = weekRange(selectedDate);
+        titleEl.innerHTML = `${ws.slice(5).replace("-", "/")}~${we.slice(5).replace("-", "/")}` + (today >= ws && today <= we ? `<span class="today-badge">이번 주</span>` : "");
+        const dows = ["월", "화", "수", "목", "금", "토", "일"];
+        let html = dows.map((d, i) => `<div class="cal-dow ${i === 6 ? "sun" : i === 5 ? "sat" : ""}">${d}</div>`).join("");
+        for (let i = 0; i < 7; i++) { const ds = addDays(ws, i); html += calDayBtn(ds, ds.slice(8) === "01" || i === 0 ? `${parseInt(ds.slice(5, 7), 10)}/${parseInt(ds.slice(8), 10)}` : parseInt(ds.slice(8), 10), taskDates, today); }
+        grid.innerHTML = html;
+        return;
+      }
+      if (prev) prev.textContent = "◀ 이전 달";
+      if (next) next.textContent = "다음 달 ▶";
+      titleEl.textContent = `${calYear}년 ${calMonth + 1}월`;
+      const dows = ["일", "월", "화", "수", "목", "금", "토"];
+      let html = dows.map((d, i) => `<div class="cal-dow ${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${d}</div>`).join("");
+      const firstDay = new Date(calYear, calMonth, 1).getDay();
+      const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+      for (let i = 0; i < firstDay; i++) html += `<div></div>`;
+      for (let d = 1; d <= daysInMonth; d++) html += calDayBtn(formatDate(calYear, calMonth, d), d, taskDates, today);
       grid.innerHTML = html;
     }
 
-    function setWorkPeriod(period) {
+    function setWorkPeriod(period) {   // v1.9.6 누르면 실제 오늘 기준: 오늘 / 이번 주 / 이번 달
       workPeriod = period;
+      const t = todayStr();
+      selectedDate = t;
+      calYear = parseInt(t.slice(0, 4), 10);
+      calMonth = parseInt(t.slice(5, 7), 10) - 1;
+      dayPick = null;
       document.querySelectorAll("[data-period]").forEach(b => b.classList.toggle("active", b.dataset.period === period));
+      renderCalendar();
       renderWorkList();
     }
+    function resetWorkView() { setWorkPeriod("today"); }
 
     function renderWorkList() {
       const titleEl = document.getElementById("work-list-title");
@@ -1680,6 +1767,9 @@
       if (workPeriod === "today") {
         titleEl.textContent = `${selectedDate} 업무`;
         list = approvedTasks.filter(t => t.date === selectedDate);
+      } else if (dayPick) {   // v1.9.6 주간·월간에서 누른 날
+        titleEl.innerHTML = `${dayPick} 업무 <button class="btn btn-sm" id="work-all-btn" onclick="clearDayPick()">${workPeriod === "week" ? "주간" : "월간"} 전체 보기</button>`;
+        list = approvedTasks.filter(t => t.date === dayPick);
       } else if (workPeriod === "week") {
         const [ws, we] = weekRange(selectedDate);
         titleEl.textContent = `주간 업무 (${ws.slice(5).replace("-", "/")} ~ ${we.slice(5).replace("-", "/")})`;
@@ -1709,7 +1799,7 @@
             <div style="font-weight:800;"><span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="muted" style="font-weight:400;">· ${t.date}</span>${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${CLOUD() ? catSelect(t) : ""}</div>
             <div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${t.summary}</div>
           </div>
-          ${CLOUD() ? `<button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button>` : ""}
+          ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 고치기</button><button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
         </div>
       `;
       const groups = CATS.map(c => [c, open.filter(t => (t.category || "기타") === c)]).filter(g => g[1].length);
@@ -2287,11 +2377,12 @@
     // === 홈 대시보드 ===
     function homeRow(left, right) { return `<div class="home-row"><div>${left}</div><div>${right || ""}</div></div>`; }
     function renderHome() {
-      const d = new Date(selectedDate + "T00:00:00");
+      const today = todayStr();   // v1.9.6 홈은 업무 탭에서 고른 날이 아니라 실제 오늘
+      const d = new Date(today + "T00:00:00");
       const days = ["일","월","화","수","목","금","토"];
-      document.getElementById("home-date").textContent = `${selectedDate} (${days[d.getDay()]})`;
-      const todays = approvedTasks.filter(t => t.date === selectedDate && t.status !== "취소됨");
-      const merged = integratedByDate[selectedDate] || [];
+      document.getElementById("home-date").textContent = `${today} (${days[d.getDay()]})`;
+      const todays = approvedTasks.filter(t => t.date === today && t.status !== "취소됨");
+      const merged = integratedByDate[today] || [];
       document.getElementById("home-pending").textContent = pendingProposals.length + "건";
       document.getElementById("home-today").textContent = `${todays.filter(t => t.done).length}/${todays.length}`;
       document.getElementById("home-merged").textContent = merged.length + "건";
