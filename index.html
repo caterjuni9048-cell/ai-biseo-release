@@ -1101,6 +1101,17 @@
           <div class="muted" style="font-size:14px;margin-top:6px;">휴대폰 반영은 최대 1시간 걸립니다(수집 앱에서 [지금 보내기]를 누르면 바로). 수집 앱 1.7.0 이상이 필요합니다.</div>
         </div>
 
+        <div class="card cloud-only block" id="workroom-card">
+          <div class="card-title">📤 내 업무 정리방 (내가 보낸 카톡)</div>
+          <div class="muted">여기 적은 카톡방에서 내가 보낸 카톡만 모으고, [📝 AI 정리 요약]도 이 방 내용으로 최종안을 만듭니다. 다른 방에서 보낸 카톡은 모으지 않습니다. 비우면 모든 방에서 보낸 카톡을 모읍니다. 방 이름 뒤 인원 수(예: 1명)는 빼고 적어도 됩니다.</div>
+          <div id="workroom-now" class="muted" style="margin-top:6px;"></div>
+          <div class="btn-row" style="flex-wrap:wrap;">
+            <input type="text" id="workroom-input" class="input" placeholder="카톡방 이름" maxlength="80" style="flex:1;min-width:160px;" />
+            <button class="btn btn-sm btn-primary" onclick="saveWorkRoom(false)">저장</button>
+            <button class="btn btn-sm" onclick="saveWorkRoom(true)">비우기</button>
+          </div>
+        </div>
+
         <div class="card cloud-only block" id="senders-card">
           <div class="card-title">🚚 항상 등록할 보낸 사람 (배차)</div>
           <div class="muted">여기 있는 보낸 사람의 문자·채팅은 AI가 업무가 아니라고 봐도 항상 승인 대기에 🚚 배차로 올라옵니다. 이름(연락처에 저장된 이름 일부) 또는 전화번호로 넣으세요. 일반 문자는 번호로 들어오므로 번호도 함께 넣는 것이 좋습니다.</div>
@@ -1953,6 +1964,16 @@
       const btn = document.getElementById("sent-sum-btn");
       if (!d) { el.innerHTML = "아직 요약이 없습니다. [AI로 요약하기]를 누르세요."; return; }
       if (btn) btn.textContent = "다시 요약하기";
+      if (d.final) {   // v1.9 업무 정리방 최종안
+        if (!d.items.length) { el.innerHTML = `업무 정리방에 최근 14일 동안 보낸 메시지가 없습니다.`; return; }
+        const live = d.items.filter(i => !i.cancelled), gone = d.items.filter(i => i.cancelled);
+        el.innerHTML = `<div class="muted">업무 정리방 메시지 ${d.msg_count}건(최근 14일)을 모두 확인한 최종안 · ${d.time} 요약</div>` + live.map(i =>
+          `<div class="sent-sum-row" style="margin-top:8px; padding:8px 10px; border-radius:12px; background:#eef5ff;">
+            <strong>${i.date ? `<span class="chip">${i.date}</span> ` : ""}${i.title}</strong>${i.changed ? ` <span style="color:#c2410c; font-weight:700;">(변경)</span>` : ""}
+            <div>${i.final}</div>${i.changed && i.before ? `<div class="muted" style="font-size:14px;">이전: ${i.before}</div>` : ""}</div>`).join("")
+          + (gone.length ? `<div class="muted sent-gone" style="margin-top:10px;">🚫 취소된 건 ${gone.length}건: ${gone.map(i => i.title).join(", ")}</div>` : "");
+        return;
+      }
       if (!d.items.length) { el.innerHTML = `이날 내가 보낸 메시지가 없습니다.`; return; }
       el.innerHTML = `<div class="muted">보낸 메시지 ${d.msg_count}건 기준 · ${d.time} 요약</div>` + d.items.map(i =>
         `<div class="sent-sum-row" style="margin-top:8px; padding:8px 10px; border-radius:12px; background:${i.business ? "#eef5ff" : "#f5f5f5"};">
@@ -1980,6 +2001,7 @@
           vendor: m.vendor,
           text: m.source === "call" ? m.text : `${m.time} · ${m.text}`,
           talk: m.source === "call", time: m.time, src: m.source,
+          otherRoom: !!(m.outgoing && m.source === "kakao" && workRoom && m.roomKey !== Store.normRoom(workRoom)),   // v1.9 업무 정리방 아닌 보낸 카톡(숨김)
           canRestore: false
         });
       });
@@ -2013,7 +2035,7 @@
 
       const filtered = combined.filter(entry => {
         const matchChip = archiveFilter === "all" ? entry.kind !== "보낸"
-          : archiveFilter === "보낸" ? entry.kind === "보낸" && entry.src === (sentSub === "sms" ? "sms" : "kakao")
+          : archiveFilter === "보낸" ? entry.kind === "보낸" && entry.src === (sentSub === "sms" ? "sms" : "kakao") && !entry.otherRoom
           : entry.kind === archiveFilter;
         const matchQ = !q || entry.vendor.toLowerCase().includes(q) || entry.text.toLowerCase().includes(q) || entry.date.includes(q);
         return matchChip && matchQ;
@@ -2281,6 +2303,21 @@
       try { await Store.saveSettingsChecked(patch); showToast(patch.brief_on ? `저장했습니다: ${days.map(d => DOW[d - 1]).join("·")} ${patch.brief_time}` : "아침 브리핑을 껐습니다"); }
       catch (e) { showToast("저장하지 못했습니다: " + (e.message || e)); }
     }
+    // ---- v1.9 내 업무 정리방 ----
+    let workRoom = "";
+    function renderWorkRoom(st) {
+      workRoom = st && typeof st.work_room === "string" ? st.work_room.trim() : "";
+      const now = document.getElementById("workroom-now"), inp = document.getElementById("workroom-input");
+      if (now) now.innerHTML = workRoom ? `지금 설정: <strong>${Store.esc(workRoom)}</strong>` : "지금 설정: 없음 (모든 방)";
+      if (inp && document.activeElement !== inp) inp.value = workRoom;
+    }
+    async function saveWorkRoom(clear) {
+      const v = clear ? "" : document.getElementById("workroom-input").value.trim();
+      if (!clear && !v) { showToast("방 이름을 넣으세요 (모든 방으로 되돌리려면 [비우기])"); return; }
+      if (v.length > 80) { showToast("80자까지 넣을 수 있습니다"); return; }
+      try { await Store.saveSettingsChecked({ work_room: v || null }); renderWorkRoom({ work_room: v }); renderArchive(); showToast(v ? `저장했습니다: ${v}` : "비웠습니다 (모든 방)"); }
+      catch (e) { showToast("저장하지 못했습니다: " + (e.message || e)); }
+    }
     // ---- v1.7.2 항상 등록할 보낸 사람(배차) ----
     let alwaysSenders = [];
     function renderSenders(st) {
@@ -2358,7 +2395,7 @@
       } else {
         excludes = []; renderExcludes();
       }
-      renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings);
+      renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings); renderWorkRoom(d.settings);
       renderCollectors(d.collectors || []);
       if (d.chat) { cloudChat = d.chat; renderCloudChat(); }
       if (d.integratedByDate) {

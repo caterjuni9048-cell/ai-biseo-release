@@ -70,7 +70,7 @@
       const k = kst(m.sent_at);
       const who = m.outgoing ? "나 → " + (m.source === "kakao" ? (m.room || m.sender || "") : (m.sender || ""))   // v1.8 내가 보낸 것
         : m.source === "kakao" ? (m.room ? m.room + " · " : "") + (m.sender || "") : (m.sender || "");
-      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), source: m.source, outgoing: !!m.outgoing, room: esc(m.room || m.sender || "") };
+      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), source: m.source, outgoing: !!m.outgoing, room: esc(m.room || m.sender || ""), roomKey: normRoom(m.room || "") };   // v1.9 roomKey = 비교용(화면에 안 씀)
     });
     out.settings = d.settings || null;
     // 날짜별 통합: 묶음 날짜별 카드
@@ -206,15 +206,22 @@
     return data;
   }
 
+  // v1.9 방 이름 비교용(서버 normRoom과 같음): 앞뒤 공백, 끝 인원 수("4명"), 공백 여러 개, 대소문자 무시
+  function normRoom(x) { return String(x == null ? "" : x).trim().replace(/\s*\d+\s*명$/, "").replace(/\s+/g, " ").trim().toLowerCase(); }
   function cleanSent(d) {
-    return { day: d.day, msg_count: d.msg_count || 0, time: d.updated_at ? kst(d.updated_at).time : "",
-      items: (d.items || []).map(i => ({ conv: esc(i.conv || ""), summary: esc(i.summary || ""), business: !!i.business })) };
+    const items = d.items || [];
+    const final = items.some(i => i && typeof i.final === "string");   // v1.9 최종안 모양
+    return { day: d.day, msg_count: d.msg_count || 0, time: d.updated_at ? kst(d.updated_at).time : "", final,
+      items: final
+        ? items.map(i => ({ title: esc(i.title || ""), final: esc(i.final || ""), date: esc(i.date || ""), changed: !!i.changed, before: esc(i.before || ""), cancelled: i.status === "취소" }))
+        : items.map(i => ({ conv: esc(i.conv || ""), summary: esc(i.summary || ""), business: !!i.business })) };
   }
   const Store = {
     enabled,
     get user() { return user; },
     get lastSync() { return lastSync; },
     esc,
+    normRoom,
     async init() {
       if (!enabled) { setStatus("demo", "예시 모드 (클라우드 미연결)"); return; }
       sb = window.supabase.createClient(CFG.supabaseUrl, CFG.anonKey, {
