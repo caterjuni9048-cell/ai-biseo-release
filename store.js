@@ -214,7 +214,7 @@
     return { day: d.day, msg_count: d.msg_count || 0, time: d.updated_at ? kst(d.updated_at).time : "", final,
       items: final
         ? items.map(i => ({ title: esc(i.title || ""), final: esc(i.final || ""), date: esc(i.date || ""), changed: !!i.changed, before: esc(i.before || ""), cancelled: i.status === "취소",
-            edited: !!i.edited, eid: /^[0-9a-f-]{36}$/i.test(String(i.eid || "")) ? String(i.eid) : null,   // v1.9.1 직접 고친 항목
+            edited: !!i.edited, released: !!i.released && !i.edited, eid: /^[0-9a-f-]{36}$/i.test(String(i.eid || "")) ? String(i.eid) : null,   // v1.9.1 직접 고친 항목
             raw: { title: String(i.title || ""), final: String(i.final || ""), date: String(i.date || "") } }))   // raw = 입력칸 값(.value로만 넣음)
         : items.map(i => ({ conv: esc(i.conv || ""), summary: esc(i.summary || ""), business: !!i.business })) };
   }

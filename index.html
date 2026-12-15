@@ -1976,9 +1976,9 @@
           `<div class="sent-sum-row" data-sidx="${idx}" style="margin-top:8px; padding:8px 10px; border-radius:12px; background:#eef5ff;">
             <div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start;"><strong>${i.date ? `<span class="chip">${i.date}</span> ` : ""}${i.title}</strong>
             <button class="btn btn-sm sent-edit-btn" onclick="openSentEdit(${idx})">✏️ 고치기</button></div>
-            ${i.changed ? `<span style="color:#c2410c; font-weight:700;">(변경)</span> ` : ""}${i.edited ? `<span class="sent-edited" style="color:#15803d; font-weight:700;">✏️ 직접 고침</span>` : ""}
+            ${i.changed ? `<span style="color:#c2410c; font-weight:700;">(변경)</span> ` : ""}${i.edited ? `<span class="sent-edited" style="color:#15803d; font-weight:700;">✏️ 직접 고침</span>` : ""}${i.released ? `<span class="sent-released muted" style="font-size:14px;">🤖 다시 요약하기 때 AI가 정리</span>` : ""}
             <div>${i.final}</div>${i.changed && i.before ? `<div class="muted" style="font-size:14px;">이전: ${i.before}</div>` : ""}</div>${form(idx)}`).join("")
-          + (gone.length ? `<div class="muted sent-gone" style="margin-top:10px;">🚫 취소된 건 ${gone.length}건: ${gone.map(({ i, idx }) => `${i.title}${i.edited ? " ✏️" : ""} <a href="#" onclick="openSentEdit(${idx}); return false;">고치기</a>`).join(", ")}</div>` + gone.map(({ idx }) => form(idx)).join("") : "")
+          + (gone.length ? `<div class="muted sent-gone" style="margin-top:10px;">🚫 취소된 건 ${gone.length}건: ${gone.map(({ i, idx }) => `${i.title}${sentReason(i)}${i.edited ? " ✏️" : ""}${i.released ? " 🤖" : ""} <a href="#" onclick="openSentEdit(${idx}); return false;">고치기</a>`).join(", ")}</div>` + gone.map(({ idx }) => form(idx)).join("") : "")
           + `<div id="sent-hidden" class="muted" style="margin-top:8px;"></div>`
           + `<button class="btn btn-sm" id="sent-add-btn" style="margin-top:10px;" onclick="openSentEdit(-1)">+ 항목 추가</button>${form(-1)}`;
         if (sentEditIdx !== null) fillSentEdit(sentEditIdx);
@@ -1992,6 +1992,12 @@
     }
     // v1.9.1 AI 정리 요약 직접 고치기
     let sentCur = null, sentEditIdx = null;
+    // v1.9.2 취소 줄에 최종 내용(사유) 앞 60자 — 제목과 같으면 생략 (raw로 자르고 다시 esc)
+    function sentReason(i) {
+      const f = (i.raw && i.raw.final || "").trim(), t = (i.raw && i.raw.title || "").trim();
+      if (!f || f === t) return "";
+      return ` <span class="sent-reason">(${Store.esc(f.length > 60 ? f.slice(0, 60) + "…" : f)})</span>`;
+    }
     function sentEditForm(idx) {
       const it = idx >= 0 && sentCur ? sentCur.items[idx] : null;
       return `<div class="card" id="sent-edit" style="margin-top:8px; border:2px solid #2563eb;">
