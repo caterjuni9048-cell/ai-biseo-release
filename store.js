@@ -68,8 +68,9 @@
     }));
     out.archiveLogs = (d.raw_messages || []).map(m => {
       const k = kst(m.sent_at);
-      const who = m.source === "kakao" ? (m.room ? m.room + " · " : "") + (m.sender || "") : (m.sender || "");
-      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), source: m.source };
+      const who = m.outgoing ? "나 → " + (m.source === "kakao" ? (m.room || m.sender || "") : (m.sender || ""))   // v1.8 내가 보낸 것
+        : m.source === "kakao" ? (m.room ? m.room + " · " : "") + (m.sender || "") : (m.sender || "");
+      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), source: m.source, outgoing: !!m.outgoing };
     });
     out.settings = d.settings || null;
     // 날짜별 통합: 묶음 날짜별 카드
@@ -113,7 +114,7 @@
       const [p, t, r, s, v, c, ch] = await Promise.all([
         sb.from("proposals").select("*").order("created_at", { ascending: false }).limit(500),
         sb.from("tasks").select("*").order("task_date", { ascending: true }).limit(2000),
-        sb.from("raw_messages").select("id,source,sender,room,body,sent_at").gte("sent_at", since).order("sent_at", { ascending: false }).limit(500),
+        sb.from("raw_messages").select("id,source,sender,room,body,sent_at,outgoing").gte("sent_at", since).order("sent_at", { ascending: false }).limit(500),
         sb.from("settings").select("*").maybeSingle(),
         sb.from("devices").select("id,name,kind,blocked,last_seen").order("created_at", { ascending: false }).limit(50),
         sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200),

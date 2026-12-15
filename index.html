@@ -1404,7 +1404,8 @@
     const TALK_RE = /^\s*(나|상대|화자\s*\d+)\s*[:：]\s*(.*)$/;
     function talkHtml(text) {
       const lines = String(text || "").split("\n");
-      if (!lines.some(l => TALK_RE.test(l))) return `<div class="plain-lines">${text}</div>`;
+      const HEAD_TALK = /^\s*(\[[^\]]*\]\s*)+(나|상대)\s*[:：]/;   // v1.8: "[카톡 … 09:01] 나: …" 한 줄 모양
+      if (!lines.some(l => TALK_RE.test(l) || HEAD_TALK.test(l))) return `<div class="plain-lines">${text}</div>`;
       const out = []; let cur = null;
       const flush = () => { if (cur) out.push(`<div class="talk-row ${cur.me ? "me" : "other"}"><div class="talk-bubble"><span class="talk-who">${cur.who}</span>${cur.text.join("\n")}</div></div>`); cur = null; };
       lines.forEach(l => {
@@ -1420,7 +1421,8 @@
         else if (l.trim()) out.push(`<div class="plain-lines">${l}</div>`);
       });
       flush();
-      return `<div class="talk">${out.join("")}<div class="talk-note">말한 사람 구분(나/상대)은 AI 추정이라 틀릴 수 있습니다.</div></div>`;
+      const callNote = lines.some(l => /^\s*\[통화/.test(l)) || !lines.some(l => /^\s*\[(카톡|문자)/.test(l));   // v1.8: 문자·카톡 '나'는 실제 보낸 기록
+      return `<div class="talk">${out.join("")}${callNote ? `<div class="talk-note">말한 사람 구분(나/상대)은 AI 추정이라 틀릴 수 있습니다.</div>` : ""}</div>`;
     }
 
     function togglePOrigin(id) {
