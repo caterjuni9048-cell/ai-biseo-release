@@ -34,13 +34,22 @@
     // 묶음에 이미 등록된(정상) 업무가 있으면 → 승인 시 그 업무를 고침
     const caseOfProp = {};
     props.forEach(p => { if (p.case_id) caseOfProp[p.id] = p.case_id; });
-    const caseHasTask = new Set((d.tasks || []).filter(t => t.status === "정상" && t.proposal_id && caseOfProp[t.proposal_id]).map(t => caseOfProp[t.proposal_id]));
+    // v1.5: 승인 때 고칠 업무 = 그 묶음의 정상·자동 업무 중 미완료 우선, 가장 최근 것 (서버와 같은 규칙, 직접 등록 업무 제외)
+    const caseTarget = {};
+    (d.tasks || []).filter(t => t.status === "정상" && (t.origin || "자동") === "자동" && t.proposal_id && caseOfProp[t.proposal_id])
+      .forEach(t => {
+        const cid = caseOfProp[t.proposal_id], cur = caseTarget[cid];
+        const better = !cur || (cur.done && !t.done) || (cur.done === t.done && String(t.created_at || "") > String(cur.created_at || ""));
+        if (better) caseTarget[cid] = t;
+      });
+    const caseHasTask = new Set(Object.keys(caseTarget));
     out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(p => ({
       id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
       vendor: esc(p.vendor || "미확인"), summary: esc(p.summary), date: day(p.target_date),
       origin: esc(p.origin_text || "원문 없음"), raw: { vendor: p.vendor || "", summary: p.summary, date: day(p.target_date) },
       unsure: p.status === "미확인",
       isChange: !!(p.case_id && caseHasTask.has(p.case_id)),
+      target: p.case_id && caseTarget[p.case_id] ? (t => ({ id: t.id, date: day(t.task_date), vendor: esc(t.vendor || ""), summary: esc(t.content), done: !!t.done }))(caseTarget[p.case_id]) : null,
       caseTitle: p.case_id && caseById[p.case_id] ? esc(caseById[p.case_id].title) : "",
       caseSteps: p.case_id && caseById[p.case_id] ? (caseById[p.case_id].steps || []).length : 0,
       ai: p.ai_model ? esc((AI_NAME[p.ai_provider] || p.ai_provider || "AI") + (p.ai_fallback ? " (대체)" : "")) : ""
@@ -51,7 +60,8 @@
     }));
     out.approvedTasks = (d.tasks || []).map(t => ({
       id: t.id, vendor: esc(t.vendor || ""), summary: esc(t.content), date: day(t.task_date), done: t.done, status: t.status,
-      proposalId: t.proposal_id
+      proposalId: t.proposal_id,
+      origin: t.origin || (t.proposal_id ? "자동" : "직접"), source: t.source || "direct", category: t.category || "기타"   // v1.5
     }));
     out.archiveLogs = (d.raw_messages || []).map(m => {
       const k = kst(m.sent_at);
@@ -242,9 +252,10 @@
       signedInFor = null;
       await sb.auth.signOut();
     },
-    async approve(id, vendor, content, date) {
+    async approve(id, vendor, content, date, mode, taskId) {   // v1.5: mode 'update'(기존 업무 고침) | 'new'(새 업무 추가)
       if (!needOnline()) throw new Error("오프라인");
-      const { data, error } = await sb.rpc("approve_proposal", { p_id: id, p_vendor: vendor || null, p_content: content || null, p_date: date || null });
+      const { data, error } = await sb.rpc("approve_proposal", { p_id: id, p_vendor: vendor || null, p_content: content || null, p_date: date || null,
+        p_mode: mode || "new", p_task: mode === "update" ? (taskId || null) : null });
       if (error) {
         // 그 사이 새 변경이 도착해 제안이 바뀌었는지 확인
         const { data: cur } = await sb.from("proposals").select("status").eq("id", id).maybeSingle();

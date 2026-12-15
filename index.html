@@ -801,7 +801,13 @@
     .home-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--border); }
     .home-row:last-child { border-bottom:none; }
     .ub-btn { flex-shrink:0; }
-  </style>
+      /* v1.5 */
+    .done-group-title { margin: 14px 0 4px; font-weight: 800; color: var(--muted, #6b7280); font-size: 14px; }
+    .change-box { margin: 6px 0; padding: 8px 10px; border-radius: 12px; background: #fff7ed; border: 1px solid #fed7aa; font-size: 15px; line-height: 1.6; }
+    .change-label { display: inline-block; font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: #e5e7eb; color: #374151; margin-right: 4px; }
+    .change-label.new { background: #dbeafe; color: #1d4ed8; }
+    .direct-badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #e0f2fe; color: #0369a1; margin-left: 4px; }
+</style>
 </head>
 <body>
   <!-- 새 버전 안내 배너 -->
@@ -1123,7 +1129,9 @@
       <input type="date" id="edit-date" class="input" style="width:100%;" />
       <div class="btn-row" style="margin-top:16px;">
         <button class="btn" onclick="closeEditModal()">취소</button>
-        <button class="btn btn-primary" onclick="confirmEditedItem()">수정 후 등록</button>
+        <button class="btn btn-primary" id="edit-save-btn" onclick="confirmEditedItem('new')">수정 후 등록</button>
+        <button class="btn btn-primary" id="edit-update-btn" style="display:none" onclick="confirmEditedItem('update')">수정해서 기존 업무 고치기</button>
+        <button class="btn btn-primary" id="edit-new-btn" style="display:none" onclick="confirmEditedItem('new')">수정해서 새 업무로 추가</button>
       </div>
     </div>
   </div>
@@ -1282,12 +1290,17 @@
           </div>
           <div style="font-weight:800; font-size:17px;">${p.summary}</div>
           <div class="muted">날짜: ${p.date || "없음"}${p.ai ? " · 정리: " + p.ai : ""}</div>
-          ${p.caseTitle ? `<div class="muted">🔗 통합: ${p.caseTitle} (단계 ${p.caseSteps}개)${p.isChange ? " · <strong>승인하면 기존 업무를 고칩니다</strong>" : ""}</div>` : ""}
+          ${p.caseTitle ? `<div class="muted">🔗 통합: ${p.caseTitle} (단계 ${p.caseSteps}개)</div>` : ""}
+          ${p.target ? `<div class="change-box">
+            <div><span class="change-label">기존 업무</span> ${p.target.date} · ${p.target.summary}${p.target.done ? " (완료됨)" : ""}</div>
+            <div><span class="change-label new">바뀔 내용</span> ${p.date || p.target.date} · ${p.summary.replace(/^변경:\s*/, "")}</div>
+            <div class="muted">같은 일이 바뀐 것이면 [기존 업무 고치기], 다른 일이면 [새 업무로 추가]를 누르세요.</div>
+          </div>` : ""}
           <div id="p-orig-${p.id}" class="origin-box">${p.origin}</div>
           <div class="btn-row">
             <button class="btn btn-sm" onclick="togglePOrigin(${idArg(p.id)})">원문</button>
             ${p.unsure && CLOUD() ? `<button class="btn btn-sm" onclick="reprocessProposal(${idArg(p.id)})">다시 처리</button>` : ""}
-            <button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)})">승인</button>
+            ${approveButtons(p)}
             <button class="btn btn-sm" onclick="openEditProposal(${idArg(p.id)})">수정</button>
             <button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button>
           </div>
@@ -1323,10 +1336,23 @@
     }
 
     function idArg(id) { return typeof id === "string" ? `'${id}'` : id; }
-    async function approveProposal(id) {
+    // v1.5: 묶음에 등록된 업무가 있으면 [승인] 대신 [기존 업무 고치기]·[새 업무로 추가] (그냥 덮어쓰기 없음)
+    function approveButtons(p) {
+      if (p.target) return `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'update')">기존 업무 고치기</button>`
+        + `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'new')">새 업무로 추가</button>`;
+      return `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'new')">승인</button>`;
+    }
+    async function approveProposal(id, mode) {
       const p = pendingProposals.find(item => item.id === id);
       if (!p) return;
-      if (CLOUD()) { try { await Store.approve(id); showToast("업무 일정에 등록했습니다"); } catch (e) {} return; }
+      if (CLOUD()) {
+        const m = p.target && mode === "update" ? "update" : "new";
+        try {
+          await Store.approve(id, null, null, null, m, p.target ? p.target.id : null);
+          showToast(m === "update" ? "기존 업무를 고쳤습니다" : (p.target ? "새 업무로 추가했습니다" : "업무 일정에 등록했습니다"));
+        } catch (e) {}
+        return;
+      }
       addTaskToCalendar(p.vendor, p.summary, p.date);
       pendingProposals = pendingProposals.filter(item => item.id !== id);
       renderPending();
@@ -1355,6 +1381,7 @@
       if (!p) return;
       editContext = { mode: "proposal", id };
       const r = p.raw || p;
+      setEditButtons(!!p.target);
       document.getElementById("edit-vendor").value = r.vendor;
       document.getElementById("edit-summary").value = r.summary;
       document.getElementById("edit-date").value = r.date;
@@ -1366,7 +1393,13 @@
       document.getElementById("edit-modal").classList.remove("open");
     }
 
-    async function confirmEditedItem() {
+    function setEditButtons(hasTarget) {
+      document.getElementById("edit-save-btn").style.display = hasTarget ? "none" : "";
+      document.getElementById("edit-update-btn").style.display = hasTarget ? "" : "none";
+      document.getElementById("edit-new-btn").style.display = hasTarget ? "" : "none";
+    }
+
+    async function confirmEditedItem(mode) {
       if (!editContext) return;
       if (CLOUD()) {
         const v = document.getElementById("edit-vendor").value.trim();
@@ -1375,8 +1408,10 @@
         const ctx = editContext;
         try {
           if (ctx.mode === "proposal") {
-            await Store.approve(ctx.id, v, s, d);
-            showToast("수정한 내용으로 등록했습니다");
+            const p = pendingProposals.find(item => item.id === ctx.id);
+            const m = p && p.target && mode === "update" ? "update" : "new";
+            await Store.approve(ctx.id, v, s, d, m, p && p.target ? p.target.id : null);
+            showToast(m === "update" ? "수정한 내용으로 기존 업무를 고쳤습니다" : "수정한 내용으로 등록했습니다");
           } else if (ctx.mode === "chatConfirm") {
             showToast("AI 대화 내용은 AI에게 고칠 내용을 다시 말해 주세요"); // v1.4: 카드는 서버만 만듦
           }
@@ -1477,16 +1512,20 @@
         return;
       }
 
-      listEl.innerHTML = list.map(t => `
+      // v1.5: 완료한 업무도 사라지지 않고 아래 "완료" 묶음에 남음
+      const open = list.filter(t => !t.done), closed = list.filter(t => t.done);
+      const row = t => `
         <div class="todo-row">
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div style="flex:1;">
-            <div style="font-weight:800;">${t.vendor} <span class="muted" style="font-weight:400;">· ${t.date}</span></div>
+            <div style="font-weight:800;">${t.vendor} <span class="muted" style="font-weight:400;">· ${t.date}</span>${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}</div>
             <div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${t.summary}</div>
           </div>
           ${CLOUD() ? `<button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button>` : ""}
         </div>
-      `).join("");
+      `;
+      listEl.innerHTML = open.map(row).join("") +
+        (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + closed.map(row).join("") : "");
     }
 
     function weekRange(ds) {
@@ -1504,7 +1543,15 @@
     }
     async function toggleTaskDone(id) {
       const t = approvedTasks.find(item => item.id === id);
-      if (CLOUD() && t) { try { await Store.setDone(id, !t.done); } catch (e) { renderWorkList(); } return; }
+      if (CLOUD() && t) {
+        const to = !t.done;
+        try {
+          await Store.setDone(id, to);
+          // v1.5: 실수로 눌렀을 때 5초 안에 되돌리기
+          showToast(to ? "완료로 표시했습니다" : "완료를 해제했습니다", { label: "되돌리기", ms: 5000, run: async () => { try { await Store.setDone(id, !to); showToast("되돌렸습니다"); } catch (e) {} } });
+        } catch (e) { renderWorkList(); }
+        return;
+      }
       if (t) {
         t.done = !t.done;
         renderWorkList();
@@ -1655,6 +1702,7 @@
 
     function editSingleBatchItem(item) {
       editContext = { mode: "chatConfirm", item };
+      setEditButtons(false);
       document.getElementById("edit-vendor").value = item.vendor;
       document.getElementById("edit-summary").value = item.summary;
       document.getElementById("edit-date").value = item.date;
@@ -1807,11 +1855,18 @@
       if (on) Updater.check(false);
     }
 
-    function showToast(msg) {
+    function showToast(msg, action) {
       let t = document.getElementById("toast");
-      if (!t) { t = document.createElement("div"); t.id = "toast"; t.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111827;color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;z-index:99;max-width:90%"; document.body.appendChild(t); }
-      t.textContent = msg; t.style.display = "block";
-      clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 2500);
+      if (!t) { t = document.createElement("div"); t.id = "toast"; t.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111827;color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;z-index:99;max-width:90%;display:flex;gap:14px;align-items:center"; document.body.appendChild(t); }
+      t.textContent = msg; t.style.display = "flex";
+      if (action) {   // v1.5: 되돌리기 같은 버튼
+        const b = document.createElement("button");
+        b.id = "toast-action"; b.textContent = action.label;
+        b.style.cssText = "background:#60a5fa;color:#0b1220;border:0;border-radius:8px;padding:6px 12px;font-weight:800;cursor:pointer";
+        b.onclick = () => { t.style.display = "none"; clearTimeout(t._h); action.run(); };
+        t.appendChild(b);
+      }
+      clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", (action && action.ms) || 2500);
     }
 
     // === 홈 대시보드 ===
@@ -1829,7 +1884,7 @@
       document.getElementById("home-version").textContent = "v" + APP_VERSION;
       document.getElementById("home-pending-list").innerHTML = pendingProposals.length
         ? pendingProposals.slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong>${p.icon} ${p.vendor}</strong><div>${p.summary}</div><div class="muted">${p.date}</div></div>
-            <div style="display:flex;gap:6px"><button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)})">승인</button><button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button></div></div>`).join("")
+            <div style="display:flex;gap:6px;flex-wrap:wrap">${approveButtons(p)}<button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button></div></div>`).join("")
         : `<div class="muted">승인 대기 없음</div>`;
       document.getElementById("home-today-list").innerHTML = todays.length
         ? todays.map(t => homeRow(`<strong>${t.vendor}</strong> ${t.done ? "<s>" + t.summary + "</s>" : t.summary}`, t.done ? "완료" : "")).join("")
