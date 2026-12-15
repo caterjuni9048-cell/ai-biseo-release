@@ -1077,6 +1077,40 @@
           <div class="tag-list" id="exclude-list"></div>
         </div>
 
+        <div class="card cloud-only block" id="brief-card">
+          <div class="card-title">🌅 아침 브리핑 (휴대폰 알림)</div>
+          <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="brief-on" checked /> 아침 브리핑 받기</label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span>시간</span>
+            <select id="brief-time" class="input" style="width:auto;"></select>
+          </div>
+          <div id="brief-days" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
+          <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="saveBrief()">브리핑 설정 저장</button></div>
+          <div class="muted" style="font-size:14px;margin-top:6px;">휴대폰 반영은 최대 1시간 걸립니다(수집 앱에서 [지금 보내기]를 누르면 바로). 수집 앱 1.7.0 이상이 필요합니다.</div>
+        </div>
+
+        <div class="card cloud-only block" id="gcal-card">
+          <div class="card-title">📅 구글 캘린더 연결</div>
+          <div class="muted">업무를 구글 캘린더 "업무비서" 캘린더에 5분마다 넣습니다. 출고 빨강 · 생산 파랑 · 기타 녹색. 기본 캘린더 화면에서 다른 일정과 함께 보입니다.</div>
+          <div class="muted" id="gcal-status" style="margin-top:6px;">연결 안 됨</div>
+          <label style="display:flex;gap:8px;align-items:center;margin-top:8px;"><input type="checkbox" id="gcal-past" onchange="saveGcalPast()" /> 지난 업무도 넣기</label>
+          <div class="btn-row">
+            <button class="btn btn-sm btn-primary" onclick="makeGcalToken()">연결 열쇠 만들기</button>
+            <button class="btn btn-sm" onclick="copyGcalCode()">캘린더 코드 복사</button>
+          </div>
+          <div id="gcal-token-box" style="display:none;margin-top:10px;">
+            <div class="muted">아래 열쇠를 Apps Script 스크립트 속성 BISEO_TOKEN 값으로 붙여 넣으세요. 이 화면을 닫으면 다시 볼 수 없습니다(다시 만들면 이전 열쇠는 못 씀).</div>
+            <input type="text" id="gcal-token" class="input" readonly style="width:100%;font-family:monospace;font-size:13px;" />
+            <div class="btn-row"><button class="btn btn-sm" onclick="copyText(document.getElementById('gcal-token').value, '열쇠를 복사했습니다')">열쇠 복사</button></div>
+          </div>
+          <ol class="muted" style="font-size:14px;margin:8px 0 0 18px;padding:0;">
+            <li>[연결 열쇠 만들기] → 열쇠 복사</li>
+            <li>script.google.com → 새 프로젝트 → [캘린더 코드 복사]한 코드를 붙여 넣고 저장</li>
+            <li>프로젝트 설정 → 스크립트 속성 → 이름 BISEO_TOKEN, 값 = 열쇠</li>
+            <li>함수 setup 선택 → [실행] → 권한 허용 (처음 1번)</li>
+          </ol>
+        </div>
+
         <div class="card" id="collector-card">
           <div class="card-title">수집 앱 (휴대폰 문자·카톡·통화)</div>
           <div class="muted">휴대폰에 수집 앱을 설치하고 연결하면, 새 문자·카톡·통화 녹음을 AI가 정리해 승인 대기에 올립니다.</div>
@@ -2104,6 +2138,73 @@
     }
     document.addEventListener("DOMContentLoaded", loadCollectorVersion);
     document.addEventListener("DOMContentLoaded", loadSttStatus);
+    // ---- v1.7 아침 브리핑 설정 ----
+    const DOW = ["월", "화", "수", "목", "금", "토", "일"];
+    function initBriefForm() {
+      const sel = document.getElementById("brief-time");
+      if (sel.options.length) return;
+      for (let h = 5; h <= 12; h++) for (let m = 0; m < 60; m += 5) {
+        const v = String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+        sel.add(new Option(v, v));
+      }
+      document.getElementById("brief-days").innerHTML = DOW.map((d, i) =>
+        `<label class="chip-btn" style="display:inline-flex;gap:4px;align-items:center;"><input type="checkbox" data-bday="${i + 1}" />${d}</label>`).join("");
+    }
+    function renderBrief(st) {
+      initBriefForm();
+      const on = !st || st.brief_on !== false;
+      const time = st && st.brief_time ? st.brief_time : "07:30";
+      const days = st && Array.isArray(st.brief_days) ? st.brief_days : [1, 2, 3, 4, 5, 6];
+      document.getElementById("brief-on").checked = on;
+      const sel = document.getElementById("brief-time");
+      if (![...sel.options].some(o => o.value === time)) sel.add(new Option(time, time));
+      sel.value = time;
+      document.querySelectorAll("[data-bday]").forEach(x => { x.checked = days.includes(Number(x.dataset.bday)); });
+    }
+    async function saveBrief() {
+      const days = [...document.querySelectorAll("[data-bday]")].filter(x => x.checked).map(x => Number(x.dataset.bday));
+      const patch = { brief_on: document.getElementById("brief-on").checked, brief_time: document.getElementById("brief-time").value, brief_days: days };
+      if (patch.brief_on && !days.length) { showToast("요일을 하나 이상 고르세요 (끄려면 '아침 브리핑 받기'를 끄세요)"); return; }
+      if (!days.length) delete patch.brief_days;   // 끌 때 요일을 다 지웠으면 이전 요일은 그대로 둠
+      try { await Store.saveSettingsChecked(patch); showToast(patch.brief_on ? `저장했습니다: ${days.map(d => DOW[d - 1]).join("·")} ${patch.brief_time}` : "아침 브리핑을 껐습니다"); }
+      catch (e) { showToast("저장하지 못했습니다: " + (e.message || e)); }
+    }
+    // ---- v1.7 구글 캘린더 ----
+    function renderGcal(st) {
+      const el = document.getElementById("gcal-status");
+      if (!st || !st.gcal_token_hash) { el.textContent = "연결 안 됨"; }
+      else {
+        const last = st.gcal_last_sync ? new Date(st.gcal_last_sync).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "아직 없음";
+        el.textContent = `열쇠 있음 · 시작일 ${st.gcal_from || "-"} · 마지막 캘린더 확인 ${last}`;
+      }
+      document.getElementById("gcal-past").checked = !!(st && st.gcal_past);
+    }
+    async function makeGcalToken() {
+      if (!CLOUD()) return;
+      if (document.getElementById("gcal-status").textContent.startsWith("열쇠 있음") && !confirm("새 열쇠를 만들면 이전 열쇠는 더 이상 쓸 수 없습니다. 만들까요?")) return;
+      try {
+        const tok = await Store.makeGcalToken();
+        document.getElementById("gcal-token").value = tok;
+        document.getElementById("gcal-token-box").style.display = "block";
+        showToast("연결 열쇠를 만들었습니다");
+      } catch (e) { showToast("열쇠를 만들지 못했습니다: " + (e.message || e)); }
+    }
+    async function saveGcalPast() {
+      const v = document.getElementById("gcal-past").checked;
+      try { await Store.saveSettingsChecked({ gcal_past: v }); showToast(v ? "지난 업무도 캘린더에 넣습니다" : "연결한 날 이후 업무만 넣습니다"); }
+      catch (e) { showToast("저장하지 못했습니다"); }
+    }
+    async function copyGcalCode() {
+      try {
+        const t = await fetch("gcal.txt", { cache: "no-store" }).then(r => r.text());
+        await copyText(t.replace("__BISEO_URL__", (window.BISEO_CONFIG || {}).supabaseUrl + "/functions/v1/biseo"), "캘린더 코드를 복사했습니다. Apps Script에 붙여 넣으세요");
+      } catch (e) { showToast("코드를 가져오지 못했습니다"); }
+    }
+    async function copyText(t, msg) {
+      try { await navigator.clipboard.writeText(t); showToast(msg || "복사했습니다"); }
+      catch (e) { showToast("복사가 막혔습니다. 길게 눌러 직접 복사하세요"); }
+    }
+
     function setCloudData(d) {
       document.body.classList.add("cloud");
       pendingProposals = d.pendingProposals;
@@ -2119,6 +2220,7 @@
       } else {
         excludes = []; renderExcludes();
       }
+      renderBrief(d.settings); renderGcal(d.settings);
       renderCollectors(d.collectors || []);
       if (d.chat) { cloudChat = d.chat; renderCloudChat(); }
       if (d.integratedByDate) {

@@ -322,6 +322,19 @@
       try { const r = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/health", { cache: "no-store" }); return r.ok ? await r.json() : null; }
       catch (e) { return null; }
     },
+    async saveSettingsChecked(patch) {   // v1.7: 실패하면 알려 줌
+      if (!needOnline()) throw new Error("오프라인");
+      const { error } = await sb.from("settings").upsert(Object.assign({ owner_id: user.id, updated_at: new Date().toISOString() }, patch));
+      if (error) throw new Error(friendly(error));
+      scheduleReload();
+    },
+    async makeGcalToken() {
+      if (!needOnline()) throw new Error("오프라인");
+      const { data, error } = await sb.rpc("create_gcal_token");
+      if (error) throw new Error(friendly(error));
+      scheduleReload();
+      return data;
+    },
     async saveSettings(patch) {
       if (!user || !navigator.onLine) return;
       await sb.from("settings").upsert(Object.assign({ owner_id: user.id, updated_at: new Date().toISOString() }, patch));

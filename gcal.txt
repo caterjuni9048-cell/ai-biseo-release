@@ -1,0 +1,110 @@
+/**
+ * 업무비서 → 구글 캘린더 연결 (v1.7)
+ * 1) 이 코드를 Apps Script 새 프로젝트에 통째로 붙여 넣고 저장
+ * 2) 프로젝트 설정(톱니바퀴) → 스크립트 속성 → 속성 추가: 이름 BISEO_TOKEN, 값 = 업무비서 설정에서 만든 연결 열쇠
+ * 3) 위 함수 선택 칸에서 setup 을 고르고 [실행] → 구글 권한 허용 (처음 1번)
+ * 이후 5분마다 자동으로 업무비서의 업무가 "업무비서" 캘린더에 들어갑니다.
+ * 색: 출고 빨강(Tomato) · 생산 파랑(Blueberry) · 기타 녹색(Basil). 완료한 업무는 제목 앞에 ✓.
+ * 캘린더에서 고친 내용은 업무비서로 돌아가지 않습니다(업무비서가 기준).
+ */
+var BISEO_URL = '__BISEO_URL__';
+var CAL_NAME = '업무비서';
+var TAG = 'biseo';
+
+function setup() {
+  var cal = getCalendar_();
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'sync') ScriptApp.deleteTrigger(t);   // 트리거는 1개만
+  });
+  ScriptApp.newTrigger('sync').timeBased().everyMinutes(5).create();
+  sync();
+  Logger.log('준비 완료: 캘린더 "' + cal.getName() + '"에 5분마다 넣습니다.');
+}
+
+function getCalendar_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('CAL_ID');
+  var cal = null;
+  if (id) { try { cal = CalendarApp.getCalendarById(id); } catch (e) { cal = null; } }
+  if (!cal) {
+    var mine = CalendarApp.getCalendarsByName(CAL_NAME).filter(function (c) { return c.isOwnedByMe(); });
+    cal = mine.length ? mine[0] : CalendarApp.createCalendar(CAL_NAME, { color: CalendarApp.Color.BLUE });
+    props.setProperty('CAL_ID', cal.getId());
+  }
+  return cal;
+}
+
+function call_(path, payload) {
+  var token = PropertiesService.getScriptProperties().getProperty('BISEO_TOKEN');
+  if (!token) throw new Error('스크립트 속성 BISEO_TOKEN(연결 열쇠)을 먼저 넣어 주세요');
+  var res = UrlFetchApp.fetch(BISEO_URL + path, {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-gcal-token': token }, payload: JSON.stringify(payload || {})
+  });
+  var code = res.getResponseCode();
+  if (code !== 200) throw new Error('업무비서 응답 ' + code + ': ' + res.getContentText().slice(0, 200));
+  return JSON.parse(res.getContentText());
+}
+
+function dateOf_(s) { var p = s.split('-'); return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])); }
+
+function colorOf_(cat) {
+  if (cat === '출고') return CalendarApp.EventColor.RED;    // Tomato
+  if (cat === '생산') return CalendarApp.EventColor.BLUE;   // Blueberry
+  return CalendarApp.EventColor.GREEN;                       // Basil (기타·모름)
+}
+
+function titleOf_(t) {
+  return (t.done ? '✓ ' : '') + '[' + (t.category || '기타') + '] ' + (t.vendor ? t.vendor + ' · ' : '') + t.content;
+}
+
+function findEvent_(cal, t) {
+  if (t.event_id) {
+    try { var ev = cal.getEventById(t.event_id); if (ev) return ev; } catch (e) {}
+  }
+  // id로 못 찾으면: 업무 날짜 ±60일에서 태그(biseo=업무 id)로 찾음 (날짜가 바뀐 경우 포함)
+  var d = dateOf_(t.date);
+  var from = new Date(d.getTime() - 60 * 86400000), to = new Date(d.getTime() + 61 * 86400000);
+  var list = cal.getEvents(from, to);
+  for (var i = 0; i < list.length; i++) { if (list[i].getTag(TAG) === t.id) return list[i]; }
+  return null;
+}
+
+function sync() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;   // 앞 실행이 아직 도는 중이면 건너뜀
+  try {
+    var cal = getCalendar_();
+    for (var round = 0; round < 4; round++) {   // 한 번에 최대 50건 × 4
+      var tasks = call_('/gcal', {}).tasks || [];
+      if (!tasks.length) break;
+      var acks = [];
+      tasks.forEach(function (t) {
+        try {
+          var ev = findEvent_(cal, t);
+          if (t.status !== '정상') {                       // 취소 → 일정 삭제
+            if (ev) ev.deleteEvent();
+            acks.push({ id: t.id, ver: t.ver, event_id: null });
+            return;
+          }
+          if (!ev) {
+            ev = cal.createAllDayEvent(titleOf_(t), dateOf_(t.date), { description: '업무비서에서 자동 등록' });
+            ev.setTag(TAG, t.id);
+          } else {
+            ev.setTitle(titleOf_(t));
+            ev.setAllDayDate(dateOf_(t.date));
+            if (ev.getTag(TAG) !== t.id) ev.setTag(TAG, t.id);
+          }
+          ev.setColor(colorOf_(t.category));
+          acks.push({ id: t.id, ver: t.ver, event_id: ev.getId() });
+        } catch (e) {
+          Logger.log('실패(다음에 다시): ' + t.id + ' ' + e);   // ack 안 함 → 다음 실행에서 다시
+        }
+      });
+      if (acks.length) call_('/gcal/ack', { acks: acks });
+      if (tasks.length < 50) break;
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
