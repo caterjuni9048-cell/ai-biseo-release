@@ -66,7 +66,7 @@
     out.archiveLogs = (d.raw_messages || []).map(m => {
       const k = kst(m.sent_at);
       const who = m.source === "kakao" ? (m.room ? m.room + " · " : "") + (m.sender || "") : (m.sender || "");
-      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body) };
+      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), source: m.source };
     });
     out.settings = d.settings || null;
     // 날짜별 통합: 묶음 날짜별 카드
@@ -269,6 +269,12 @@
     reject(id) { return rpc("reject_proposal", { p_id: id }); },
     restore(id) { return rpc("restore_proposal", { p_id: id }); },
     cancelTask(id, restoreProposal) { return rpc("cancel_task", { p_id: id, p_restore_proposal: !!restoreProposal }); },
+    async setCategory(id, category) {   // v1.6: 업무 종류 손으로 바꾸기
+      if (!needOnline()) throw new Error("오프라인");
+      const { error } = await sb.from("tasks").update({ category, updated_at: new Date().toISOString() }).eq("id", id);
+      if (error) { showToast(friendly(error)); throw error; }
+      scheduleReload();
+    },
     async setDone(id, done) {
       if (!needOnline()) throw new Error("오프라인");
       const { error } = await sb.from("tasks").update({ done, updated_at: new Date().toISOString() }).eq("id", id);

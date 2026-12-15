@@ -803,10 +803,32 @@
     .ub-btn { flex-shrink:0; }
       /* v1.5 */
     .done-group-title { margin: 14px 0 4px; font-weight: 800; color: var(--muted, #6b7280); font-size: 14px; }
+    .work-chips { margin-bottom: 8px; }
+    .cat-group-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; margin: 14px 0 6px; padding: 6px 12px; border-radius: 14px;
+      box-shadow: inset 0 -3px 0 rgba(0,0,0,.06), 0 3px 8px rgba(80,120,200,.12); }
+    .cat-group-title.cat-출고 { background: #fee2e2; color: #b91c1c; }
+    .cat-group-title.cat-생산 { background: #dbeafe; color: #1d4ed8; }
+    .cat-group-title.cat-기타 { background: #dcfce7; color: #15803d; }
+    .cat-select { font-size: 13px; font-weight: 700; border-radius: 999px; padding: 2px 6px; border: 1px solid var(--border); background: #fff; margin-left: 4px; }
+    .cat-select.cat-출고 { color: #b91c1c; border-color: #fca5a5; } .cat-select.cat-생산 { color: #1d4ed8; border-color: #93c5fd; } .cat-select.cat-기타 { color: #15803d; border-color: #86efac; }
+    .src-icon { font-size: 15px; margin-right: 2px; }
+    .chip-btn.cat-out.active { background: #ef4444; border-color: #ef4444; } .chip-btn.cat-make.active { background: #3b82f6; border-color: #3b82f6; } .chip-btn.cat-etc.active { background: #22c55e; border-color: #22c55e; }
+    /* v1.6 통화 원문: 카톡처럼 말풍선 */
+    .talk { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+    .talk-head { font-size: 13px; color: var(--subtext); font-weight: 700; margin-top: 4px; }
+    .talk-row { display: flex; }
+    .talk-row.me { justify-content: flex-end; }
+    .talk-bubble { max-width: 82%; padding: 7px 11px; border-radius: 16px; font-size: 15px; line-height: 1.5; color: #1f2937; white-space: pre-wrap; word-break: break-word;
+      box-shadow: 0 2px 5px rgba(80,120,200,.12); }
+    .talk-row.other .talk-bubble { background: #ffffff; border: 1px solid #e5e7eb; border-top-left-radius: 4px; }
+    .talk-row.me .talk-bubble { background: #dbeafe; border-top-right-radius: 4px; }
+    .talk-who { display: block; font-size: 12px; font-weight: 800; color: #6b7280; margin-bottom: 2px; }
+    .talk-note { font-size: 12px; color: var(--subtext); }
+    .plain-lines { white-space: pre-wrap; word-break: break-word; }
     .change-box { margin: 6px 0; padding: 8px 10px; border-radius: 12px; background: #fff7ed; border: 1px solid #fed7aa; font-size: 15px; line-height: 1.6; }
     .change-label { display: inline-block; font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: #e5e7eb; color: #374151; margin-right: 4px; }
     .change-label.new { background: #dbeafe; color: #1d4ed8; }
-    .direct-badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #e0f2fe; color: #0369a1; margin-left: 4px; }
+    .direct-badge { white-space: nowrap; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #e0f2fe; color: #0369a1; margin-left: 4px; }
 </style>
 </head>
 <body>
@@ -935,6 +957,19 @@
             <div class="card-title">
               <span id="work-list-title">2026-12-14 업무 목록</span>
               <span class="sample-tag ds">예시</span>
+            </div>
+            <div class="filter-row work-chips" id="work-src-chips">
+              <button class="chip-btn active" data-wsrc="all" onclick="setWorkFilter('src','all')">전체</button>
+              <button class="chip-btn" data-wsrc="kakao" onclick="setWorkFilter('src','kakao')">💛 카톡</button>
+              <button class="chip-btn" data-wsrc="call" onclick="setWorkFilter('src','call')">📞 통화</button>
+              <button class="chip-btn" data-wsrc="sms" onclick="setWorkFilter('src','sms')">💬 문자</button>
+              <button class="chip-btn" data-wsrc="direct" onclick="setWorkFilter('src','direct')">✍️ 직접 입력</button>
+            </div>
+            <div class="filter-row work-chips" id="work-cat-chips">
+              <button class="chip-btn active" data-wcat="all" onclick="setWorkFilter('cat','all')">모든 종류</button>
+              <button class="chip-btn cat-out" data-wcat="출고" onclick="setWorkFilter('cat','출고')">🚚 출고</button>
+              <button class="chip-btn cat-make" data-wcat="생산" onclick="setWorkFilter('cat','생산')">🏭 생산</button>
+              <button class="chip-btn cat-etc" data-wcat="기타" onclick="setWorkFilter('cat','기타')">📌 기타</button>
             </div>
             <div id="approved-work-list"></div>
           </div>
@@ -1296,7 +1331,7 @@
             <div><span class="change-label new">바뀔 내용</span> ${p.date || p.target.date} · ${p.summary.replace(/^변경:\s*/, "")}</div>
             <div class="muted">같은 일이 바뀐 것이면 [기존 업무 고치기], 다른 일이면 [새 업무로 추가]를 누르세요.</div>
           </div>` : ""}
-          <div id="p-orig-${p.id}" class="origin-box">${p.origin}</div>
+          <div id="p-orig-${p.id}" class="origin-box">${talkHtml(p.origin)}</div>
           <div class="btn-row">
             <button class="btn btn-sm" onclick="togglePOrigin(${idArg(p.id)})">원문</button>
             ${p.unsure && CLOUD() ? `<button class="btn btn-sm" onclick="reprocessProposal(${idArg(p.id)})">다시 처리</button>` : ""}
@@ -1312,6 +1347,29 @@
       pendingCollapsed = !pendingCollapsed;
       document.getElementById("toggle-pending-btn").textContent = pendingCollapsed ? "펼치기" : "접기";
       renderPending();
+    }
+
+    // v1.6 통화 원문: "나:"·"상대:" 줄을 말풍선으로 (글은 이미 안전하게 바뀐 상태로 들어옴)
+    const TALK_RE = /^\s*(나|상대|화자\s*\d+)\s*[:：]\s*(.*)$/;
+    function talkHtml(text) {
+      const lines = String(text || "").split("\n");
+      if (!lines.some(l => TALK_RE.test(l))) return `<div class="plain-lines">${text}</div>`;
+      const out = []; let cur = null;
+      const flush = () => { if (cur) out.push(`<div class="talk-row ${cur.me ? "me" : "other"}"><div class="talk-bubble"><span class="talk-who">${cur.who}</span>${cur.text.join("\n")}</div></div>`); cur = null; };
+      lines.forEach(l => {
+        const m = l.match(TALK_RE);
+        if (m) { flush(); cur = { who: m[1].replace(/\s+/g, ""), me: m[1] === "나", text: [m[2]] }; }
+        else if (/^\s*\[(통화|카톡|문자)[^\]]*\]/.test(l)) {   // 원문 머리줄: [통화 상대 12-15 09:32] …
+          flush();
+          let head = "", rest = l, mm;
+          while ((mm = rest.match(/^\s*(\[[^\]]*\])\s*(.*)$/))) { head += (head ? " " : "") + mm[1]; rest = mm[2]; }
+          out.push(`<div class="talk-head">${head}</div>`); if (rest) { const r2 = rest.match(TALK_RE); if (r2) cur = { who: r2[1].replace(/\s+/g, ""), me: r2[1] === "나", text: [r2[2]] }; else out.push(`<div class="plain-lines">${rest}</div>`); }
+        }
+        else if (cur) cur.text.push(l);
+        else if (l.trim()) out.push(`<div class="plain-lines">${l}</div>`);
+      });
+      flush();
+      return `<div class="talk">${out.join("")}<div class="talk-note">말한 사람 구분(나/상대)은 AI 추정이라 틀릴 수 있습니다.</div></div>`;
     }
 
     function togglePOrigin(id) {
@@ -1507,25 +1565,53 @@
       }
 
       list = list.filter(t => t.status !== "취소됨");
+      // v1.6: 출처(카톡·통화·문자·직접)·종류(출고·생산·기타) 칩
+      syncWorkChips();
+      const all = list.length;
+      list = list.filter(t => (workSrc === "all" || (t.source || "direct") === workSrc) && (workCat === "all" || (t.category || "기타") === workCat));
       if (list.length === 0) {
-        listEl.innerHTML = `<div class="muted" style="padding:16px 0; text-align:center;">등록된 업무가 없습니다.</div>`;
+        listEl.innerHTML = `<div class="muted" style="padding:16px 0; text-align:center;">${all ? "고른 칩에 맞는 업무가 없습니다." : "등록된 업무가 없습니다."}</div>`;
         return;
       }
 
-      // v1.5: 완료한 업무도 사라지지 않고 아래 "완료" 묶음에 남음
+      // v1.5: 완료한 업무도 사라지지 않고 아래 "완료" 묶음에 남음 / v1.6: 진행 중은 종류별(출고→생산→기타) 묶음
       const open = list.filter(t => !t.done), closed = list.filter(t => t.done);
       const row = t => `
         <div class="todo-row">
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div style="flex:1;">
-            <div style="font-weight:800;">${t.vendor} <span class="muted" style="font-weight:400;">· ${t.date}</span>${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}</div>
+            <div style="font-weight:800;"><span class="src-icon" title="${SRC_NAME[t.source] || "직접 입력"}">${SRC_ICON[t.source] || "✍️"}</span>${t.vendor} <span class="muted" style="font-weight:400;">· ${t.date}</span>${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${CLOUD() ? catSelect(t) : ""}</div>
             <div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${t.summary}</div>
           </div>
           ${CLOUD() ? `<button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button>` : ""}
         </div>
       `;
-      listEl.innerHTML = open.map(row).join("") +
+      const groups = CATS.map(c => [c, open.filter(t => (t.category || "기타") === c)]).filter(g => g[1].length);
+      listEl.innerHTML = groups.map(([c, ts]) => `<div class="cat-group-title cat-${c}">${CAT_ICON[c]} ${c} ${ts.length}건</div>` + ts.map(row).join("")).join("") +
         (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + closed.map(row).join("") : "");
+    }
+
+    const CATS = ["출고", "생산", "기타"];
+    const CAT_ICON = { "출고": "🚚", "생산": "🏭", "기타": "📌" };
+    const SRC_ICON = { kakao: "💛", call: "📞", sms: "💬", direct: "✍️" };
+    const SRC_NAME = { kakao: "카톡", call: "통화", sms: "문자", direct: "직접 입력" };
+    let workSrc = localStorage.getItem("biseo-work-src") || "all";
+    let workCat = localStorage.getItem("biseo-work-cat") || "all";
+    function syncWorkChips() {
+      document.querySelectorAll("[data-wsrc]").forEach(b => b.classList.toggle("active", b.dataset.wsrc === workSrc));
+      document.querySelectorAll("[data-wcat]").forEach(b => b.classList.toggle("active", b.dataset.wcat === workCat));
+    }
+    function setWorkFilter(kind, val) {   // 칩 선택은 이 기기에 기억
+      if (kind === "src") { workSrc = val; localStorage.setItem("biseo-work-src", val); }
+      else { workCat = val; localStorage.setItem("biseo-work-cat", val); }
+      renderWorkList();
+    }
+    function catSelect(t) {
+      const c = t.category || "기타";
+      return ` <select class="cat-select cat-${c}" aria-label="업무 종류" onchange="changeCategory(${idArg(t.id)}, this.value)">${CATS.map(x => `<option value="${x}" ${x === c ? "selected" : ""}>${x}</option>`).join("")}</select>`;
+    }
+    async function changeCategory(id, c) {
+      try { await Store.setCategory(id, c); showToast(`종류를 '${c}'(으)로 바꿨습니다`); } catch (e) { renderWorkList(); }
     }
 
     function weekRange(ds) {
@@ -1753,7 +1839,8 @@
           icon: m.icon,
           date: m.date,
           vendor: m.vendor,
-          text: `${m.time} · ${m.text}`,
+          text: m.source === "call" ? m.text : `${m.time} · ${m.text}`,
+          talk: m.source === "call", time: m.time,
           canRestore: false
         });
       });
@@ -1812,7 +1899,7 @@
               <strong>${entry.icon} ${entry.kind} · ${entry.vendor}</strong>
               ${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${idArg(entry.rejectId)})">복구</button>` : ""}
             </div>
-            <div style="margin-top:4px;">${entry.text}</div>
+            <div style="margin-top:4px;">${entry.talk ? `<div class="muted">${entry.time}</div>` + talkHtml(entry.text) : entry.text}</div>
           </div>
         `).join("")}
       `).join("");
