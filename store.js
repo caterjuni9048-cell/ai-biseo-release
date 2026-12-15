@@ -77,6 +77,7 @@
     const ST = { "제안됨": "승인 대기", "미확인": "승인 대기(미확인)", "등록됨": "업무 등록됨", "거절": "거절", "대체됨": "변경됨" };
     out.integratedByDate = {};
     (d.cases || []).forEach(c => {
+      if (c.hidden_at && Date.parse(c.hidden_at) >= Date.parse(c.updated_at || 0)) return;   // v1.9.5 지운 묶음(지운 뒤 새 메시지로 바뀌면 다시 보임)
       const ps = props.filter(p => p.case_id === c.id);
       const pending = ps.find(p => p.status === "제안됨" || p.status === "미확인");
       const done = ps.some(p => p.status === "등록됨");
@@ -112,13 +113,13 @@
       const since = new Date(Date.now() - 90 * 86400000).toISOString();
       const since10 = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
       const [p, t, r, s, v, c, ch] = await Promise.all([
-        sb.from("proposals").select("*").order("created_at", { ascending: false }).limit(500),
-        sb.from("tasks").select("*").order("task_date", { ascending: true }).limit(2000),
-        sb.from("raw_messages").select("id,source,sender,room,body,sent_at,outgoing").gte("sent_at", since).order("sent_at", { ascending: false }).limit(500),
+        sb.from("proposals").select("*").is("hidden_at", null).order("created_at", { ascending: false }).limit(500),
+        sb.from("tasks").select("*").is("hidden_at", null).order("task_date", { ascending: true }).limit(2000),
+        sb.from("raw_messages").select("id,source,sender,room,body,sent_at,outgoing").is("hidden_at", null).gte("sent_at", since).order("sent_at", { ascending: false }).limit(500),
         sb.from("settings").select("*").maybeSingle(),
         sb.from("devices").select("id,name,kind,blocked,last_seen").order("created_at", { ascending: false }).limit(50),
         sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200),
-        sb.from("chat_messages").select("id,role,content,confirm,confirm_status,ai_provider,ai_fallback,created_at").order("created_at", { ascending: false }).limit(30)
+        sb.from("chat_messages").select("id,role,content,confirm,confirm_status,ai_provider,ai_fallback,created_at").is("hidden_at", null).order("created_at", { ascending: false }).limit(30)
       ]);
       const err = p.error || t.error || r.error || s.error || v.error || c.error || ch.error;
       if (err) throw err;
@@ -349,6 +350,16 @@
       if (error) throw new Error(friendly(error));
       return (data || []).map(e => ({ id: e.id, title: esc(e.title || e.final || "") }));
     },
+    // v1.9.5 지우기 = 숨기기(hidden_at). 500건씩 나눠 보냄. 반환 = 바뀐 수
+    async setHidden(kind, ids, hide) {
+      let n = 0;
+      if (!hide && ids == null) { n = await rpc("set_hidden", { p_kind: kind, p_ids: null, p_hide: false }); scheduleReload(); return n || 0; }
+      const list = Array.from(new Set(ids || []));
+      for (let i = 0; i < list.length; i += 500) n += (await rpc("set_hidden", { p_kind: kind, p_ids: list.slice(i, i + 500), p_hide: !!hide })) || 0;
+      scheduleReload();
+      return n;
+    },
+    async hiddenCounts() { return (await rpc("hidden_counts", {})) || {}; },
     async reprocess(id) {
       await rpc("reprocess_proposal", { p_id: id });
       // 서버 함수에 바로 처리 요청 (실패해도 다음 문자 수신 때 다시 처리됨)

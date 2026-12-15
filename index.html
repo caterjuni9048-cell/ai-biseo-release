@@ -1004,6 +1004,7 @@
             <button class="chip-btn" onclick="askPreset('오늘 할 일 알려줘')">오늘 할 일</button>
             <button class="chip-btn" onclick="askPreset('이번 주 일정 정리해줘')">이번 주 일정</button>
             <button class="chip-btn" onclick="askPreset('승인 대기 요약해줘')">승인 대기 요약</button>
+            <button class="chip-btn" id="chat-clear-btn" onclick="clearChat()" style="margin-left:auto;">🗑 대화 비우기</button>
           </div>
           <div class="filter-row demo-only">
             <button class="chip-btn active" onclick="runPresetNormal()">예시: 정상 등록 요청</button>
@@ -1059,6 +1060,7 @@
           <input type="text" id="archive-search" class="input" style="width:100%;" placeholder="거래처·제품·내용 검색" oninput="renderArchive()" />
         </div>
 
+        <div id="archive-tools" class="btn-row cloud-only" style="flex-wrap:wrap;margin-bottom:10px;"></div>
         <div id="archive-grouped-list"></div>
       </section>
 
@@ -1104,6 +1106,13 @@
           <div id="brief-days" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
           <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="saveBrief()">브리핑 설정 저장</button></div>
           <div class="muted" style="font-size:14px;margin-top:6px;">휴대폰 반영은 최대 1시간 걸립니다(수집 앱에서 [지금 보내기]를 누르면 바로). 수집 앱 1.7.0 이상이 필요합니다.</div>
+        </div>
+
+        <div class="card cloud-only block" id="hidden-card">
+          <div class="card-title">🗑 지운 항목</div>
+          <div class="muted">날짜별 통합·보관함·AI 대화에서 지운 것은 화면에서만 숨겨지고 기록은 남습니다. 여기서 되살릴 수 있습니다.</div>
+          <div id="hidden-list" style="margin-top:8px;"></div>
+          <div class="btn-row"><button class="btn btn-sm" onclick="renderHiddenCard()">새로 보기</button></div>
         </div>
 
         <div class="card cloud-only block" id="workroom-card">
@@ -1383,6 +1392,7 @@
         }
       }
       if (name === "home") setTimeout(renderHome, 0);
+      if (name === "settings") setTimeout(renderHiddenCard, 0);   // v1.9.5
       document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
       document.getElementById("screen-" + name).classList.add("active");
       document.querySelectorAll("[data-screen]").forEach(b => {
@@ -1799,7 +1809,7 @@
 
       container.innerHTML = cards.map((c, idx) => c.cloud ? `
         <div class="card">
-          <div class="card-title"><span>${c.title}</span><span class="badge badge-type">${c.state}</span></div>
+          <div class="card-title"><span>${c.title}</span><span style="display:flex;gap:6px;align-items:center;"><span class="badge badge-type">${c.state}</span><button class="btn btn-sm del-btn case-del" onclick="hideItems([{ k: 'case', id: '${c.id}' }])">🗑 지우기</button></span></div>
           <div class="flow-line">
             ${c.steps.map(s => `<div>${s.icon} <strong>${s.time}</strong> ${s.ch} ${s.text}</div>`).join("")}
           </div>
@@ -2088,7 +2098,7 @@
     function renderArchive() {
       const sentView = archiveFilter === "보낸";
       document.getElementById("sent-sub").style.display = sentView ? "flex" : "none";
-      if (sentView && sentSub === "ai") { renderSentSummary(document.getElementById("archive-grouped-list")); return; }
+      if (sentView && sentSub === "ai") { renderArchiveTools(); renderSentSummary(document.getElementById("archive-grouped-list")); return; }
       const q = document.getElementById("archive-search").value.trim().toLowerCase();
       const combined = [];
 
@@ -2099,7 +2109,7 @@
           date: m.date,
           vendor: m.vendor,
           text: m.source === "call" ? m.text : `${m.time} · ${m.text}`,
-          talk: m.source === "call", time: m.time, src: m.source,
+          talk: m.source === "call", time: m.time, src: m.source, hk: "msg", hid: m.id,
           otherRoom: !!(m.outgoing && m.source === "kakao" && workRoom && m.roomKey !== Store.normRoom(workRoom)),   // v1.9 업무 정리방 아닌 보낸 카톡(숨김)
           canRestore: false
         });
@@ -2112,12 +2122,12 @@
           date: t.date,
           vendor: t.vendor,
           text: t.summary,
-          canRestore: false
+          canRestore: false, hk: "task", hid: t.id
         });
       });
 
       approvedTasks.filter(t => t.status === "취소됨").forEach(t => {
-        combined.push({ kind: "취소", icon: "🚫", date: t.date, vendor: t.vendor, text: `<span class="task-cancelled">${t.summary}</span> (등록 취소됨)`, canRestore: false });
+        combined.push({ kind: "취소", icon: "🚫", date: t.date, vendor: t.vendor, text: `<span class="task-cancelled">${t.summary}</span> (등록 취소됨)`, canRestore: false, hk: "task", hid: t.id });
       });
 
       rejectedItems.forEach(r => {
@@ -2128,7 +2138,7 @@
           vendor: r.vendor,
           text: r.summary,
           canRestore: true,
-          rejectId: r.id
+          rejectId: r.id, hk: "proposal", hid: r.id
         });
       });
 
@@ -2141,6 +2151,8 @@
       });
 
       const box = document.getElementById("archive-grouped-list");
+      archiveVisible = filtered.filter(e => e.hid && CLOUD()).map(e => ({ k: e.hk, id: e.hid }));
+      renderArchiveTools();
       if (filtered.length === 0) {
         box.innerHTML = `<div class="card muted" style="text-align:center;">표시할 기록이 없습니다.</div>`;
         return;
@@ -2156,15 +2168,69 @@
       box.innerHTML = sortedDates.map(dt => `
         <div class="date-group-title">${dt} <span class="sample-tag ds">예시</span></div>
         ${groups[dt].map(entry => `
-          <div class="card" style="padding:13px 16px; margin-bottom:10px;">
+          <div class="card arch-item" style="padding:13px 16px; margin-bottom:10px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <strong>${entry.icon} ${entry.kind} · ${entry.vendor}</strong>
-              ${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${idArg(entry.rejectId)})">복구</button>` : ""}
+              <strong>${archiveSelecting && entry.hid && CLOUD() ? `<input type="checkbox" class="arch-chk" data-k="${entry.hk}" data-id="${entry.hid}" ${archiveSel.has(entry.hk + ":" + entry.hid) ? "checked" : ""} onchange="toggleArchSel(this)" style="width:20px;height:20px;vertical-align:middle;margin-right:6px;">` : ""}${entry.icon} ${entry.kind} · ${entry.vendor}</strong>
+              <span style="display:flex;gap:6px;">${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${idArg(entry.rejectId)})">복구</button>` : ""}${entry.hid && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm del-btn arch-del" title="지우기" onclick="hideItems([{ k: '${entry.hk}', id: '${entry.hid}' }])">🗑</button>` : ""}</span>
             </div>
             <div style="margin-top:4px;">${entry.talk ? `<div class="muted">${entry.time}</div>` + talkHtml(entry.text) : entry.text}</div>
           </div>
         `).join("")}
       `).join("");
+    }
+
+    // v1.9.5 지우기 = 숨기기. items = [{k, id}] (k: msg|case|task|proposal|chat). 되돌리기는 방금 지운 그 id만
+    let archiveSelecting = false, archiveSel = new Set(), archiveVisible = [];
+    async function hideItems(items, label) {
+      if (!CLOUD() || !items.length) return;
+      const byK = {};
+      items.forEach(x => { (byK[x.k] = byK[x.k] || []).push(x.id); });
+      let n = 0;
+      try { for (const k of Object.keys(byK)) n += await Store.setHidden(k, byK[k], true); } catch (e) { return; }
+      showToast(`${label || ""}${n}건 지웠습니다`, { label: "되돌리기", ms: 5000, run: async () => {
+        try { for (const k of Object.keys(byK)) await Store.setHidden(k, byK[k], false); showToast("되돌렸습니다"); } catch (e) {}
+      } });
+      archiveSel = new Set(); archiveSelecting = false;
+    }
+    function renderArchiveTools() {
+      const box = document.getElementById("archive-tools");
+      if (!box) return;
+      if (!CLOUD() || (archiveFilter === "보낸" && sentSub === "ai")) { box.innerHTML = ""; return; }
+      box.innerHTML = archiveSelecting
+        ? `<button class="btn btn-sm" id="arch-sel-all" onclick="archSelectAll()">보이는 것 모두 선택(${archiveVisible.length})</button>
+           <button class="btn btn-sm btn-danger" id="arch-sel-del" onclick="archDeleteSel()" ${archiveSel.size ? "" : "disabled"}>선택한 ${archiveSel.size}건 지우기</button>
+           <button class="btn btn-sm" onclick="archiveSelecting=false;archiveSel=new Set();renderArchive()">취소</button>`
+        : `<button class="btn btn-sm" id="arch-sel-start" onclick="archiveSelecting=true;renderArchive()">☑ 선택해서 지우기</button>`;
+    }
+    function toggleArchSel(el) {
+      const key = el.dataset.k + ":" + el.dataset.id;
+      if (el.checked) archiveSel.add(key); else archiveSel.delete(key);
+      renderArchiveTools();
+    }
+    function archSelectAll() { archiveVisible.forEach(x => archiveSel.add(x.k + ":" + x.id)); renderArchive(); }
+    function archDeleteSel() {
+      const items = [...archiveSel].map(s => { const i = s.indexOf(":"); return { k: s.slice(0, i), id: s.slice(i + 1) }; });
+      hideItems(items, "보관함 ");
+    }
+    function clearChat() {
+      if (!CLOUD()) return;
+      const items = cloudChat.map(m => ({ k: "chat", id: m.id }));
+      if (!items.length) { showToast("비울 대화가 없습니다"); return; }
+      hideItems(items, "대화 ");
+    }
+    const HIDDEN_NAME = { case: "날짜별 통합", msg: "보관함 메시지", task: "완료·취소 업무", proposal: "거절한 제안", chat: "AI 대화" };
+    async function renderHiddenCard() {
+      const box = document.getElementById("hidden-list");
+      if (!box || !CLOUD()) return;
+      let c = {};
+      try { c = await Store.hiddenCounts(); } catch (e) { box.innerHTML = `<div class="muted">불러오지 못했습니다</div>`; return; }
+      const rows = Object.keys(HIDDEN_NAME).filter(k => (c[k] || 0) > 0);
+      box.innerHTML = rows.length ? rows.map(k => `<div class="home-row hidden-row"><span>${HIDDEN_NAME[k]} <strong>${c[k]}</strong>건</span><button class="btn btn-sm" onclick="unhideKind('${k}')">되살리기</button></div>`).join("")
+        : `<div class="muted">지운 항목이 없습니다.</div>`;
+    }
+    async function unhideKind(k) {
+      try { const n = await Store.setHidden(k, null, false); showToast(`${HIDDEN_NAME[k]} ${n}건 되살렸습니다`); } catch (e) {}
+      setTimeout(renderHiddenCard, 500);
     }
 
     // 4. 설정
