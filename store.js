@@ -213,7 +213,9 @@
     const final = items.some(i => i && typeof i.final === "string");   // v1.9 최종안 모양
     return { day: d.day, msg_count: d.msg_count || 0, time: d.updated_at ? kst(d.updated_at).time : "", final,
       items: final
-        ? items.map(i => ({ title: esc(i.title || ""), final: esc(i.final || ""), date: esc(i.date || ""), changed: !!i.changed, before: esc(i.before || ""), cancelled: i.status === "취소" }))
+        ? items.map(i => ({ title: esc(i.title || ""), final: esc(i.final || ""), date: esc(i.date || ""), changed: !!i.changed, before: esc(i.before || ""), cancelled: i.status === "취소",
+            edited: !!i.edited, eid: /^[0-9a-f-]{36}$/i.test(String(i.eid || "")) ? String(i.eid) : null,   // v1.9.1 직접 고친 항목
+            raw: { title: String(i.title || ""), final: String(i.final || ""), date: String(i.date || "") } }))   // raw = 입력칸 값(.value로만 넣음)
         : items.map(i => ({ conv: esc(i.conv || ""), summary: esc(i.summary || ""), business: !!i.business })) };
   }
   const Store = {
@@ -336,6 +338,16 @@
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error || "요약 실패");
       return cleanSent(j);
+    },
+    // v1.9.1 AI 정리 요약 직접 고치기 (idx -1 = 추가, status 숨김/해제)
+    async saveSentEdit(day, idx, eid, item) {
+      const items = await rpc("save_sent_edit", { p_day: day, p_idx: idx, p_edit_id: eid || null, p_item: item });
+      return cleanSent({ day, items: items || [] }).items;
+    },
+    async hiddenEdits() {
+      const { data, error } = await sb.from("sent_edits").select("id,title,final").eq("active", true).eq("status", "숨김").order("edited_at", { ascending: false }).limit(30);
+      if (error) throw new Error(friendly(error));
+      return (data || []).map(e => ({ id: e.id, title: esc(e.title || e.final || "") }));
     },
     async reprocess(id) {
       await rpc("reprocess_proposal", { p_id: id });
