@@ -1039,8 +1039,15 @@
           <button class="chip-btn" data-arch="문자" onclick="setArchiveFilter('문자')">💬 문자</button>
           <button class="chip-btn" data-arch="카톡" onclick="setArchiveFilter('카톡')">💛 카톡</button>
           <button class="chip-btn" data-arch="통화" onclick="setArchiveFilter('통화')">📞 통화</button>
+          <button class="chip-btn" data-arch="보낸" onclick="setArchiveFilter('보낸')">📤 내가 보낸</button>
           <button class="chip-btn" data-arch="완료" onclick="setArchiveFilter('완료')">완료</button>
           <button class="chip-btn" data-arch="거절" onclick="setArchiveFilter('거절')">거절</button>
+        </div>
+        <!-- v1.8.1 내가 보낸: 카톡 / 문자 / AI 정리 요약 -->
+        <div class="filter-row" id="sent-sub" style="display:none;">
+          <button class="seg-btn active" data-sent="kakao" onclick="setSentSub('kakao')">💛 카톡</button>
+          <button class="seg-btn" data-sent="sms" onclick="setSentSub('sms')">💬 문자</button>
+          <button class="seg-btn" data-sent="ai" onclick="setSentSub('ai')">📝 AI 정리 요약</button>
         </div>
 
         <div style="margin-bottom:12px;">
@@ -1919,18 +1926,60 @@
       renderArchive();
     }
 
+    // v1.8.1 내가 보낸 → 카톡 / 문자 / AI 정리 요약
+    let sentSub = "kakao", sentDay = TODAY;
+    function setSentSub(v) {
+      sentSub = v;
+      document.querySelectorAll("#sent-sub .seg-btn").forEach(b => b.classList.toggle("active", b.dataset.sent === v));
+      renderArchive();
+    }
+    function moveSentDay(n) {
+      const d = new Date(sentDay + "T00:00:00"); d.setDate(d.getDate() + n);
+      sentDay = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      renderArchive();
+    }
+    async function renderSentSummary(box) {
+      box.innerHTML = `<div class="card"><div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <button class="btn btn-sm" onclick="moveSentDay(-1)">◀</button><strong id="sent-day">${sentDay}</strong>
+          <button class="btn btn-sm" onclick="moveSentDay(1)" ${sentDay >= TODAY ? "disabled" : ""}>▶</button></div>
+          <div id="sent-sum-body" class="muted" style="margin-top:10px;">불러오는 중…</div>
+          <button class="btn btn-primary" id="sent-sum-btn" style="width:100%; margin-top:10px;" onclick="makeSentSummary()">AI로 요약하기</button></div>`;
+      if (!CLOUD()) { document.getElementById("sent-sum-body").textContent = "로그인하면 볼 수 있습니다."; return; }
+      try { showSentSummary(await Store.sentSummary(sentDay)); }
+      catch (e) { document.getElementById("sent-sum-body").textContent = "불러오기 실패: " + e.message; }
+    }
+    function showSentSummary(d) {
+      const el = document.getElementById("sent-sum-body"); if (!el) return;
+      const btn = document.getElementById("sent-sum-btn");
+      if (!d) { el.innerHTML = "아직 요약이 없습니다. [AI로 요약하기]를 누르세요."; return; }
+      if (btn) btn.textContent = "다시 요약하기";
+      if (!d.items.length) { el.innerHTML = `이날 내가 보낸 메시지가 없습니다.`; return; }
+      el.innerHTML = `<div class="muted">보낸 메시지 ${d.msg_count}건 기준 · ${d.time} 요약</div>` + d.items.map(i =>
+        `<div class="sent-sum-row" style="margin-top:8px; padding:8px 10px; border-radius:12px; background:${i.business ? "#eef5ff" : "#f5f5f5"};">
+          <strong>${i.business ? "💼" : "💬"} ${i.conv}</strong><div>${i.summary}</div></div>`).join("");
+    }
+    async function makeSentSummary() {
+      const btn = document.getElementById("sent-sum-btn"); if (btn) { btn.disabled = true; btn.textContent = "요약하는 중…"; }
+      try { showSentSummary(await Store.makeSentSummary(sentDay)); showToast("요약했습니다"); }
+      catch (e) { showToast(e.message); }
+      finally { if (btn) btn.disabled = false; }
+    }
+
     function renderArchive() {
+      const sentView = archiveFilter === "보낸";
+      document.getElementById("sent-sub").style.display = sentView ? "flex" : "none";
+      if (sentView && sentSub === "ai") { renderSentSummary(document.getElementById("archive-grouped-list")); return; }
       const q = document.getElementById("archive-search").value.trim().toLowerCase();
       const combined = [];
 
       archiveLogs.forEach(m => {
         combined.push({
-          kind: m.channel,
-          icon: m.icon,
+          kind: m.outgoing ? "보낸" : m.channel,   // v1.8.1: 내가 보낸 것은 [📤 내가 보낸]에만
+          icon: m.outgoing ? "📤" : m.icon,
           date: m.date,
           vendor: m.vendor,
           text: m.source === "call" ? m.text : `${m.time} · ${m.text}`,
-          talk: m.source === "call", time: m.time,
+          talk: m.source === "call", time: m.time, src: m.source,
           canRestore: false
         });
       });
@@ -1963,7 +2012,9 @@
       });
 
       const filtered = combined.filter(entry => {
-        const matchChip = archiveFilter === "all" || entry.kind === archiveFilter;
+        const matchChip = archiveFilter === "all" ? entry.kind !== "보낸"
+          : archiveFilter === "보낸" ? entry.kind === "보낸" && entry.src === (sentSub === "sms" ? "sms" : "kakao")
+          : entry.kind === archiveFilter;
         const matchQ = !q || entry.vendor.toLowerCase().includes(q) || entry.text.toLowerCase().includes(q) || entry.date.includes(q);
         return matchChip && matchQ;
       });

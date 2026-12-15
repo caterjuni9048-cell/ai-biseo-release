@@ -70,7 +70,7 @@
       const k = kst(m.sent_at);
       const who = m.outgoing ? "나 → " + (m.source === "kakao" ? (m.room || m.sender || "") : (m.sender || ""))   // v1.8 내가 보낸 것
         : m.source === "kakao" ? (m.room ? m.room + " · " : "") + (m.sender || "") : (m.sender || "");
-      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), source: m.source, outgoing: !!m.outgoing };
+      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), source: m.source, outgoing: !!m.outgoing, room: esc(m.room || m.sender || "") };
     });
     out.settings = d.settings || null;
     // 날짜별 통합: 묶음 날짜별 카드
@@ -206,6 +206,10 @@
     return data;
   }
 
+  function cleanSent(d) {
+    return { day: d.day, msg_count: d.msg_count || 0, time: d.updated_at ? kst(d.updated_at).time : "",
+      items: (d.items || []).map(i => ({ conv: esc(i.conv || ""), summary: esc(i.summary || ""), business: !!i.business })) };
+  }
   const Store = {
     enabled,
     get user() { return user; },
@@ -311,6 +315,21 @@
     // ---- v1.1 수집 앱 ----
     createPairCode() { return rpc("create_pair_code", {}); },
     blockDevice(id) { return rpc("block_device", { p_id: id }); },
+    // v1.8.1 내가 보낸 메시지 AI 정리 요약 (날짜별, 글은 안전하게 바꿔서 돌려줌)
+    async sentSummary(day) {
+      const { data, error } = await sb.from("sent_summaries").select("day,items,msg_count,updated_at").eq("day", day).maybeSingle();
+      if (error) throw new Error(friendly(error));
+      return data ? cleanSent(data) : null;
+    },
+    async makeSentSummary(day) {
+      const { data } = await sb.auth.getSession();
+      const res = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/sent-summary", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session && data.session.access_token) }, body: JSON.stringify({ date: day })
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "요약 실패");
+      return cleanSent(j);
+    },
     async reprocess(id) {
       await rpc("reprocess_proposal", { p_id: id });
       // 서버 함수에 바로 처리 요청 (실패해도 다음 문자 수신 때 다시 처리됨)
