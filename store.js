@@ -13,6 +13,14 @@
     return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
   function day(v) { return v ? String(v).slice(0, 10) : ""; }
+  // v1.12 업무 칸: 정해진 칸만, 글은 escape (raw = 고치기 창용 원래 값)
+  const DET_KEYS = ["factory", "company", "product", "arrive", "dest", "receiver", "phone", "note"];
+  function detRaw(x) {
+    const o = {};
+    if (x && typeof x === "object") DET_KEYS.forEach(k => { const v = x[k]; if (typeof v === "string" && v.trim()) o[k] = v.trim().slice(0, 200); });
+    return o;
+  }
+  function detEsc(x) { const o = detRaw(x), e = {}; Object.keys(o).forEach(k => { e[k] = esc(o[k]); }); return e; }
   const SRC = { sms: ["문자", "💬"], kakao: ["카톡", "💛"], call: ["통화", "📞"], chat: ["AI 대화", "🤖"] };
   function src(s) { return SRC[s] || ["기타", "📌"]; }
   const AI_NAME = { claude: "Claude", gemini: "Gemini", gpt: "GPT" };
@@ -66,6 +74,7 @@
       isChange: !!(p.case_id && caseHasTask.has(p.case_id)) || !!(p.ref_task_id && taskById[p.ref_task_id]),
       category: CATS_ALL.includes(p.category) ? p.category : null,   // v1.7.1: AI가 정한 종류(없으면 null)
       tag: p.tag === "배차" ? "배차" : null,   // v1.7.2 항상 등록할 보낸 사람(배차)
+      details: detEsc(p.details),   // v1.12 업무 칸
       target: targetOf(p),
       sameDay: sameDayOf(p, targetOf(p)),
       caseTitle: p.case_id && caseById[p.case_id] ? esc(caseById[p.case_id].title) : "",
@@ -79,7 +88,8 @@
     out.approvedTasks = (d.tasks || []).map(t => ({
       id: t.id, vendor: esc(t.vendor || ""), summary: esc(t.content), date: day(t.task_date), done: t.done, status: t.status,
       proposalId: t.proposal_id, rawVendor: t.vendor || "", rawContent: t.content || "", rawCategory: t.category || "기타", auto: !!t.auto,   // v1.9.6 고치기 창용 원래 값
-      origin: t.origin || (t.proposal_id ? "자동" : "직접"), source: t.source || "direct", category: t.category || "기타", tag: t.tag === "배차" ? "배차" : null   // v1.5 / v1.7.2 tag
+      origin: t.origin || (t.proposal_id ? "자동" : "직접"), source: t.source || "direct", category: t.category || "기타", tag: t.tag === "배차" ? "배차" : null,   // v1.5 / v1.7.2 tag
+      details: detEsc(t.details), rawDetails: detRaw(t.details), detailsDone: t.details != null   // v1.12 칸 (null = 아직 안 나눔)
     }));
     out.archiveLogs = (d.raw_messages || []).map(m => {
       const k = kst(m.sent_at);
@@ -88,6 +98,11 @@
       return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), source: m.source, outgoing: !!m.outgoing, room: esc(m.room || m.sender || ""), roomKey: normRoom(m.room || "") };   // v1.9 roomKey = 비교용(화면에 안 씀)
     });
     out.settings = d.settings || null;
+    // v1.12 공장·회사 목록 (글은 escape)
+    const orgList = a => (Array.isArray(a) ? a : []).filter(x => x && typeof x.name === "string" && x.name.trim())
+      .map(x => ({ name: esc(x.name.trim()), rawName: x.name.trim(), alias: (Array.isArray(x.alias) ? x.alias : []).filter(y => typeof y === "string" && y.trim()).map(y => y.trim()) }));
+    const org0 = (d.settings && d.settings.org) || {};
+    out.org = { factories: orgList(org0.factories), companies: orgList(org0.companies) };
     // 날짜별 통합: 묶음 날짜별 카드
     const ST = { "제안됨": "승인 대기", "미확인": "승인 대기(미확인)", "등록됨": "업무 등록됨", "거절": "거절", "대체됨": "변경됨" };
     out.integratedByDate = {};
@@ -312,6 +327,35 @@
       if (!needOnline()) throw new Error("오프라인");
       return rpc("edit_task", { p_id: id, p_date: date, p_vendor: vendor, p_content: content, p_category: category });
     },
+    async editTaskFull(id, date, vendor, content, category, details) {   // v1.12 고치기 창 + 칸 (DB 023, 한 번에 저장)
+      if (!needOnline()) throw new Error("오프라인");
+      return rpc("edit_task_full", { p_id: id, p_date: date, p_vendor: vendor, p_content: content, p_category: category, p_details: details == null ? null : detRaw(details) });
+    },
+    // v1.12 기존 업무 칸 나누기: 서버 AI가 칸을 읽어 주고(DB 안 씀) → 한 건씩 set_task_details로 저장
+    async detailsFill(ids) {
+      if (!needOnline()) throw new Error("오프라인");
+      const { data } = await sb.auth.getSession();
+      const res = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/details-fill", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session && data.session.access_token), apikey: CFG.anonKey },
+        body: JSON.stringify({ ids })
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "칸 나누기 실패");
+      return Array.isArray(j.results) ? j.results : [];
+    },
+    async setTaskDetails(id, details) {   // 반환 'ok' | 'empty' | 'same' | 'skip' (알림·다시 불러오기 없음 — 여러 건 처리용)
+      const { data, error } = await sb.rpc("set_task_details", { p_id: id, p_details: detRaw(details) });
+      if (error) throw new Error(friendly(error));
+      return data;
+    },
+    async saveOrg(org) {   // v1.12 공장·회사 목록 저장
+      if (!needOnline()) throw new Error("오프라인");
+      const clean = a => (a || []).map(x => ({ name: String(x.name || "").trim().slice(0, 30), alias: (x.alias || []).map(y => String(y).trim().slice(0, 30)).filter(Boolean).slice(0, 10) })).filter(x => x.name).slice(0, 20);
+      const { error } = await sb.from("settings").upsert({ owner_id: user.id, updated_at: new Date().toISOString(), org: { factories: clean(org.factories), companies: clean(org.companies) } });
+      if (error) throw new Error(friendly(error));
+      scheduleReload();
+    },
+    reloadNow() { return loadAll(); },
     async setDone(id, done) {
       if (!needOnline()) throw new Error("오프라인");
       const { error } = await sb.from("tasks").update({ done, updated_at: new Date().toISOString() }).eq("id", id);

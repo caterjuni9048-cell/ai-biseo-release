@@ -55,8 +55,26 @@ function colorOf_(cat) {
   return CalendarApp.EventColor.GREEN;                       // Basil (기타·모름)
 }
 
-function titleOf_(t) {
-  return (t.done ? '✓ ' : '') + '[' + (t.category || '기타') + '] ' + (t.vendor ? t.vendor + ' · ' : '') + t.content;
+var CAT_NAME_ = { '원료입고': '원료 입고', '액상입고': '액상 입고', '지대입고': '지대 입고' };
+function det_(t) { return (t.details && typeof t.details === 'object') ? t.details : {}; }
+function titleOf_(t) {   // v1.12 칸이 있으면 "[출고] 당진 · 회사 · 제품", 없으면 예전 모양
+  var d = det_(t), cat = t.category || '기타';
+  var head = (t.done ? '✓ ' : '') + '[' + (CAT_NAME_[cat] || cat) + '] ';
+  var parts = [d.factory ? d.factory : '', d.company || t.vendor || '', d.product || ''].filter(function (x) { return x; });
+  if (d.product) return head + parts.join(' · ');
+  return head + (t.vendor ? t.vendor + ' · ' : '') + t.content;
+}
+function descOf_(t) {   // v1.12 설명: 칸 + 원래 글
+  var d = det_(t), L = [];
+  var head = [t.category || '기타', d.factory ? d.factory + ' 공장' : '', d.company || ''].filter(function (x) { return x; });
+  L.push(head.join(' / '));
+  if (d.product) L.push('제품 : ' + d.product);
+  if (d.arrive) L.push('도착일시 : ' + d.arrive);
+  if (d.dest) L.push('도착지 : ' + d.dest);
+  if (d.receiver || d.phone) L.push('인수자 : ' + [d.receiver || '', d.phone || ''].join(' ').trim());
+  if (d.note) L.push('참조사항 : ' + d.note);
+  L.push('', '원래 글: ' + (t.vendor ? t.vendor + ' · ' : '') + t.content, '', '업무비서에서 자동 등록');
+  return L.join('\n');
 }
 
 function findEvent_(cal, t) {
@@ -89,10 +107,11 @@ function sync() {
             return;
           }
           if (!ev) {
-            ev = cal.createAllDayEvent(titleOf_(t), dateOf_(t.date), { description: '업무비서에서 자동 등록' });
+            ev = cal.createAllDayEvent(titleOf_(t), dateOf_(t.date), { description: descOf_(t) });
             ev.setTag(TAG, t.id);
           } else {
             ev.setTitle(titleOf_(t));
+            ev.setDescription(descOf_(t));
             ev.setAllDayDate(dateOf_(t.date));
             if (ev.getTag(TAG) !== t.id) ev.setTag(TAG, t.id);
           }

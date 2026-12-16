@@ -849,6 +849,20 @@
     .plain-lines { white-space: pre-wrap; word-break: break-word; }
     .change-box { margin: 6px 0; padding: 8px 10px; border-radius: 12px; background: #fff7ed; border: 1px solid #fed7aa; font-size: 15px; line-height: 1.6; }
     .change-label { display: inline-block; font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: #e5e7eb; color: #374151; margin-right: 4px; }
+    /* v1.12 업무 칸 */
+    .det-box { margin:4px 0 2px; padding:8px 10px; border-radius:12px; background:#f4f7ff; border:1px solid #d6e0ff; font-size:15px; line-height:1.6; }
+    .det-head { font-weight:800; font-size:16px; margin-bottom:2px; }
+    .det-head .det-sep { color:#8a94a8; font-weight:400; margin:0 4px; }
+    .det-line { display:flex; gap:6px; }
+    .det-k { flex:0 0 auto; min-width:64px; color:#5a6478; font-weight:700; }
+    .det-v { flex:1; word-break:break-all; }
+    .det-v a { color:#1d4ed8; font-weight:700; }
+    .det-orig { margin-top:2px; font-size:14px; color:#6b7280; }
+    .det-orig summary { cursor:pointer; }
+    .det-change { font-size:14px; color:#9a3412; margin-top:2px; }
+    .det-form { display:grid; grid-template-columns: 76px 1fr; gap:6px 8px; align-items:center; margin-top:6px; }
+    .det-form label { margin:0; font-size:14px; }
+    .det-form .input { width:100%; }
     .same-day-warn { margin-top:6px; padding:6px 8px; border-radius:10px; background:#fff3cd; color:#7a5200; font-size:14px; font-weight:600; }
     .change-label.new { background: #dbeafe; color: #1d4ed8; }
     .auto-badge { white-space: nowrap; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; border: 1px solid #d97706; margin-left: 4px; }
@@ -1131,6 +1145,20 @@
           <div class="muted" style="font-size:14px;">거래처·날짜가 분명한 새 발주·할 일만 바로 등록합니다(업무에 📞 자동 표시). 기존 업무의 변경·취소, 거래처나 날짜가 애매한 것은 지금처럼 승인 대기로 올라옵니다. 잘못 들어가면 [✏️ 고치기] 또는 [등록 취소]로 바로잡으세요. 끄면 통화도 모두 승인 대기로 올라옵니다.</div>
         </div>
 
+        <div class="card cloud-only block" id="org-card">
+          <div class="card-title">🏭 공장·회사 목록 (업무 칸)</div>
+          <div class="muted" style="font-size:14px;">한 줄에 하나씩. 다른 이름(별칭)은 ":" 뒤에 쉼표로. 예) 당진: 거래처A</div>
+          <label for="org-factories" style="margin-top:6px;">공장</label>
+          <textarea id="org-factories" class="input" rows="3" style="width:100%;"></textarea>
+          <label for="org-companies">회사</label>
+          <textarea id="org-companies" class="input" rows="3" style="width:100%;"></textarea>
+          <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="saveOrgCard()">목록 저장</button></div>
+          <div class="card-title" style="margin-top:12px; font-size:16px;">기존 업무 칸 나누기</div>
+          <div class="muted" style="font-size:14px;">아직 칸이 없는 등록 업무를 AI가 읽고 상태/공장/회사·제품·도착일시·도착지·인수자·참조사항 칸으로 나눕니다. 업무 내용·날짜·거래처는 바꾸지 않습니다. 글에 없는 칸은 비워 둡니다.</div>
+          <div id="detfill-status" class="muted" style="margin-top:6px;"></div>
+          <div class="btn-row"><button class="btn btn-sm" id="detfill-btn" onclick="runDetailsFill()">기존 업무 칸 나누기</button></div>
+        </div>
+
         <div class="card cloud-only block" id="hidden-card">
           <div class="card-title">🗑 지운 항목</div>
           <div class="muted">날짜별 통합·보관함·AI 대화에서 지운 것은 화면에서만 숨겨지고 기록은 남습니다. 여기서 되살릴 수 있습니다.</div>
@@ -1267,6 +1295,19 @@
       <label for="edit-date">날짜</label>
       <input type="date" id="edit-date" class="input" style="width:100%;" />
       <div id="edit-cat-row" style="display:none; margin-top:10px;"><label>종류</label> <span></span></div>
+      <div id="edit-det" style="display:none; margin-top:10px;">
+        <div class="muted" style="font-size:14px;">업무 칸 (비워 두면 안 보임)</div>
+        <div class="det-form">
+          <label for="ed-factory">공장</label><select id="ed-factory" class="input"></select>
+          <label for="ed-company">회사</label><input type="text" id="ed-company" class="input" maxlength="200" list="ed-company-list" /><datalist id="ed-company-list"></datalist>
+          <label for="ed-product">제품</label><input type="text" id="ed-product" class="input" maxlength="200" placeholder="예: 제품A 20톤" />
+          <label for="ed-arrive">도착일시</label><input type="text" id="ed-arrive" class="input" maxlength="200" placeholder="예: 12/18(금) 오전 6시" />
+          <label for="ed-dest">도착지</label><input type="text" id="ed-dest" class="input" maxlength="200" />
+          <label for="ed-receiver">인수자</label><input type="text" id="ed-receiver" class="input" maxlength="200" />
+          <label for="ed-phone">전화</label><input type="tel" id="ed-phone" class="input" maxlength="20" />
+          <label for="ed-note">참조사항</label><input type="text" id="ed-note" class="input" maxlength="200" />
+        </div>
+      </div>
       <div class="btn-row" style="margin-top:16px;">
         <button class="btn" onclick="closeEditModal()">취소</button>
         <button class="btn btn-primary" id="edit-save-btn" onclick="confirmEditedItem('new')">수정 후 등록</button>
@@ -1451,6 +1492,7 @@
             <span class="badge badge-type">${p.type}</span>
           </div>
           <div style="font-weight:800; font-size:17px;">${p.summary}</div>
+          ${detailsHtml(p.details, p.category || (p.target && p.target.category))}
           <div class="muted">날짜: ${p.date || "없음"}${p.ai ? " · 정리: " + p.ai : ""}</div>
           ${p.caseTitle ? `<div class="muted">🔗 통합: ${p.caseTitle} (단계 ${p.caseSteps}개)</div>` : ""}
           ${p.target ? `<div class="change-box">
@@ -1600,7 +1642,25 @@
       if (v) row.querySelector("span").innerHTML = catPickSelect("edit-cat", v, "");
     }
 
+    const DET_FORM = ["factory", "company", "product", "arrive", "dest", "receiver", "phone", "note"];
+    function fillDetForm(d) {
+      const box = document.getElementById("edit-det");
+      const fs = (orgData.factories || []).map(f => f.rawName);
+      if (d.factory && !fs.includes(d.factory)) fs.push(d.factory);
+      const sel = document.getElementById("ed-factory");
+      sel.innerHTML = `<option value="">(없음)</option>` + fs.map(n => `<option value="${Store.esc(n)}">${Store.esc(n)} 공장</option>`).join("");
+      document.getElementById("ed-company-list").innerHTML = (orgData.companies || []).map(c => `<option value="${Store.esc(c.rawName)}"></option>`).join("");
+      DET_FORM.forEach(k => { document.getElementById("ed-" + k).value = d[k] || ""; });
+      box.style.display = "";
+    }
+    function readDetForm() {
+      const o = {};
+      DET_FORM.forEach(k => { const v = document.getElementById("ed-" + k).value.trim(); if (v) o[k] = v; });
+      return o;
+    }
+    function sameDet(a, b) { return DET_FORM.every(k => (a[k] || "") === (b[k] || "")); }
     function closeEditModal() {
+      const db = document.getElementById("edit-det"); if (db) db.style.display = "none";
       editContext = null;
       document.getElementById("edit-modal").classList.remove("open");
     }
@@ -1615,7 +1675,8 @@
     function openEditTask(id) {
       const t = approvedTasks.find(item => item.id === id);
       if (!t || !CLOUD()) return;
-      editContext = { mode: "task", id, before: { date: t.date, vendor: t.rawVendor || "", content: t.rawContent || "", category: t.rawCategory || t.category || "기타" } };
+      editContext = { mode: "task", id, before: { date: t.date, vendor: t.rawVendor || "", content: t.rawContent || "", category: t.rawCategory || t.category || "기타", details: t.rawDetails || {} } };
+      fillDetForm(t.rawDetails || {});
       document.getElementById("edit-title").textContent = "업무 고치기";
       ["edit-save-btn", "edit-update-btn", "edit-new-btn"].forEach(x => document.getElementById(x).style.display = "none");
       document.getElementById("edit-task-btn").style.display = "";
@@ -1640,12 +1701,12 @@
           if (!s) { showToast("업무 내용을 적어 주세요"); return; }
           if (!d) { showToast("날짜를 골라 주세요"); return; }
           const ce = document.getElementById("edit-cat"), cat = ce && CATS.includes(ce.value) ? ce.value : null;
-          const b = ctx.before;
-          if (d === b.date && v === b.vendor.trim() && s === b.content.trim() && (cat || b.category) === b.category) { closeEditModal(); showToast("바뀐 내용이 없습니다"); return; }
+          const b = ctx.before, det = readDetForm();
+          if (d === b.date && v === b.vendor.trim() && s === b.content.trim() && (cat || b.category) === b.category && sameDet(det, b.details)) { closeEditModal(); showToast("바뀐 내용이 없습니다"); return; }
           try {
-            await Store.editTask(ctx.id, d, v, s, cat);
+            await Store.editTaskFull(ctx.id, d, v, s, cat, det);   // v1.12 내용·칸 한 번에
             closeEditModal();
-            showToast("업무를 고쳤습니다", { label: "되돌리기", ms: 5000, run: async () => { try { await Store.editTask(ctx.id, b.date, b.vendor, b.content, b.category); showToast("되돌렸습니다"); } catch (e) {} } });
+            showToast("업무를 고쳤습니다", { label: "되돌리기", ms: 5000, run: async () => { try { await Store.editTaskFull(ctx.id, b.date, b.vendor, b.content, b.category, b.details); showToast("되돌렸습니다"); } catch (e) {} } });
           } catch (e) {}
           return;
         }
@@ -1774,6 +1835,27 @@
     }
     function resetWorkView() { setWorkPeriod("today"); }
 
+    // ---- v1.12 업무 칸: 상태 / 공장 / 회사 + 제품·도착일시·도착지·인수자·참조사항 (빈 칸은 안 보임) ----
+    const DET_LINES = [["product", "제품"], ["arrive", "도착일시"], ["dest", "도착지"], ["receiver", "인수자"], ["note", "참조사항"]];
+    function hasDetails(d) { return !!d && Object.keys(d).some(k => d[k]); }
+    function telHref(ph) { const n = String(ph || "").replace(/[^0-9+]/g, ""); return n.length >= 7 ? "tel:" + n : ""; }
+    function detailsHtml(d, cat) {   // d 글은 store에서 escape됨
+      if (!hasDetails(d)) return "";
+      const head = [CATS.includes(cat) ? catLabel(cat) : "", d.factory ? d.factory + " 공장" : "", d.company || ""].filter(Boolean);
+      const lines = DET_LINES.map(([k, name]) => {
+        let v = d[k] || "";
+        if (k === "receiver" && d.phone) { const h = telHref(d.phone); v = (v ? v + " " : "") + (h ? `<a href="${h}">${d.phone}</a>` : d.phone); }
+        return v ? `<div class="det-line"><span class="det-k">${name}</span><span class="det-v">${v}</span></div>` : "";
+      }).join("");
+      return `<div class="det-box">${head.length ? `<div class="det-head">${head.join('<span class="det-sep">/</span>')}</div>` : ""}${lines}</div>`;
+    }
+    function taskBodyHtml(t) {
+      if (!hasDetails(t.details)) return `<div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${t.summary}</div>`;
+      const ch = String(t.summary).split("\n").filter(x => x.startsWith("🔄 변경:"));
+      return `<div class="${t.done ? "todo-done" : ""}">${detailsHtml(t.details, t.category)}</div>`
+        + ch.map(x => `<div class="det-change">${x}</div>`).join("")
+        + `<details class="det-orig"><summary>원래 글</summary><div style="white-space:pre-wrap;">${t.summary}</div></details>`;
+    }
     function renderWorkList() {
       const titleEl = document.getElementById("work-list-title");
       const listEl = document.getElementById("approved-work-list");
@@ -1811,7 +1893,7 @@
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div style="flex:1;">
             <div style="font-weight:800;"><span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="muted" style="font-weight:400;">· ${t.date}</span>${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</div>
-            <div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${t.summary}</div>
+            ${taskBodyHtml(t)}
           </div>
           ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 고치기</button><button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
         </div>
@@ -2613,6 +2695,56 @@
       try { await Store.saveSettingsChecked({ call_auto: on }); showToast(on ? "통화 업무를 바로 등록합니다" : "통화 업무도 승인 대기로 올립니다"); }
       catch (e) { el.checked = !on; showToast("저장하지 못했습니다: " + (e.message || e)); }
     }
+    // ---- v1.12 공장·회사 목록 · 기존 업무 칸 나누기 ----
+    let orgData = { factories: [], companies: [] };
+    function orgText(list) { return (list || []).map(x => x.rawName + (x.alias && x.alias.length ? ": " + x.alias.join(", ") : "")).join("\n"); }
+    function parseOrg(txt) {
+      return String(txt || "").split("\n").map(l => l.trim()).filter(Boolean).map(l => {
+        const i = l.indexOf(":"), name = (i >= 0 ? l.slice(0, i) : l).trim().replace(/\s*공장$/, "");
+        return { name, alias: i >= 0 ? l.slice(i + 1).split(",").map(x => x.trim()).filter(Boolean) : [] };
+      }).filter(x => x.name);
+    }
+    function renderOrg(org) {
+      orgData = org || { factories: [], companies: [] };
+      const f = document.getElementById("org-factories"), c = document.getElementById("org-companies");
+      if (f && document.activeElement !== f) f.value = orgText(orgData.factories);
+      if (c && document.activeElement !== c) c.value = orgText(orgData.companies);
+      const st = document.getElementById("detfill-status");
+      if (st && !detFillRunning) { const n = detFillTargets().length; st.textContent = (detFillLast ? detFillLast + " · " : "") + (n ? `칸이 아직 없는 업무 ${n}건` : "모든 업무가 칸 나누기를 마쳤습니다"); }
+    }
+    async function saveOrgCard() {
+      const org = { factories: parseOrg(document.getElementById("org-factories").value), companies: parseOrg(document.getElementById("org-companies").value) };
+      try { await Store.saveOrg(org); showToast(`저장했습니다: 공장 ${org.factories.length}곳 · 회사 ${org.companies.length}곳`); }
+      catch (e) { showToast("저장하지 못했습니다: " + (e.message || e)); }
+    }
+    let detFillRunning = false, detFillLast = "";
+    function detFillTargets() { return approvedTasks.filter(t => t.status === "정상" && !t.detailsDone).map(t => t.id); }
+    async function runDetailsFill() {
+      if (detFillRunning) return;
+      const ids = detFillTargets(), st = document.getElementById("detfill-status"), btn = document.getElementById("detfill-btn");
+      if (!ids.length) { showToast("칸을 나눌 업무가 없습니다"); return; }
+      detFillRunning = true; btn.disabled = true;
+      let ok = 0, empty = 0, fail = 0;
+      try {
+        for (let i = 0; i < ids.length; i += 20) {
+          const part = ids.slice(i, i + 20);
+          st.textContent = `칸 나누는 중… ${Math.min(i + part.length, ids.length)} / ${ids.length}`;
+          let res = [];
+          try { res = await Store.detailsFill(part); } catch (e) { fail += part.length; st.textContent = "AI 응답 실패: " + (e.message || e); continue; }
+          const got = {}; res.forEach(r => { if (r && r.id) got[r.id] = r.details || {}; });
+          for (const id of part) {
+            if (!(id in got)) { fail++; continue; }
+            try { const r = await Store.setTaskDetails(id, got[id]); if (r === "ok") ok++; else if (r === "empty" || r === "same") empty++; else fail++; }
+            catch (e) { fail++; }
+          }
+        }
+      } finally {
+        detFillRunning = false; btn.disabled = false;
+        detFillLast = `끝: 칸 나눔 ${ok}건 · 칸 없음 ${empty}건 · 실패 ${fail}건${fail ? " (다시 누르면 실패한 것만 다시 합니다)" : ""}`;
+        st.textContent = detFillLast;
+        Store.reloadNow();
+      }
+    }
     // ---- v1.9 내 업무 정리방 ----
     let workRoom = "";
     function renderWorkRoom(st) {
@@ -2705,7 +2837,7 @@
       } else {
         excludes = []; renderExcludes();
       }
-      renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings); renderWorkRoom(d.settings); renderCallAuto(d.settings);
+      renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings); renderWorkRoom(d.settings); renderCallAuto(d.settings); renderOrg(d.org);
       renderCollectors(d.collectors || []);
       if (d.chat) { cloudChat = d.chat; renderCloudChat(); }
       if (d.integratedByDate) {
