@@ -819,6 +819,8 @@
     .cat-group-title.cat-출고 { background: #fee2e2; color: #b91c1c; }
     .cat-group-title.cat-생산 { background: #dbeafe; color: #1d4ed8; }
     .cat-group-title.cat-기타 { background: #dcfce7; color: #15803d; }
+    .cat-group-title.cat-원료입고, .cat-group-title.cat-액상입고, .cat-group-title.cat-지대입고 { background: #fef9c3; color: #854d0e; border: 1px solid #eab308; }
+    .cat-select.cat-원료입고, .cat-select.cat-액상입고, .cat-select.cat-지대입고 { color: #854d0e; border-color: #eab308; }
     .cat-select { font-size: 13px; font-weight: 700; border-radius: 999px; padding: 2px 6px; border: 1px solid var(--border); background: #fff; margin-left: 4px; }
     .dispatch-badge { display: inline-block; font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: #ef4444; color: #fff; vertical-align: middle; }
     .cat-pick { margin: 6px 0 2px; font-size: 14px; font-weight: 700; color: var(--subtext); }
@@ -848,6 +850,7 @@
     .change-box { margin: 6px 0; padding: 8px 10px; border-radius: 12px; background: #fff7ed; border: 1px solid #fed7aa; font-size: 15px; line-height: 1.6; }
     .change-label { display: inline-block; font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: #e5e7eb; color: #374151; margin-right: 4px; }
     .change-label.new { background: #dbeafe; color: #1d4ed8; }
+    .auto-badge { white-space: nowrap; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; border: 1px solid #d97706; margin-left: 4px; }
     .direct-badge { white-space: nowrap; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #e0f2fe; color: #0369a1; margin-left: 4px; }
 </style>
 </head>
@@ -988,6 +991,9 @@
             <div class="filter-row work-chips" id="work-cat-chips">
               <button class="chip-btn active" data-wcat="all" onclick="setWorkFilter('cat','all')">모든 종류</button>
               <button class="chip-btn cat-out" data-wcat="출고" onclick="setWorkFilter('cat','출고')">🚚 출고</button>
+              <button class="chip-btn cat-in" data-wcat="원료입고" onclick="setWorkFilter('cat','원료입고')">🧪 원료 입고</button>
+              <button class="chip-btn cat-in" data-wcat="액상입고" onclick="setWorkFilter('cat','액상입고')">💧 액상 입고</button>
+              <button class="chip-btn cat-in" data-wcat="지대입고" onclick="setWorkFilter('cat','지대입고')">📦 지대 입고</button>
               <button class="chip-btn cat-make" data-wcat="생산" onclick="setWorkFilter('cat','생산')">🏭 생산</button>
               <button class="chip-btn cat-etc" data-wcat="기타" onclick="setWorkFilter('cat','기타')">📌 기타</button>
             </div>
@@ -1118,6 +1124,12 @@
           <div class="muted" style="font-size:14px;margin-top:6px;">휴대폰 반영은 최대 1시간 걸립니다(수집 앱에서 [지금 보내기]를 누르면 바로). 수집 앱 1.7.0 이상이 필요합니다.</div>
         </div>
 
+        <div class="card cloud-only block" id="callauto-card">
+          <div class="card-title">📞 통화 업무 바로 등록</div>
+          <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="callauto-on" checked onchange="saveCallAuto()" /> 통화에서 나온 확실한 새 업무는 승인 없이 업무에 등록</label>
+          <div class="muted" style="font-size:14px;">거래처·날짜가 분명한 새 발주·할 일만 바로 등록합니다(업무에 📞 자동 표시). 기존 업무의 변경·취소, 거래처나 날짜가 애매한 것은 지금처럼 승인 대기로 올라옵니다. 잘못 들어가면 [✏️ 고치기] 또는 [등록 취소]로 바로잡으세요. 끄면 통화도 모두 승인 대기로 올라옵니다.</div>
+        </div>
+
         <div class="card cloud-only block" id="hidden-card">
           <div class="card-title">🗑 지운 항목</div>
           <div class="muted">날짜별 통합·보관함·AI 대화에서 지운 것은 화면에서만 숨겨지고 기록은 남습니다. 여기서 되살릴 수 있습니다.</div>
@@ -1148,7 +1160,7 @@
         </div>
         <div class="card cloud-only block" id="gcal-card">
           <div class="card-title">📅 구글 캘린더 연결</div>
-          <div class="muted">업무를 구글 캘린더 "업무비서" 캘린더에 5분마다 넣습니다. 출고 빨강 · 생산 파랑 · 기타 녹색. 기본 캘린더 화면에서 다른 일정과 함께 보입니다.</div>
+          <div class="muted">업무를 구글 캘린더 "업무비서" 캘린더에 5분마다 넣습니다. 출고 빨강 · 입고(원료·액상·지대) 노랑 · 생산 파랑 · 기타 녹색. 기본 캘린더 화면에서 다른 일정과 함께 보입니다.</div>
           <div class="muted" id="gcal-status" style="margin-top:6px;">연결 안 됨</div>
           <label style="display:flex;gap:8px;align-items:center;margin-top:8px;"><input type="checkbox" id="gcal-past" onchange="saveGcalPast()" /> 지난 업무도 넣기</label>
           <div class="btn-row">
@@ -1523,7 +1535,7 @@
     function setPropCat(id, v) { propCatPick[id] = v; }
     function catPickSelect(elId, val, onchange) {
       return `<select id="${elId}" class="cat-select cat-${val}" aria-label="업무 종류" onchange="this.className='cat-select cat-'+this.value;${onchange || ""}">`
-        + ["자동", ...CATS].map(x => `<option value="${x}" ${x === val ? "selected" : ""}>${x === "자동" ? "자동(AI)" : x}</option>`).join("") + `</select>`;
+        + ["자동", ...CATS].map(x => `<option value="${x}" ${x === val ? "selected" : ""}>${x === "자동" ? "자동(AI)" : catLabel(x)}</option>`).join("") + `</select>`;
     }
     async function applyPickedCategory(taskId, cat) {   // 등록 뒤 고른 종류 저장 (자동이면 그대로)
       if (!taskId || !CATS.includes(cat)) return true;
@@ -1611,7 +1623,7 @@
       const row = document.getElementById("edit-cat-row");
       row.style.display = "";
       const c = CATS.includes(t.category) ? t.category : "기타";
-      row.querySelector("span").innerHTML = `<select id="edit-cat" class="cat-select cat-${c}" aria-label="업무 종류" onchange="this.className='cat-select cat-'+this.value">${CATS.map(x => `<option value="${x}" ${x === c ? "selected" : ""}>${x}</option>`).join("")}</select>`;
+      row.querySelector("span").innerHTML = `<select id="edit-cat" class="cat-select cat-${c}" aria-label="업무 종류" onchange="this.className='cat-select cat-'+this.value">${CATS.map(x => `<option value="${x}" ${x === c ? "selected" : ""}>${catLabel(x)}</option>`).join("")}</select>`;
       document.getElementById("edit-modal").classList.add("open");
     }
 
@@ -1796,19 +1808,21 @@
         <div class="todo-row">
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div style="flex:1;">
-            <div style="font-weight:800;"><span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="muted" style="font-weight:400;">· ${t.date}</span>${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${CLOUD() ? catSelect(t) : ""}</div>
+            <div style="font-weight:800;"><span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="muted" style="font-weight:400;">· ${t.date}</span>${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</div>
             <div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${t.summary}</div>
           </div>
           ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 고치기</button><button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
         </div>
       `;
       const groups = CATS.map(c => [c, open.filter(t => (t.category || "기타") === c)]).filter(g => g[1].length);
-      listEl.innerHTML = groups.map(([c, ts]) => `<div class="cat-group-title cat-${c}">${CAT_ICON[c]} ${c} ${ts.length}건</div>` + ts.map(row).join("")).join("") +
+      listEl.innerHTML = groups.map(([c, ts]) => `<div class="cat-group-title cat-${c}">${CAT_ICON[c]} ${catLabel(c)} ${ts.length}건</div>` + ts.map(row).join("")).join("") +
         (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + closed.map(row).join("") : "");
     }
 
-    const CATS = ["출고", "생산", "기타"];
-    const CAT_ICON = { "출고": "🚚", "생산": "🏭", "기타": "📌" };
+    const CATS = ["출고", "원료입고", "액상입고", "지대입고", "생산", "기타"];   // v1.11 입고 3가지
+    const CAT_ICON = { "출고": "🚚", "원료입고": "🧪", "액상입고": "💧", "지대입고": "📦", "생산": "🏭", "기타": "📌" };
+    const CAT_LABEL = { "원료입고": "원료 입고", "액상입고": "액상 입고", "지대입고": "지대 입고" };
+    function catLabel(c) { return CAT_LABEL[c] || c; }
     const SRC_ICON = { kakao: "💛", call: "📞", sms: "💬", direct: "✍️" };
     const SRC_NAME = { kakao: "카톡", call: "통화", sms: "문자", direct: "직접 입력" };
     // v1.7.1: 칩 여러 개 함께 켜기 (빈 목록 = 전체). 이 기기에 쉼표 목록으로 기억, 예전 값("all"·"kakao")도 읽음
@@ -1835,7 +1849,7 @@
     }
     function catSelect(t) {
       const c = t.category || "기타";
-      return ` <select class="cat-select cat-${c}" aria-label="업무 종류" onchange="changeCategory(${idArg(t.id)}, this.value)">${CATS.map(x => `<option value="${x}" ${x === c ? "selected" : ""}>${x}</option>`).join("")}</select>`;
+      return ` <select class="cat-select cat-${c}" aria-label="업무 종류" onchange="changeCategory(${idArg(t.id)}, this.value)">${CATS.map(x => `<option value="${x}" ${x === c ? "selected" : ""}>${catLabel(x)}</option>`).join("")}</select>`;
     }
     async function changeCategory(id, c) {
       try { await Store.setCategory(id, c); showToast(`종류를 '${c}'(으)로 바꿨습니다`); } catch (e) { renderWorkList(); }
@@ -2587,6 +2601,16 @@
       try { await Store.saveSettingsChecked(patch); showToast(patch.brief_on ? `저장했습니다: ${days.map(d => DOW[d - 1]).join("·")} ${patch.brief_time}` : "아침 브리핑을 껐습니다"); }
       catch (e) { showToast("저장하지 못했습니다: " + (e.message || e)); }
     }
+    // ---- v1.10 통화 업무 바로 등록 ----
+    function renderCallAuto(st) {
+      const el = document.getElementById("callauto-on");
+      if (el) el.checked = !st || st.call_auto !== false;
+    }
+    async function saveCallAuto() {
+      const el = document.getElementById("callauto-on"), on = el.checked;
+      try { await Store.saveSettingsChecked({ call_auto: on }); showToast(on ? "통화 업무를 바로 등록합니다" : "통화 업무도 승인 대기로 올립니다"); }
+      catch (e) { el.checked = !on; showToast("저장하지 못했습니다: " + (e.message || e)); }
+    }
     // ---- v1.9 내 업무 정리방 ----
     let workRoom = "";
     function renderWorkRoom(st) {
@@ -2679,7 +2703,7 @@
       } else {
         excludes = []; renderExcludes();
       }
-      renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings); renderWorkRoom(d.settings);
+      renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings); renderWorkRoom(d.settings); renderCallAuto(d.settings);
       renderCollectors(d.collectors || []);
       if (d.chat) { cloudChat = d.chat; renderCloudChat(); }
       if (d.integratedByDate) {

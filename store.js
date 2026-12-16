@@ -7,6 +7,7 @@
   const enabled = !!(CFG.supabaseUrl && CFG.anonKey && window.supabase);
   let sb = null, user = null, channel = null, online = navigator.onLine, lastSync = null;
   let reloadTimer = null;
+  const CATS_ALL = ["출고", "원료입고", "액상입고", "지대입고", "생산", "기타"];   // v1.11 업무 종류
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -49,10 +50,10 @@
       origin: esc(p.origin_text || "원문 없음"), raw: { vendor: p.vendor || "", summary: p.summary, date: day(p.target_date) },
       unsure: p.status === "미확인",
       isChange: !!(p.case_id && caseHasTask.has(p.case_id)),
-      category: ["출고", "생산", "기타"].includes(p.category) ? p.category : null,   // v1.7.1: AI가 정한 종류(없으면 null)
+      category: CATS_ALL.includes(p.category) ? p.category : null,   // v1.7.1: AI가 정한 종류(없으면 null)
       tag: p.tag === "배차" ? "배차" : null,   // v1.7.2 항상 등록할 보낸 사람(배차)
       target: p.case_id && caseTarget[p.case_id] ? (t => ({ id: t.id, date: day(t.task_date), vendor: esc(t.vendor || ""), summary: esc(t.content), done: !!t.done,
-        category: ["출고", "생산", "기타"].includes(t.category) ? t.category : null }))(caseTarget[p.case_id]) : null,
+        category: CATS_ALL.includes(t.category) ? t.category : null }))(caseTarget[p.case_id]) : null,
       caseTitle: p.case_id && caseById[p.case_id] ? esc(caseById[p.case_id].title) : "",
       caseSteps: p.case_id && caseById[p.case_id] ? (caseById[p.case_id].steps || []).length : 0,
       ai: p.ai_model ? esc((AI_NAME[p.ai_provider] || p.ai_provider || "AI") + (p.ai_fallback ? " (대체)" : "")) : ""
@@ -63,7 +64,7 @@
     }));
     out.approvedTasks = (d.tasks || []).map(t => ({
       id: t.id, vendor: esc(t.vendor || ""), summary: esc(t.content), date: day(t.task_date), done: t.done, status: t.status,
-      proposalId: t.proposal_id, rawVendor: t.vendor || "", rawContent: t.content || "", rawCategory: t.category || "기타",   // v1.9.6 고치기 창용 원래 값
+      proposalId: t.proposal_id, rawVendor: t.vendor || "", rawContent: t.content || "", rawCategory: t.category || "기타", auto: !!t.auto,   // v1.9.6 고치기 창용 원래 값
       origin: t.origin || (t.proposal_id ? "자동" : "직접"), source: t.source || "direct", category: t.category || "기타", tag: t.tag === "배차" ? "배차" : null   // v1.5 / v1.7.2 tag
     }));
     out.archiveLogs = (d.raw_messages || []).map(m => {
@@ -321,8 +322,8 @@
       return body;
     },
     confirmChat(id, cats) {   // v1.7.1: cats = 항목 순서대로 종류 배열(추가 항목만 쓰임, null = 자동)
-      const ok = Array.isArray(cats) && cats.some(c => ["출고", "생산", "기타"].includes(c));
-      return rpc("confirm_chat", ok ? { p_chat_id: id, p_cats: cats.map(c => ["출고", "생산", "기타"].includes(c) ? c : null) } : { p_chat_id: id });
+      const ok = Array.isArray(cats) && cats.some(c => CATS_ALL.includes(c));
+      return rpc("confirm_chat", ok ? { p_chat_id: id, p_cats: cats.map(c => CATS_ALL.includes(c) ? c : null) } : { p_chat_id: id });
     },
     pickCandidate(id, idx) { return rpc("pick_candidate", { p_chat_id: id, p_idx: idx }); },
     dismissChat(id) { return rpc("dismiss_chat", { p_chat_id: id }); },
