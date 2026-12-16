@@ -849,6 +849,7 @@
     .plain-lines { white-space: pre-wrap; word-break: break-word; }
     .change-box { margin: 6px 0; padding: 8px 10px; border-radius: 12px; background: #fff7ed; border: 1px solid #fed7aa; font-size: 15px; line-height: 1.6; }
     .change-label { display: inline-block; font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: #e5e7eb; color: #374151; margin-right: 4px; }
+    .same-day-warn { margin-top:6px; padding:6px 8px; border-radius:10px; background:#fff3cd; color:#7a5200; font-size:14px; font-weight:600; }
     .change-label.new { background: #dbeafe; color: #1d4ed8; }
     .auto-badge { white-space: nowrap; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; border: 1px solid #d97706; margin-left: 4px; }
     .direct-badge { white-space: nowrap; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #e0f2fe; color: #0369a1; margin-left: 4px; }
@@ -1453,10 +1454,11 @@
           <div class="muted">날짜: ${p.date || "없음"}${p.ai ? " · 정리: " + p.ai : ""}</div>
           ${p.caseTitle ? `<div class="muted">🔗 통합: ${p.caseTitle} (단계 ${p.caseSteps}개)</div>` : ""}
           ${p.target ? `<div class="change-box">
-            <div><span class="change-label">기존 업무</span> ${p.target.date} · ${p.target.summary}${p.target.done ? " (완료됨)" : ""}</div>
+            <div><span class="change-label">기존 업무${p.target.direct ? " · 직접 등록" : ""}</span> ${p.target.date} · ${p.target.summary}${p.target.done ? " (완료됨)" : ""}</div>
             <div><span class="change-label new">바뀔 내용</span> ${p.date || p.target.date} · ${p.summary.replace(/^변경:\s*/, "")}</div>
-            <div class="muted">같은 일이 바뀐 것이면 [기존 업무 고치기], 다른 일이면 [새 업무로 추가]를 누르세요.</div>
+            <div class="muted">같은 일이 바뀐 것이면 [기존 업무 고치기], 다른 일이면 [새 업무로 추가]를 누르세요.${p.target.direct ? " 직접 등록한 업무는 날짜만 바뀌고, 적어 둔 내용은 그대로 두고 아래에 변경 내용이 붙습니다." : ""}</div>
           </div>` : ""}
+          ${p.sameDay && p.sameDay.length ? `<div class="same-day-warn">⚠ 같은 날 같은 거래처 업무: ${p.sameDay.map(t => `${t.vendor} · ${t.summary}${t.direct ? " (직접 등록)" : ""}`).join(" / ")}</div>` : ""}
           ${CLOUD() ? `<div class="cat-pick">종류 ${catPickSelect("pc-" + p.id, propCatValue(p), `setPropCat(${idArg(p.id)}, this.value)`)}</div>` : ""}
           <div id="p-orig-${p.id}" class="origin-box">${talkHtml(p.origin)}</div>
           <div class="btn-row">

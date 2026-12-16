@@ -44,16 +44,30 @@
         if (better) caseTarget[cid] = t;
       });
     const caseHasTask = new Set(Object.keys(caseTarget));
+    // v1.11.1: 카드가 가리킨 등록 업무(직접 등록 포함) · 같은 날 같은 거래처 업무(⚠ 표시용)
+    const liveTasks = (d.tasks || []).filter(t => t.status === "정상" && !t.hidden_at);
+    const taskById = {}; liveTasks.forEach(t => { taskById[t.id] = t; });
+    const vnorm = v => String(v || "").replace(/\([^)]*\)/g, "").replace(/[^0-9A-Za-z가-힣]/g, "").toLowerCase();
+    const tgt = t => ({ id: t.id, date: day(t.task_date), vendor: esc(t.vendor || ""), summary: esc(t.content), done: !!t.done,
+      category: CATS_ALL.includes(t.category) ? t.category : null, direct: (t.origin || "자동") === "직접" });
+    const targetOf = p => (p.case_id && caseTarget[p.case_id]) ? tgt(caseTarget[p.case_id])
+      : (p.ref_task_id && taskById[p.ref_task_id]) ? tgt(taskById[p.ref_task_id]) : null;
+    const sameDayOf = (p, target) => {
+      const vn = vnorm(p.vendor);
+      if (!vn || vn === "미확인" || !p.target_date) return [];
+      return liveTasks.filter(t => t.task_date === p.target_date && vnorm(t.vendor) === vn && (!target || t.id !== target.id))
+        .slice(0, 2).map(t => ({ date: day(t.task_date), vendor: esc(t.vendor || ""), summary: esc(String(t.content || "").slice(0, 40)), direct: (t.origin || "자동") === "직접" }));
+    };
     out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(p => ({
       id: p.id, channel: p.tag === "배차" ? "배차" : src(p.source)[0], icon: p.tag === "배차" ? "🚚" : src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
       vendor: esc(p.vendor || "미확인"), summary: esc(p.summary), date: day(p.target_date),
       origin: esc(p.origin_text || "원문 없음"), raw: { vendor: p.vendor || "", summary: p.summary, date: day(p.target_date) },
       unsure: p.status === "미확인",
-      isChange: !!(p.case_id && caseHasTask.has(p.case_id)),
+      isChange: !!(p.case_id && caseHasTask.has(p.case_id)) || !!(p.ref_task_id && taskById[p.ref_task_id]),
       category: CATS_ALL.includes(p.category) ? p.category : null,   // v1.7.1: AI가 정한 종류(없으면 null)
       tag: p.tag === "배차" ? "배차" : null,   // v1.7.2 항상 등록할 보낸 사람(배차)
-      target: p.case_id && caseTarget[p.case_id] ? (t => ({ id: t.id, date: day(t.task_date), vendor: esc(t.vendor || ""), summary: esc(t.content), done: !!t.done,
-        category: CATS_ALL.includes(t.category) ? t.category : null }))(caseTarget[p.case_id]) : null,
+      target: targetOf(p),
+      sameDay: sameDayOf(p, targetOf(p)),
       caseTitle: p.case_id && caseById[p.case_id] ? esc(caseById[p.case_id].title) : "",
       caseSteps: p.case_id && caseById[p.case_id] ? (caseById[p.case_id].steps || []).length : 0,
       ai: p.ai_model ? esc((AI_NAME[p.ai_provider] || p.ai_provider || "AI") + (p.ai_fallback ? " (대체)" : "")) : ""
