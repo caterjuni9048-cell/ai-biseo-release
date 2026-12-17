@@ -57,12 +57,17 @@ function colorOf_(cat) {
 
 var CAT_NAME_ = { '원료입고': '원료 입고', '액상입고': '액상 입고', '지대입고': '지대 입고' };
 function det_(t) { return (t.details && typeof t.details === 'object') ? t.details : {}; }
-function titleOf_(t) {   // v1.12 칸이 있으면 "[출고] 당진 · 회사 · 제품", 없으면 예전 모양
+function vendorOk_(v) {   // v1.12.1 제목에 쓸 만한 거래처 글만 ('미확인'·'통화(…)' 버림)
+  v = String(v || '').trim();
+  return v && v !== '미확인' && !/^통화\s*\(/.test(v) ? v : '';
+}
+function titleOf_(t) {   // v1.12.1 "[출고] 당진 · 회사 · 제품" — 회사 칸 우선, 없으면 공장이 있을 때 거래처 생략
   var d = det_(t), cat = t.category || '기타';
   var head = (t.done ? '✓ ' : '') + '[' + (CAT_NAME_[cat] || cat) + '] ';
-  var parts = [d.factory ? d.factory : '', d.company || t.vendor || '', d.product || ''].filter(function (x) { return x; });
-  if (d.product) return head + parts.join(' · ');
-  return head + (t.vendor ? t.vendor + ' · ' : '') + t.content;
+  var who = d.company || (d.factory ? '' : vendorOk_(t.vendor));
+  if (d.product) return head + [d.factory || '', who, d.product].filter(function (x) { return x; }).join(' · ');
+  var v = vendorOk_(t.vendor);   // 칸 없는 업무: 예전 모양, '미확인'·'통화(…)'만 생략
+  return head + (v ? v + ' · ' : '') + t.content;
 }
 function descOf_(t) {   // v1.12 설명: 칸 + 원래 글
   var d = det_(t), L = [];
