@@ -345,6 +345,26 @@
     .seg-tabs.two-col {
       grid-template-columns: repeat(2, 1fr);
     }
+    .seg-tabs.four-col { grid-template-columns: repeat(4, 1fr); }
+    .seg-tabs.four-col .seg-btn { padding: 10px 2px; font-size: 15px; }
+    /* v1.14 타임라인 */
+    .tl-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .tl-date { font-size: 18px; font-weight: 800; color: var(--text); }
+    .tl-sum { font-size: 14px; color: var(--subtext); margin: 6px 0 10px; line-height: 1.6; }
+    .tl-row { border-top: 1px solid var(--border, #e5e7eb); padding: 8px 0; }
+    .tl-row > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 52px 24px 1fr auto; gap: 4px 6px; align-items: center; }
+    .tl-row > summary::-webkit-details-marker { display: none; }
+    .tl-time { font-weight: 800; font-size: 15px; color: var(--text); }
+    .tl-who { font-size: 14px; font-weight: 700; color: var(--subtext); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tl-line { grid-column: 2 / 5; font-size: 16px; color: var(--text); line-height: 1.45; word-break: break-word; }
+    .tl-line.fallback { color: var(--subtext); }
+    .tl-chip { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; background: #e5e7eb; color: #374151; }
+    .tl-chip.wait { background: #fef3c7; color: #92400e; }
+    .tl-chip.ok { background: #dcfce7; color: #166534; }
+    .tl-chip.no { background: #fee2e2; color: #991b1b; }
+    .tl-chip.chg { background: #e0e7ff; color: #3730a3; }
+    .tl-body { margin: 8px 0 4px; padding: 8px; background: var(--surface-2, #f9fafb); border-radius: 10px; }
+    .tl-body .tl-sub { font-size: 13px; font-weight: 700; color: var(--subtext); margin: 6px 0 2px; }
 
     .seg-btn {
       border: none;
@@ -978,13 +998,30 @@
           </div>
         </div>
 
-        <div class="seg-tabs">
+        <div class="seg-tabs four-col">
           <button class="seg-btn active" data-period="today" onclick="setWorkPeriod('today')">오늘</button>
           <button class="seg-btn" data-period="week" onclick="setWorkPeriod('week')">주간</button>
           <button class="seg-btn" data-period="month" onclick="setWorkPeriod('month')">월간</button>
+          <button class="seg-btn" data-period="timeline" onclick="setWorkPeriod('timeline')">🕒 타임라인</button>
         </div>
 
-        <div class="two-col-fold">
+        <!-- v1.14 하루 타임라인: 문자·카톡·통화 시간순 한 줄씩 -->
+        <div class="card" id="timeline-box" style="display:none;">
+          <div class="tl-nav">
+            <button class="btn btn-sm" onclick="moveTimeline(-1)">◀ 전날</button>
+            <div class="tl-date" id="tl-date"></div>
+            <button class="btn btn-sm" onclick="moveTimeline(1)">다음 날 ▶</button>
+          </div>
+          <div class="filter-row">
+            <button class="btn btn-sm" id="tl-today-btn" onclick="moveTimeline(0)">오늘로</button>
+            <button class="chip-btn active" data-tlf="biz" onclick="setTimelineFilter(false)">업무만</button>
+            <button class="chip-btn" data-tlf="all" onclick="setTimelineFilter(true)">전부</button>
+          </div>
+          <div class="tl-sum" id="tl-sum"></div>
+          <div id="tl-list"></div>
+        </div>
+
+        <div class="two-col-fold" id="work-main">
           <div>
             <!-- 달력 -->
             <div class="card">
@@ -1838,8 +1875,12 @@
       grid.innerHTML = html;
     }
 
-    function setWorkPeriod(period) {   // v1.9.6 누르면 실제 오늘 기준: 오늘 / 이번 주 / 이번 달
+    function setWorkPeriod(period) {   // v1.9.6 누르면 실제 오늘 기준: 오늘 / 이번 주 / 이번 달 (v1.14 타임라인)
       workPeriod = period;
+      const tl = period === "timeline";
+      document.getElementById("timeline-box").style.display = tl ? "" : "none";
+      document.getElementById("work-main").style.display = tl ? "none" : "";
+      if (tl) { document.querySelectorAll("[data-period]").forEach(b => b.classList.toggle("active", b.dataset.period === period)); tlDate = todayStr(); loadTimeline(); return; }
       const t = todayStr();
       selectedDate = t;
       calYear = parseInt(t.slice(0, 4), 10);
@@ -1850,6 +1891,62 @@
       renderWorkList();
     }
     function resetWorkView() { setWorkPeriod("today"); }
+
+    // ---- v1.14 하루 타임라인 (문자·카톡·통화 시간순, 연락마다 한 줄) ----
+    let tlDate = null, tlAll = false, tlData = null, tlSeq = 0;
+    const TL_RANK = { "대기": 1, "등록": 2, "거절": 3, "변경됨": 4, "묶음": 5, "기록": 6, "처리중": 7 };
+    const TL_CHIP = { "대기": ["⏳ 승인 대기", "wait"], "등록": ["✓ 업무 등록", "ok"], "거절": ["✕ 거절", "no"], "변경됨": ["↻ 변경됨", "chg"], "묶음": ["· 묶음에 기록", ""], "기록": ["· 기록만", ""], "처리중": ["… 처리 중", ""] };
+    function tlShift(d, n) { const t = new Date(d + "T00:00:00"); t.setDate(t.getDate() + n); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; }
+    function moveTimeline(n) { tlDate = n === 0 ? todayStr() : tlShift(tlDate || todayStr(), n); loadTimeline(); }
+    function setTimelineFilter(all) { tlAll = !!all; document.querySelectorAll("[data-tlf]").forEach(b => b.classList.toggle("active", (b.dataset.tlf === "all") === tlAll)); renderTimeline(); }
+    // 같은 대화(카톡 방·1:1·문자 번호, 보낸/받은 같은 쪽)에서 10분 안에 이어진 메시지는 한 줄. 통화는 묶지 않음
+    function tlGroups(items) {
+      const gs = [];
+      items.forEach(x => {
+        const g = gs[gs.length - 1];
+        if (g && x.source !== "call" && g.source !== "call" && g.conv === x.conv && x.ms - g.lastMs <= 10 * 60000) { g.items.push(x); g.lastMs = x.ms; }
+        else gs.push({ source: x.source, conv: x.conv, lastMs: x.ms, items: [x] });
+      });
+      return gs.map(g => {
+        const best = g.items.reduce((a, b) => (TL_RANK[b.state] < TL_RANK[a.state] ? b : a));   // 칩 = 묶음 안 가장 높은 순위
+        const lines = [...new Set(g.items.map(i => i.line).filter(Boolean))];
+        // 업무 아님 + 카드 없음일 때만 숨김. 한 줄이 없는 지난 메시지는 '기록만'(AI가 업무 아님으로 둔 것)이면 업무 아님으로 봄
+        const hideable = g.items.every(i => TL_RANK[i.state] >= 5 && (i.biz === false || (i.biz === null && i.state === "기록")));
+        return Object.assign(g, { first: g.items[0], state: best.state, lines, hideable, fallback: !g.items.some(i => i.lineAi) });
+      });
+    }
+    async function loadTimeline() {
+      const d = tlDate || todayStr();
+      document.getElementById("tl-date").textContent = `${d.slice(5, 7)}/${d.slice(8, 10)}(${"일월화수목금토"[new Date(d + "T00:00:00").getDay()]})`;
+      document.getElementById("tl-today-btn").style.display = d === todayStr() ? "none" : "";
+      const listEl = document.getElementById("tl-list"), sumEl = document.getElementById("tl-sum");
+      if (!CLOUD()) { tlData = null; sumEl.textContent = ""; listEl.innerHTML = `<div class="muted">로그인하면 하루 연락이 시간순으로 보입니다</div>`; return; }
+      const seq = ++tlSeq;
+      if (!tlData || tlData.day !== d) { listEl.innerHTML = `<div class="muted">불러오는 중…</div>`; sumEl.textContent = ""; }
+      try { const r = await Store.dayTimeline(d); if (seq !== tlSeq) return; tlData = r; }
+      catch (e) { if (seq !== tlSeq) return; tlData = null; sumEl.textContent = ""; listEl.innerHTML = `<div class="muted">불러오지 못했습니다 (인터넷 연결 확인)</div>`; return; }
+      renderTimeline();
+    }
+    function renderTimeline() {
+      const listEl = document.getElementById("tl-list"), sumEl = document.getElementById("tl-sum");
+      if (!tlData) return;
+      const its = tlData.items, gs = tlGroups(its);
+      const cnt = s => its.filter(i => i.source === s).length;
+      const gc = f => gs.filter(f).length;
+      sumEl.innerHTML = `📞 통화 ${cnt("call")} · 💛 카톡 ${cnt("kakao")} · 💬 문자 ${cnt("sms")}<br>⏳ 승인 대기 ${gc(g => g.state === "대기")} · ✓ 업무 등록 ${gc(g => g.state === "등록")} · 카드 없음 ${gc(g => TL_RANK[g.state] >= 5 && !g.hideable)}`
+        + (tlData.more ? `<br>⚠ 하루 400개까지만 보입니다` : "");
+      const shown = tlAll ? gs : gs.filter(g => !g.hideable);
+      if (!shown.length) { listEl.innerHTML = `<div class="muted">${its.length ? "업무 연락이 없습니다 ([전부]를 누르면 모두 보입니다)" : "이날 연락이 없습니다"}</div>`; return; }
+      listEl.innerHTML = shown.map(g => {
+        const f = g.first, chip = TL_CHIP[g.state] || TL_CHIP["기록"];
+        const many = g.items.length > 1 ? ` (${g.items.length})` : "";
+        const line = g.lines.slice(0, 2).join(" · ") + (g.lines.length > 2 ? ` 외 ${g.lines.length - 2}` : "");
+        const body = g.items.map(i => `${g.items.length > 1 ? `<div class="tl-sub">${i.time}${i.line ? " · " + i.line : ""}</div>` : ""}${talkHtml(i.body)}`).join("");
+        return `<details class="tl-row" data-tl="${f.id}"><summary><span class="tl-time">${f.time}</span><span>${f.icon}</span>`
+          + `<span class="tl-who">${f.who}${f.dur ? ` (${f.dur})` : ""}${many}</span><span class="tl-chip ${chip[1]}">${chip[0]}</span>`
+          + `<div class="tl-line${g.fallback ? " fallback" : ""}">${line || "(내용 없음)"}</div></summary><div class="tl-body">${body}</div></details>`;
+      }).join("");
+    }
 
     // ---- v1.12 업무 칸: 상태 / 공장 / 회사 + 제품·도착일시·도착지·인수자·참조사항 (빈 칸은 안 보임) ----
     const DET_LINES = [["product", "제품"], ["arrive", "도착일시"], ["dest", "도착지"], ["receiver", "인수자"], ["note", "참조사항"]];
@@ -2864,6 +2961,7 @@
         if (document.getElementById("ai-sub-summary").style.display !== "none") renderIntegratedCards();
       }
       renderPending(); renderCalendar(); renderWorkList(); renderArchive(); renderHome();
+      if (workPeriod === "timeline" && document.getElementById("timeline-box").style.display !== "none") loadTimeline();   // v1.14 새 메시지 반영
       const em = Store.user && Store.user.email;
       document.getElementById("account-text").textContent = em ? "로그인: " + em : "로그인 정보 없음 (오프라인)";
       document.getElementById("logout-row").style.display = "flex";

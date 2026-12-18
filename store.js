@@ -423,6 +423,28 @@
       return n;
     },
     async hiddenCounts() { return (await rpc("hidden_counts", {})) || {}; },
+    // v1.14 하루 타임라인: 읽기만(다시 불러오기를 부르지 않음). 글은 모두 escape
+    async dayTimeline(d) {
+      if (!sb || !user) throw new Error("로그인 필요");
+      if (!navigator.onLine) throw new Error("오프라인");
+      const { data, error } = await sb.rpc("day_timeline", { p_day: d });
+      if (error) throw error;
+      const STATES = ["대기", "등록", "거절", "변경됨", "묶음", "기록", "처리중"];
+      const items = (data && Array.isArray(data.items) ? data.items : []).map(x => {
+        const raw = String(x.sender || "");
+        const nameOnly = raw.replace(/\s*\(?\+?\d[\d\s-]{6,}\)?\s*$/, "").trim();
+        const peer = x.source === "kakao" ? (x.room || raw) : (nameOnly || raw || "미확인");
+        const who = x.outgoing ? "나 → " + peer : peer;
+        const convId = x.source === "kakao" ? normRoom(x.room || raw) : (raw.replace(/\D/g, "") || raw);
+        return {
+          id: x.id, source: x.source, ch: src(x.source)[0], icon: src(x.source)[1], time: kst(x.sent_at).time, ms: Date.parse(x.sent_at) || 0,
+          who: esc(who), conv: x.source + "|" + (x.outgoing ? "o" : "i") + "|" + convId, outgoing: !!x.outgoing,
+          dur: esc(x.dur || ""), line: esc(x.line || ""), lineAi: !!x.line_ai, biz: x.biz === true ? true : x.biz === false ? false : null,
+          state: STATES.includes(x.state) ? x.state : "기록", body: esc(x.body || "")
+        };
+      });
+      return { day: d, more: !!(data && data.more), items };
+    },
     async reprocess(id) {
       await rpc("reprocess_proposal", { p_id: id });
       // 서버 함수에 바로 처리 요청 (실패해도 다음 문자 수신 때 다시 처리됨)
