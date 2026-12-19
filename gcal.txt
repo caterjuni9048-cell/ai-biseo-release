@@ -4,7 +4,7 @@
  * 2) 프로젝트 설정(톱니바퀴) → 스크립트 속성 → 속성 추가: 이름 BISEO_TOKEN, 값 = 업무비서 설정에서 만든 연결 열쇠
  * 3) 위 함수 선택 칸에서 setup 을 고르고 [실행] → 구글 권한 허용 (처음 1번)
  * 이후 5분마다 자동으로 업무비서의 업무가 "업무비서" 캘린더에 들어갑니다.
- * 색: 출고 빨강(Tomato) · 입고(원료·액상·지대) 노랑(Banana) · 생산 파랑(Blueberry) · 기타 녹색(Basil). 완료한 업무는 제목 앞에 ✓.
+ * 색: 출고 빨강(Tomato) · 입고(원료·액상·지대) 노랑(Banana) · 생산 파랑(Blueberry) · 배차 보라(Grape) · 기타·직접 넣은 종류 녹색(Basil). 완료한 업무는 제목 앞에 ✓.
  * 캘린더에서 고친 내용은 업무비서로 돌아가지 않습니다(업무비서가 기준).
  */
 var BISEO_URL = '__BISEO_URL__';
@@ -52,6 +52,7 @@ function colorOf_(cat) {
   if (cat === '출고') return CalendarApp.EventColor.RED;    // Tomato
   if (cat === '생산') return CalendarApp.EventColor.BLUE;   // Blueberry
   if (cat === '원료입고' || cat === '액상입고' || cat === '지대입고') return CalendarApp.EventColor.YELLOW;   // Banana (v1.11 입고)
+  if (cat === '배차') return CalendarApp.EventColor.MAUVE;  // Grape 보라 (v1.19.1 배차)
   return CalendarApp.EventColor.GREEN;                       // Basil (기타·모름)
 }
 
