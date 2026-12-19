@@ -420,6 +420,19 @@
       return rpc("confirm_chat", ok ? { p_chat_id: id, p_cats: cats.map(c => catOk(c) ? c : null) } : { p_chat_id: id });
     },
     pickCandidate(id, idx) { return rpc("pick_candidate", { p_chat_id: id, p_idx: idx }); },
+    // v1.20 말로 저장: 녹음(WAV base64) → 받아쓴 글 (answer 모드는 저장/취소/번호 판단도)
+    async voice(audio, mode, chatId, n) {
+      if (!needOnline()) throw new Error("인터넷 연결이 필요합니다");
+      const { data } = await sb.auth.getSession();
+      const token = data && data.session && data.session.access_token;
+      const res = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/voice", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, apikey: CFG.anonKey },
+        body: JSON.stringify({ audio, mode: mode === "answer" ? "answer" : "chat", chat_id: chatId || null, n: n || 0 })
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "받아쓰기 실패 — 다시 말해 주세요");
+      return { text: String(body.text || ""), decision: body.decision || null, pick: Number.isInteger(body.pick) ? body.pick : null };
+    },
     dismissChat(id) { return rpc("dismiss_chat", { p_chat_id: id }); },
     // ---- v1.1 수집 앱 ----
     createPairCode() { return rpc("create_pair_code", {}); },

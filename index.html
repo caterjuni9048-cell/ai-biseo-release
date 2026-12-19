@@ -805,6 +805,17 @@
       accent-color: var(--primary);
     }
 
+    .voice-btn { min-width: 48px; font-size: 20px; padding: 0 10px; }
+    .voice-ov { display: none; position: fixed; inset: 0; z-index: 3000; background: rgba(20, 20, 30, .82); align-items: center; justify-content: center; padding: 16px; }
+    .voice-ov.show { display: flex; }
+    .voice-box { background: #fff; color: #222; border-radius: 22px; padding: 22px 18px; width: 100%; max-width: 480px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+    .voice-state { font-size: 26px; font-weight: 800; margin-bottom: 12px; }
+    .voice-state.rec { color: #d32f2f; }
+    .voice-meter { height: 14px; border-radius: 7px; background: #eee; overflow: hidden; margin: 0 auto 12px; max-width: 320px; }
+    .voice-meter > div { height: 100%; width: 0; background: #e53935; transition: width .08s; }
+    .voice-heard { font-size: 19px; line-height: 1.5; min-height: 1.5em; margin-bottom: 8px; word-break: keep-all; white-space: pre-line; }
+    .voice-hint { font-size: 15px; color: #666; min-height: 1.2em; margin-bottom: 12px; white-space: pre-line; }
+    .voice-big { font-size: 20px; min-height: 56px; min-width: 120px; }
     .modal-backdrop {
       display: none;
       position: fixed;
@@ -1008,6 +1019,7 @@
               <div class="input-row">
                 <input type="text" id="home-quick" class="input" placeholder="예: 이번 주 거래처A 건 정리해줘" onkeydown="if(event.key==='Enter') homeQuickAsk()" />
                 <button class="btn btn-primary" onclick="homeQuickAsk()">질문</button>
+                <button class="btn voice-btn cloud-only" id="home-mic-btn" onclick="voiceStart(false)" aria-label="말로 하기">🎤</button>
               </div>
             </div>
           </div>
@@ -1132,6 +1144,7 @@
           <div class="input-row">
             <input type="text" id="chat-input" class="input" placeholder="예: 오늘 할 일 알려줘 / 거래처A 납품일 12/20으로 바꿔" maxlength="500" onkeydown="if(event.key==='Enter' && !event.isComposing) handleChatSend()" />
             <button class="btn btn-primary" id="chat-send-btn" onclick="handleChatSend()">전송</button>
+            <button class="btn voice-btn cloud-only" id="chat-mic-btn" onclick="voiceStart(false)" aria-label="말로 하기">🎤</button>
           </div>
         </div>
 
@@ -1236,6 +1249,12 @@
             <button class="btn btn-sm btn-primary" onclick="saveEve()">시각 저장</button>
           </div>
           <div class="muted" style="font-size:14px;margin-top:6px;">매일(주말 포함) 이 시각에 오늘 하루 연락을 거래처별로 정리해 알려 줍니다. 끌 수 없습니다. 알림을 누르면 [📝 하루 요약]이 열립니다. 휴대폰 반영은 최대 1시간 걸립니다. 수집 앱 1.10.0 이상이 필요합니다.</div>
+        </div>
+
+        <div class="card cloud-only block" id="voice-card">
+          <div class="card-title">🎤 말로 저장 (운전 중)</div>
+          <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="voice-speak" checked onchange="saveVoiceSpeak()" /> AI 답을 소리로 읽어 주고, "저장/취소"를 말로 받기</label>
+          <div class="muted" style="font-size:14px;">AI 대화나 홈의 🎤를 누르고 말하면 받아써서 AI에게 보냅니다. 확인 카드는 읽어 준 뒤 "저장"이라고 말하면 등록, "취소"라고 하면 반영하지 않습니다. 못 알아들으면 카드는 화면에 남습니다. 녹음은 듣는 동안만 하고 저장하지 않습니다. 끄면 받아쓰기만 하고 읽기·말로 확인은 하지 않습니다.</div>
         </div>
 
         <div class="card cloud-only block" id="callauto-card">
@@ -1418,6 +1437,20 @@
   </div>
 
   <!-- v1.18 하루 요약 고치기 창 -->
+  <!-- v1.20 말로 저장 -->
+  <div id="voice-ov" class="voice-ov" role="dialog" aria-live="polite">
+    <div class="voice-box">
+      <div id="voice-state" class="voice-state">🎤 듣는 중…</div>
+      <div class="voice-meter"><div id="voice-lv"></div></div>
+      <div id="voice-heard" class="voice-heard"></div>
+      <div id="voice-hint" class="voice-hint"></div>
+      <div class="btn-row" style="justify-content:center;">
+        <button class="btn btn-primary voice-big" id="voice-retry" style="display:none" onclick="voiceRetryTap()">🎤 눌러서 말하기</button>
+        <button class="btn btn-primary voice-big" id="voice-end" style="display:none" onclick="VoiceIO.finishNow()">말 끝</button>
+        <button class="btn voice-big" id="voice-stop" onclick="voiceStop('멈췄습니다')">그만</button>
+      </div>
+    </div>
+  </div>
   <div id="cat-modal" class="modal-backdrop">
     <div class="modal-box">
       <div class="card-title">✏️ 업무 종류 직접 입력</div>
@@ -1583,6 +1616,7 @@
     }
     let navBackPending = false;
     function switchScreen(name, fromPop) {
+      if (name === "settings") renderVoiceSpeak();   // v1.20 읽어 주기 설정은 이 폰에만 저장
       if (!fromPop) {
         const inSub = history.state && history.state.biseo === "sub";
         if (name !== "home" && !inSub) {
@@ -3115,13 +3149,15 @@
       chatBusy = true; chatPendingText = text; input.value = "";
       document.getElementById("chat-send-btn").disabled = true;
       renderCloudChat();
-      try { await Store.chat(text); }
-      catch (e) { showToast((e && e.message) || "AI 응답 실패 — 다시 시도해 주세요"); if (!input.value) input.value = text; }
+      let body = null;
+      try { body = await Store.chat(text); }
+      catch (e) { showToast((e && e.message) || "AI 응답 실패 — 다시 시도해 주세요"); if (!input.value && !String(text).startsWith("🎤 ")) input.value = text; }
       finally {
         chatBusy = false; chatPendingText = null;
         document.getElementById("chat-send-btn").disabled = false;
         if (window.Store) Store.reload();
       }
+      return body;
     }
     const chatCatPick = {};   // v1.7.1: "카드id:순번" → 고른 종류 (다시 그려도 유지)
     async function confirmChatCard(id, btn) {
@@ -3133,6 +3169,243 @@
     }
     async function pickChatCandidate(id, idx) { try { await Store.pickCandidate(id, idx); } catch (e) {} }
     async function dismissChatCard(id) { try { await Store.dismissChat(id); showToast("반영하지 않았습니다"); } catch (e) {} }
+
+    // === v1.20 말로 저장 (운전 중·손 못 쓸 때) ===
+    // 녹음은 듣는 동안만(마이크는 끝나면 바로 끔), 16kHz WAV로 서버에 보내 받아쓰기. 녹음은 저장하지 않음.
+    const VoiceIO = {
+      ctx: null, stream: null, cur: null,
+      async open() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error("이 브라우저는 마이크를 쓸 수 없습니다"), { code: "nosupport" });
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!this.ctx) this.ctx = new AC();
+        if (this.ctx.state === "suspended") { try { await Promise.race([this.ctx.resume(), new Promise(r => setTimeout(r, 800))]); } catch (e) {} }
+        if (this.ctx.state !== "running") throw Object.assign(new Error("눌러서 시작해야 합니다"), { code: "gesture" });
+        if (!this.stream || !this.stream.active) {
+          this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+        }
+      },
+      close() {
+        if (this.cur) this.cur(false);
+        if (this.stream) { try { this.stream.getTracks().forEach(t => t.stop()); } catch (e) {} }
+        this.stream = null;
+      },
+      finishNow() { if (this.cur) this.cur(true); },
+      beep(n) {
+        try {
+          const c = this.ctx; if (!c || c.state !== "running") return;
+          for (let i = 0; i < (n || 1); i++) {
+            const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + i * 0.2;
+            o.frequency.value = n > 1 ? 660 : 880; g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+            o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.16);
+          }
+        } catch (e) {}
+      },
+      // opts: maxMs(최대), noSpeechMs(말이 없으면 끝), silenceMs(말 뒤 조용하면 끝). 결과: {b64, sec} | null(말 없음·그만)
+      record(opts) {
+        const c = this.ctx, stream = this.stream;
+        return new Promise(resolve => {
+          const src = c.createMediaStreamSource(stream);
+          const proc = c.createScriptProcessor(4096, 1, 1);
+          const chunks = []; const t0 = performance.now();
+          let floorSum = 0, floorN = 0, floor = null, spoke = false, lastVoice = 0, done = false;
+          const finish = keep => {
+            if (done) return; done = true; this.cur = null;
+            try { proc.disconnect(); src.disconnect(); } catch (e) {}
+            setVoiceLevel(0);
+            if (!keep || !spoke) return resolve(null);
+            resolve(wavB64(chunks, c.sampleRate));
+          };
+          this.cur = finish;
+          proc.onaudioprocess = e => {
+            if (done) return;
+            const d = e.inputBuffer.getChannelData(0); chunks.push(new Float32Array(d));
+            let sum = 0; for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
+            const rms = Math.sqrt(sum / d.length), now = performance.now();
+            setVoiceLevel(Math.min(1, rms * 8));
+            if (now - t0 < 300) { floorSum += rms; floorN++; return; }
+            if (floor === null) floor = floorSum / Math.max(1, floorN);
+            if (rms > Math.max(0.015, floor * 3)) { spoke = true; lastVoice = now; }
+            if (spoke && now - lastVoice > opts.silenceMs) finish(true);
+            else if (!spoke && now - t0 > opts.noSpeechMs) finish(false);
+            else if (now - t0 > opts.maxMs) finish(true);
+          };
+          src.connect(proc); proc.connect(c.destination);
+        });
+      },
+      // 폰 음성으로 읽기. 문장마다 나눠 읽음(긴 글이 끊기는 문제). 결과: true(다 읽음) / false(못 읽음)
+      async speak(text) {
+        const ss = window.speechSynthesis;
+        if (!ss || !text) return false;
+        const parts = String(text).split(/(?<=[.?!])\s+/).map(x => x.trim()).filter(Boolean);
+        let ok = true;
+        for (const p of parts) {
+          if (!voiceSess || voiceSess.abort) return false;
+          ok = await new Promise(res => {
+            let fin = false; const end = v => { if (!fin) { fin = true; clearTimeout(tm); res(v); } };
+            try { ss.cancel(); } catch (e) {}
+            const u = new SpeechSynthesisUtterance(p); u.lang = "ko-KR"; u.rate = 1.05;
+            const v = (ss.getVoices() || []).find(x => /^ko/i.test(x.lang)); if (v) u.voice = v;
+            u.onend = () => end(true); u.onerror = () => end(false);
+            const tm = setTimeout(() => end(false), 4000 + p.length * 200);
+            ss.speak(u);
+          }) && ok;
+        }
+        return ok;
+      },
+      stopSpeak() { try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) {} }
+    };
+    function wavB64(chunks, rate) {
+      const total = chunks.reduce((a, c) => a + c.length, 0);
+      const ratio = rate / 16000, n = Math.floor(total / ratio);
+      const all = new Float32Array(total); let off = 0; chunks.forEach(c => { all.set(c, off); off += c.length; });
+      const buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf);
+      const w = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+      w(0, "RIFF"); dv.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+      dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, "data"); dv.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) {
+        const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.floor((i + 1) * ratio));
+        let s = 0; for (let j = a; j < b && j < total; j++) s += all[j]; s /= (b - a);
+        dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 0x7fff, true);
+      }
+      const u8 = new Uint8Array(buf); let bin = "";
+      for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+      return { b64: btoa(bin), sec: n / 16000 };
+    }
+    function setVoiceLevel(x) { const el = document.getElementById("voice-lv"); if (el) el.style.width = Math.round(x * 100) + "%"; }
+    let voiceSess = null;
+    let voiceLinkPending = location.hash === "#voice";
+    window.addEventListener("hashchange", () => { if (location.hash === "#voice") { if (CLOUD()) { clearVoiceHash(); voiceStart(true); } else voiceLinkPending = true; } });
+    function clearVoiceHash() { if (location.hash === "#voice") { try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {} } }
+    function voiceSpeakOn() { try { return localStorage.getItem("biseo.voiceSpeak") !== "0"; } catch (e) { return true; } }
+    function renderVoiceSpeak() { const el = document.getElementById("voice-speak"); if (el) el.checked = voiceSpeakOn(); }
+    function saveVoiceSpeak() {
+      const on = document.getElementById("voice-speak").checked;
+      try { localStorage.setItem("biseo.voiceSpeak", on ? "1" : "0"); } catch (e) {}
+      showToast(on ? "읽어 주기·말로 확인을 켰습니다" : "받아쓰기만 합니다(읽기·말로 확인 끔)");
+    }
+    function voiceUi(state, heard, hint, rec) {
+      const st = document.getElementById("voice-state");
+      st.textContent = state; st.classList.toggle("rec", !!rec);
+      if (heard !== undefined) document.getElementById("voice-heard").textContent = heard || "";
+      document.getElementById("voice-hint").textContent = hint || "";
+      document.getElementById("voice-end").style.display = rec ? "" : "none";
+    }
+    // 읽기 좋게: 12/20 → 12월 20일, (금) 괄호·표시 기호 빼기
+    function sayable(s) {
+      return String(s || "").replace(/(\d{1,2})\/(\d{1,2})/g, (a, m, d) => `${+m}월 ${+d}일`)
+        .replace(/[()[\]{}<>*#_`|]/g, " ").replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, " ").replace(/\s+/g, " ").trim();
+    }
+    async function vSay(S, text) { if (S.abort) return; voiceUi("🔊 읽는 중…", undefined, text); await VoiceIO.speak(sayable(text)); if (!S.abort) await new Promise(r => setTimeout(r, 400)); }
+    // 듣고 받아쓰기. 결과 {text, decision, pick, none}
+    async function vListen(S, mode, n, chatId) {
+      if (S.abort) return { text: "", none: true };
+      VoiceIO.beep(1);
+      voiceUi(mode === "answer" ? "🎤 대답을 듣는 중…" : "🎤 듣는 중…", mode === "answer" ? undefined : "", mode === "answer" ? (n ? "번호 또는 \"취소\"" : "\"저장\" 또는 \"취소\"") : "말을 멈추면 저절로 끝납니다", true);
+      const rec = await VoiceIO.record(mode === "answer" ? { maxMs: 6000, noSpeechMs: 6000, silenceMs: 1000 } : { maxMs: 60000, noSpeechMs: 8000, silenceMs: 1500 });
+      if (S.abort) return { text: "", none: true };
+      VoiceIO.beep(2);
+      if (!rec) return { text: "", none: true };
+      voiceUi("✍️ 받아쓰는 중…", undefined, "");
+      const r = await Store.voice(rec.b64, mode, chatId, n);
+      return { text: r.text, decision: r.decision, pick: r.pick, none: !r.text };
+    }
+    async function voiceStart(fromLink) {
+      if (voiceSess) return;
+      if (!CLOUD()) { showToast("로그인한 뒤 쓸 수 있습니다"); return; }
+      if (!navigator.onLine) { showToast("인터넷 연결이 필요합니다"); return; }
+      if (chatBusy) { showToast("앞 질문의 답을 기다리는 중입니다"); return; }
+      clearVoiceHash();
+      switchScreen("ai"); setAiSub("chat");
+      const S = voiceSess = { abort: false };
+      document.getElementById("voice-retry").style.display = "none";
+      document.getElementById("voice-ov").classList.add("show");
+      voiceUi("🎤 마이크 준비 중…", "", "");
+      try {
+        try { await VoiceIO.open(); }
+        catch (e) {
+          const gesture = e && e.code === "gesture";
+          voiceUi(gesture ? "🎤 눌러서 시작" : "🎤 마이크를 쓸 수 없습니다", "",
+            gesture ? "아래 버튼을 한 번 눌러 주세요" : (e && e.name === "NotAllowedError" ? "휴대폰 설정 → 앱(브라우저) → 권한에서 마이크를 허용해 주세요" : (e && e.message) || "마이크 오류"));
+          if (gesture) document.getElementById("voice-retry").style.display = "";
+          S.keepOpen = true;
+          return;
+        }
+        const speakOn = voiceSpeakOn();
+        let heard = await vListen(S, "chat");
+        if (S.abort) return;
+        if (heard.none) { if (speakOn) await vSay(S, "잘 못 들었습니다. 다시 눌러 말해 주세요."); else voiceUi("잘 못 들었습니다", "", "다시 🎤를 눌러 말해 주세요"); return; }
+        voiceUi("🤖 AI 답을 만드는 중…", "🎤 " + heard.text, "보통 5~20초");
+        const body = await cloudChatSend("🎤 " + heard.text);
+        if (S.abort) return;
+        if (!body) { if (speakOn) await vSay(S, "AI 응답에 실패했습니다. 잠시 뒤 다시 해 주세요."); return; }
+        if (!speakOn) { voiceUi("✅ 보냈습니다", "🎤 " + heard.text, body.confirm_status ? "확인 카드는 화면에서 눌러 주세요" : ""); return; }
+        const items = Array.isArray(body.confirm) ? body.confirm : [];
+        if (body.confirm_status === "대기" && items.length) { await voiceConfirm(S, body.id, items, body.answer); return; }
+        if (body.confirm_status === "후보" && items.length) { await voicePick(S, body.id, items); return; }
+        let ans = String(body.answer || "").replace(/\n+/g, ". ");
+        if (ans.length > 300) ans = ans.slice(0, 300) + ". 나머지는 화면에 있습니다.";
+        await vSay(S, ans || "답이 없습니다.");
+      } catch (e) {
+        if (!S.abort) { const m = (e && e.message) || "오류"; voiceUi("⚠️ " + m, undefined, ""); if (voiceSpeakOn()) await VoiceIO.speak(m); }
+      } finally { voiceEnd(S); }
+    }
+    function voiceItemsText(items) {
+      return items.map((it, i) => {
+        const a = it && it.action ? it.action : it;
+        const head = (items.length > 1 ? `${i + 1}번, ` : "") + (ACT[a && a.type] || "추가");
+        return a && a.type === "change" && a.before ? `${head}. ${a.before}에서 ${a.after}로` : `${head}. ${(a && a.after) || ""}`;
+      }).join(". ");
+    }
+    async function voiceConfirm(S, id, items, answer) {
+      await vSay(S, `${items.length}건 확인합니다. ${voiceItemsText(items)}. 저장할까요?`);
+      for (let tries = 0; tries < 2 && !S.abort; tries++) {
+        const r = await vListen(S, "answer", 0, id);
+        if (S.abort) return;
+        if (r.decision === "save") {
+          voiceUi("💾 저장하는 중…", "🎤 " + r.text, "");
+          try { const n = await Store.confirmChat(id, []); showToast(`${n}건을 업무 일정에 반영했습니다`); await vSay(S, "저장했습니다."); }
+          catch (e) { await vSay(S, "저장하지 못했습니다. 화면에서 확인해 주세요."); }
+          return;
+        }
+        if (r.decision === "cancel") {
+          try { await Store.dismissChat(id); } catch (e) {}
+          await vSay(S, "취소했습니다. 반영하지 않았습니다."); return;
+        }
+        if (tries === 0) await vSay(S, r.none ? "못 들었습니다. 저장 또는 취소라고 말해 주세요." : "저장 또는 취소라고 말해 주세요.");
+      }
+      await vSay(S, "확인하지 못해 카드를 화면에 남겨 둡니다.");
+    }
+    async function voicePick(S, id, items) {
+      await vSay(S, `어느 건인지 골라 주세요. ${items.map((c, i) => `${i + 1}번, ${c.label || ""}`).join(". ")}. 번호나 취소라고 말해 주세요.`);
+      for (let tries = 0; tries < 2 && !S.abort; tries++) {
+        const r = await vListen(S, "answer", items.length, id);
+        if (S.abort) return;
+        if (r.decision === "pick" && items[r.pick]) {
+          let nid = null;
+          try { nid = await Store.pickCandidate(id, r.pick); } catch (e) { await vSay(S, "후보를 고르지 못했습니다. 화면에서 확인해 주세요."); return; }
+          await voiceConfirm(S, nid, [items[r.pick].action || {}]); return;
+        }
+        if (r.decision === "cancel") { try { await Store.dismissChat(id); } catch (e) {} await vSay(S, "취소했습니다."); return; }
+        if (tries === 0) await vSay(S, "번호나 취소라고 말해 주세요.");
+      }
+      await vSay(S, "확인하지 못해 카드를 화면에 남겨 둡니다.");
+    }
+    function voiceEnd(S) {
+      VoiceIO.close();
+      if (voiceSess !== S) return;
+      if (S.keepOpen && !S.abort) return;   // "눌러서 시작" 화면은 남김
+      voiceSess = null;
+      setTimeout(() => { if (!voiceSess) document.getElementById("voice-ov").classList.remove("show"); }, S.abort ? 0 : 1200);
+    }
+    function voiceStop(why) {
+      const S = voiceSess; if (!S) { document.getElementById("voice-ov").classList.remove("show"); return; }
+      S.abort = true; VoiceIO.stopSpeak(); VoiceIO.close();
+      voiceSess = null;
+      document.getElementById("voice-ov").classList.remove("show");
+      if (why) showToast("말로 저장: " + why);
+    }
+    function voiceRetryTap() { const S = voiceSess; if (S) { S.abort = true; voiceSess = null; } voiceStart(false); }
+    document.addEventListener("visibilitychange", () => { if (document.hidden && voiceSess) voiceStop("화면을 벗어나 멈췄습니다"); });
 
     // === 클라우드 연결 (v1.0) ===
     function CLOUD() { return !!(window.Store && Store.enabled && Store.user); }
@@ -3392,6 +3665,8 @@
       }
       renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings); renderWorkRoom(d.settings); renderCallAuto(d.settings); renderAlertOn(d.settings); renderEve(d.settings); renderOrg(d.org);
       if (dsLinkPending) { dsLinkPending = false; setTimeout(openDaySumFromLink, 0); }   // v1.16 저녁 알림에서 열림
+      renderVoiceSpeak();
+      if (voiceLinkPending) { voiceLinkPending = false; setTimeout(() => voiceStart(true), 300); }   // v1.20 "업무 말로 저장" 바로가기
       renderCollectors(d.collectors || []);
       if (d.chat) { cloudChat = d.chat; renderCloudChat(); }
       if (d.integratedByDate) {
