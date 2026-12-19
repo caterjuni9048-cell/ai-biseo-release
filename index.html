@@ -805,6 +805,8 @@
       accent-color: var(--primary);
     }
 
+    .link-flash { animation: linkFlash 1s ease-in-out 3; box-shadow: 0 0 0 3px #f59e0b; border-radius: 12px; }
+    @keyframes linkFlash { 0%, 100% { background: transparent; } 50% { background: rgba(245, 158, 11, .25); } }
     .voice-btn { min-width: 48px; font-size: 20px; padding: 0 10px; }
     .voice-ov { display: none; position: fixed; inset: 0; z-index: 3000; background: rgba(20, 20, 30, .82); align-items: center; justify-content: center; padding: 16px; }
     .voice-ov.show { display: flex; }
@@ -1653,7 +1655,7 @@
 
       let lastG = null;
       box.innerHTML = sortWork(pendingProposals, propGK).map(p => { const g = propGK(p).group; const head = g !== lastG ? groupTitle(g, pendingProposals.filter(x => propGK(x).group === g).length) : ""; lastG = g; return head + `
-        <div class="proposal-item">
+        <div class="proposal-item" id="pcard-${p.id}">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
             <strong>${p.icon} ${p.channel}${p.room ? ` <span class="p-room">${p.room === "1:1" ? "1:1" : "💬 " + p.room}</span>` : ""} · ${p.vendor}</strong>
             <span class="badge badge-type">${p.type}</span>
@@ -1680,6 +1682,7 @@
           </div>
         </div>
       `; }).join("");
+      reapplyLinkHi();   // v1.21
     }
 
     function togglePendingBox() {
@@ -2043,12 +2046,13 @@
       document.getElementById("tl-today-btn").style.display = d === todayStr() ? "none" : "";
       const listEl = document.getElementById("tl-list"), sumEl = document.getElementById("tl-sum");
       if (!CLOUD()) { tlData = null; sumEl.textContent = ""; listEl.innerHTML = `<div class="muted">로그인하면 하루 연락이 시간순으로 보입니다</div>`; return; }
+      dsOpen = !dsClosedDays.has(d); dsShow();   // v1.21 요약 먼저 펼침
       const seq = ++tlSeq;
       if (!tlData || tlData.day !== d) { listEl.innerHTML = `<div class="muted">불러오는 중…</div>`; sumEl.textContent = ""; }
       try { const r = await Store.dayTimeline(d); if (seq !== tlSeq) return; tlData = r; }
       catch (e) { if (seq !== tlSeq) return; tlData = null; sumEl.textContent = ""; listEl.innerHTML = `<div class="muted">불러오지 못했습니다 (인터넷 연결 확인)</div>`; return; }
       renderTimeline();
-      if (dsOpen) { if (!dsData || dsData.day !== d) loadDaySum(); else renderDaySum(); }   // v1.16
+      if (dsOpen) { if (!dsData || dsData.day !== d) loadDaySum(); else { renderDaySum(); dsAuto(); } }   // v1.16 · v1.21 자동
     }
     // ---- v1.17 통화 건별 요약(줄마다 한 건) · 나/상대 다시 구분 · 원래대로 ----
     function ptsHtml(pts) {
@@ -2102,11 +2106,28 @@
     // ---- v1.16 하루 요약 (저장본 보기 · 만들기 · 다시 요약). 저녁 알림과 같은 요약 ----
     let dsOpen = false, dsSeq = 0, dsBusy = false, dsData = null;
     const DS_CHIP = { "진행": ["진행", ""], "완료": ["✓ 완료", "ok"], "변경": ["↻ 변경", "chg"], "취소": ["✕ 취소", "no"], "문의": ["? 문의", "wait"] };
-    function toggleDaySum(force) {
-      dsOpen = force === true ? true : !dsOpen;
+    // v1.21 타임라인을 열면 요약이 먼저 펼쳐짐. 닫은 날은 이 화면을 연 동안만 닫힌 채
+    const dsClosedDays = new Set(), dsAutoAt = {};
+    function dsShow() {
       document.getElementById("ds-box").style.display = dsOpen ? "" : "none";
       document.getElementById("ds-btn").textContent = dsOpen ? "📝 요약 닫기" : "📝 하루 요약";
+    }
+    function toggleDaySum(force) {
+      const d = tlDate || todayStr();
+      dsOpen = force === true ? true : !dsOpen;
+      if (dsOpen) dsClosedDays.delete(d); else dsClosedDays.add(d);
+      dsShow();
       if (dsOpen) loadDaySum();
+    }
+    // v1.21 자동: 오늘만. 저장본 없으면 만들기, 새 연락이 있고 10분 넘었고 고친 적 없으면 다시 요약(같은 날 10분에 1번)
+    function dsAuto() {
+      const d = tlDate || todayStr();
+      if (!dsOpen || dsBusy || !CLOUD() || d !== todayStr() || !dsData || dsData.day !== d) return;
+      const now = Date.now();
+      if (dsAutoAt[d] && now - dsAutoAt[d] < 10 * 60000) return;
+      if (dsData.none) { dsAutoAt[d] = now; makeDaySum(false, false, true); return; }
+      if (dsData.edited) return;
+      if (dsNew() > 0 && now - (dsData.updatedMs || 0) > 10 * 60000) { dsAutoAt[d] = now; makeDaySum(true, false, true); }
     }
     function dsNew() {   // 저장 뒤 새 연락 (타임라인 목록 기준, 숨김만 생긴 건 아님)
       if (!dsData || !tlData || tlData.day !== dsData.day) return 0;
@@ -2121,12 +2142,13 @@
       try { const r = await Store.daySummary(d); if (seq !== dsSeq) return; dsData = r || { day: d, none: true }; }
       catch (e) { if (seq !== dsSeq) return; box.innerHTML = `<div class="muted">불러오지 못했습니다 (인터넷 연결 확인)</div>`; return; }
       renderDaySum();
+      dsAuto();
     }
     function renderDaySum() {
       const box = document.getElementById("ds-box"), d = tlDate || todayStr();
       if (!dsData || dsData.day !== d) return;
       if (dsData.none) {
-        box.innerHTML = `<div class="muted">이날 요약이 아직 없습니다. 누르면 AI가 이날 업무 연락을 거래처별로 정리합니다.</div>`
+        box.innerHTML = `<div class="muted">${dsBusy ? "AI가 이날 업무 연락을 거래처별로 정리하는 중입니다…" : "이날 요약이 아직 없습니다. 누르면 AI가 이날 업무 연락을 거래처별로 정리합니다."}</div>`
           + `<div class="btn-row"><button class="btn btn-sm btn-primary" id="ds-make" onclick="makeDaySum(false)" ${dsBusy ? "disabled" : ""}>${dsBusy ? "요약하는 중…" : "요약 만들기"}</button></div>`;
         return;
       }
@@ -2233,17 +2255,20 @@
       catch (e) { showToast("되돌리지 못했습니다: " + (e.message || e)); }
       finally { dsBusy = false; renderDaySum(); }
     }
-    async function makeDaySum(force, discard) {
+    async function makeDaySum(force, discard, quiet) {   // v1.21 quiet = 자동(알림 글·확인 상자 없음)
       if (dsBusy) return;
       const d = tlDate || todayStr();
       dsBusy = true; dsAsk = false; renderDaySum();
       try {
         const r = await Store.makeDaySummary(d, force, discard);
         if ((tlDate || todayStr()) === d) dsData = r;
-        showToast(r.edited ? "직접 고친 요약을 그대로 두었습니다" : "하루 요약을 만들었습니다");
+        if (!quiet) showToast(r.edited ? "직접 고친 요약을 그대로 두었습니다" : "하루 요약을 만들었습니다");
       } catch (e) {
-        if (e.edited) { dsAsk = true; loadDaySum(); }   // 다른 창에서 고친 경우 → 확인 상자
-        showToast("요약하지 못했습니다: " + (e.message || e));
+        if (quiet) { if (e.edited) loadDaySum(); }   // 자동은 조용히 저장본 그대로
+        else {
+          if (e.edited) { dsAsk = true; loadDaySum(); }   // 다른 창에서 고친 경우 → 확인 상자
+          showToast("요약하지 못했습니다: " + (e.message || e));
+        }
       }
       finally { dsBusy = false; renderDaySum(); }
     }
@@ -2252,6 +2277,56 @@
       switchScreen("work");
       setWorkPeriod("timeline");
       toggleDaySum(true);
+    }
+    // ---- v1.21 알림 누르면 그 건: #p=<카드 id> / #pending ----
+    const LINK_RE = /^#(p=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|pending)$/i;
+    let linkPending = LINK_RE.test(location.hash) ? location.hash : null, cloudReady = false;
+    window.addEventListener("hashchange", () => { if (LINK_RE.test(location.hash)) { linkPending = location.hash; if (CLOUD() && cloudReady) setTimeout(handleLink, 0); } });
+    let linkHi = null;   // 자료를 다시 받아 목록을 다시 그려도 반짝임·원문 펼침 유지(3.5초)
+    function linkFlash(el, orig) {
+      if (!el) return false;
+      linkHi = { id: el.id, orig: orig || null, until: Date.now() + 3500 };
+      el.scrollIntoView({ block: "center" });
+      el.classList.remove("link-flash"); void el.offsetWidth; el.classList.add("link-flash");
+      setTimeout(() => { const x = document.getElementById(el.id); if (x) x.classList.remove("link-flash"); }, 3500);
+      return true;
+    }
+    function reapplyLinkHi() {
+      if (!linkHi || Date.now() > linkHi.until) { linkHi = null; return; }
+      const el = document.getElementById(linkHi.id); if (el) el.classList.add("link-flash");
+      if (linkHi.orig) { const o = document.getElementById(linkHi.orig); if (o) o.classList.add("open"); }
+    }
+    function showPendingTop() {
+      pendingCollapsed = false; renderPending();
+      const b = document.getElementById("toggle-pending-btn"); if (b) b.textContent = "접기";
+      const el = document.getElementById("pending-list"); if (el) el.scrollIntoView({ block: "start" });
+    }
+    function handleLink() {
+      const h = linkPending; linkPending = null;
+      if (!h) return;
+      try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
+      switchScreen("work");
+      if (workPeriod === "timeline") setWorkPeriod("today");
+      if (h.toLowerCase() === "#pending") { showPendingTop(); return; }
+      const id = h.slice(3).toLowerCase();
+      const p = pendingProposals.find(x => String(x.id).toLowerCase() === id);
+      if (p) {
+        pendingCollapsed = false; renderPending();
+        const b = document.getElementById("toggle-pending-btn"); if (b) b.textContent = "접기";
+        const o = document.getElementById("p-orig-" + p.id); if (o && !o.classList.contains("open")) o.classList.add("open");
+        linkFlash(document.getElementById("pcard-" + p.id), "p-orig-" + p.id); return;
+      }
+      const t = approvedTasks.find(x => String(x.proposalId || "").toLowerCase() === id && x.status !== "취소됨");
+      if (t) {
+        workSrc = []; workCat = []; localStorage.setItem("biseo-work-src", "all"); localStorage.setItem("biseo-work-cat", "all");
+        workPeriod = "today"; selectedDate = t.date; dayPick = null;
+        calYear = parseInt(t.date.slice(0, 4), 10); calMonth = parseInt(t.date.slice(5, 7), 10) - 1;
+        document.querySelectorAll("[data-period]").forEach(b => b.classList.toggle("active", b.dataset.period === "today"));
+        renderCalendar(); renderWorkList();
+        if (linkFlash(document.getElementById("trow-" + t.id))) return;
+      }
+      showToast("이미 처리된 알림입니다 (거절했거나 찾을 수 없음)");
+      showPendingTop();
     }
     let dsLinkPending = location.hash === "#daysum";
     window.addEventListener("hashchange", () => { if (location.hash === "#daysum") { if (CLOUD()) openDaySumFromLink(); else dsLinkPending = true; } });
@@ -2324,7 +2399,7 @@
       // v1.5: 완료한 업무도 사라지지 않고 아래 "완료" 묶음에 남음 / v1.6: 진행 중은 종류별(출고→생산→기타) 묶음
       const open = list.filter(t => !t.done), closed = list.filter(t => t.done);
       const row = t => `
-        <div class="todo-row">
+        <div class="todo-row" id="trow-${t.id}">
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div style="flex:1;">
             <div style="font-weight:800;">${t.done ? `<span class="wg-icon" title="${taskGK(t).group}">${WG_ICON[taskGK(t).group]}</span>` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="muted" style="font-weight:400;">· ${t.date}</span>${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</div>
@@ -2338,6 +2413,7 @@
       const groups = WGROUPS.map(g => [g, sorted.filter(t => taskGK(t).group === g)]).filter(g => g[1].length);
       listEl.innerHTML = groups.map(([g, ts]) => groupTitle(g, ts.length) + ts.map(row).join("")).join("") +
         (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + sortWork(closed, taskGK).map(row).join("") : "");
+      reapplyLinkHi();   // v1.21
     }
 
     const CATS = ["출고", "원료입고", "액상입고", "지대입고", "생산", "배차", "기타"];   // v1.11 입고 3가지 / v1.19 배차
@@ -3666,6 +3742,8 @@
       renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings); renderWorkRoom(d.settings); renderCallAuto(d.settings); renderAlertOn(d.settings); renderEve(d.settings); renderOrg(d.org);
       if (dsLinkPending) { dsLinkPending = false; setTimeout(openDaySumFromLink, 0); }   // v1.16 저녁 알림에서 열림
       renderVoiceSpeak();
+      cloudReady = true;
+      if (linkPending) setTimeout(handleLink, 0);   // v1.21 알림에서 열림
       if (voiceLinkPending) { voiceLinkPending = false; setTimeout(() => voiceStart(true), 300); }   // v1.20 "업무 말로 저장" 바로가기
       renderCollectors(d.collectors || []);
       if (d.chat) { cloudChat = d.chat; renderCloudChat(); }

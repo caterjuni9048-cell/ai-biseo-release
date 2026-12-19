@@ -282,7 +282,8 @@
       edited: !!d.edited_at, editedTime: d.edited_at ? kst(d.edited_at).time : "", hasAi: d.has_ai === true || !!d.edited_at,
       counts: { call: num("call"), kakao: num("kakao"), sms: num("sms"), sent: num("sent"), reg: num("reg"), wait: num("wait") },
       msgCount: Number(d.msg_count) || 0, lastMs: d.last_msg_at ? Date.parse(d.last_msg_at) || 0 : 0,
-      time: d.updated_at ? kst(d.updated_at).time : "", date: d.updated_at ? kst(d.updated_at).date : ""
+      time: d.updated_at ? kst(d.updated_at).time : "", date: d.updated_at ? kst(d.updated_at).date : "",
+      updatedMs: d.updated_at ? Date.parse(d.updated_at) || 0 : 0   // v1.21 자동 다시 요약 간격
     };
   }
   const Store = {
