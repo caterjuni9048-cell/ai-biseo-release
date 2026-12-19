@@ -68,7 +68,15 @@
       return liveTasks.filter(t => t.task_date === p.target_date && vnorm(t.vendor) === vn && (!target || t.id !== target.id))
         .slice(0, 2).map(t => ({ date: day(t.task_date), vendor: esc(t.vendor || ""), summary: esc(String(t.content || "").slice(0, 40)), direct: (t.origin || "자동") === "직접" }));
     };
+    // v1.18.1 카톡 방: 카드 원문(첫 메시지)의 방 이름. 단톡방 = "방이름", 1:1 = "1:1" (받은 카톡만, 원문이 최근 500개 안에 있을 때)
+    const rawById = {}; (d.raw_messages || []).forEach(m => { rawById[m.id] = m; });
+    const roomOf = p => {
+      if (p.source !== "kakao" || !Array.isArray(p.origin_ids)) return "";
+      const m = p.origin_ids.map(id => rawById[id]).find(x => x && x.source === "kakao" && !x.outgoing);
+      return !m ? "" : m.room ? esc(String(m.room).slice(0, 30)) : "1:1";
+    };
     out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(p => ({
+      room: roomOf(p),
       id: p.id, channel: p.tag === "배차" ? "배차" : src(p.source)[0], icon: p.tag === "배차" ? "🚚" : src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
       vendor: esc(p.vendor || "미확인"), summary: esc(p.summary), date: day(p.target_date),
       title: typeof p.title === "string" ? esc(p.title.slice(0, 40)) : "",   // v1.18 에이닷식 한 줄 제목

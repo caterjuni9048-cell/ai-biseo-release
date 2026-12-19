@@ -369,6 +369,7 @@
     .ds-meta { font-size: 13px; color: var(--subtext); margin-top: 8px; }
     /* v1.18 하루 요약 고치기 · 카드 제목 */
     .p-title { font-weight: 800; font-size: 16px; color: #1d4ed8; margin: 2px 0 4px; }
+    .p-room { display: inline-block; font-size: 13px; font-weight: 700; color: #92400e; background: #fef3c7; border-radius: 10px; padding: 1px 8px; margin-left: 2px; }
     .ds-confirm { margin: 8px 0; padding: 10px; border-radius: 10px; background: #fef3c7; color: #92400e; font-size: 14px; }
     .dse-grp { border: 1px solid var(--border, #e5e7eb); border-radius: 10px; padding: 8px; margin: 8px 0; }
     .dse-grp-top { display: flex; gap: 6px; align-items: center; }
@@ -1605,7 +1606,7 @@
       box.innerHTML = sortWork(pendingProposals, propGK).map(p => { const g = propGK(p).group; const head = g !== lastG ? groupTitle(g, pendingProposals.filter(x => propGK(x).group === g).length) : ""; lastG = g; return head + `
         <div class="proposal-item">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-            <strong>${p.icon} ${p.channel} · ${p.vendor}</strong>
+            <strong>${p.icon} ${p.channel}${p.room ? ` <span class="p-room">${p.room === "1:1" ? "1:1" : "💬 " + p.room}</span>` : ""} · ${p.vendor}</strong>
             <span class="badge badge-type">${p.type}</span>
           </div>
           ${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}
@@ -1808,6 +1809,13 @@
       document.getElementById("edit-modal").classList.add("open");
     }
 
+    // v1.18.1 덜 쳐진 글자(ㅁ·ㅏ 같은 낱자) 찾기 — 이름 오타가 별칭·묶음에 남지 않게 저장 전에 알림
+    const JAMO_RE = /[\u3131-\u318E]/;
+    function jamoIn(fields) {
+      for (const [label, val] of fields) { const m = String(val || "").match(JAMO_RE); if (m) return `${label} 칸에 덜 쳐진 글자 '${m[0]}'가 있습니다. 고친 뒤 저장해 주세요`; }
+      return "";
+    }
+    const DET_LABEL = { factory: "공장", company: "회사", product: "제품", arrive: "도착일시", dest: "도착지", receiver: "인수자", phone: "전화", note: "참조사항" };
     async function confirmEditedItem(mode) {
       if (!editContext) return;
       if (CLOUD()) {
@@ -1815,6 +1823,8 @@
         const s = document.getElementById("edit-summary").value.trim();
         const d = document.getElementById("edit-date").value;
         const ctx = editContext;
+        const jm = jamoIn([["거래처", v], ["업무 내용", s], ...(ctx.mode === "task" ? Object.entries(readDetForm()).map(([k, x]) => [DET_LABEL[k] || k, x]) : [])]);
+        if (jm) { showToast(jm); return; }
         if (ctx.mode === "task") {
           if (!s) { showToast("업무 내용을 적어 주세요"); return; }
           if (!d) { showToast("날짜를 골라 주세요"); return; }
@@ -2157,6 +2167,9 @@
       const errEl = document.getElementById("dse-err"), btn = document.getElementById("dse-save");
       const c = dseCollect();
       if (c.err) { errEl.textContent = c.err; return; }
+      const jm = jamoIn([["총평", c.sum.headline], ...c.sum.changes.map(x => ["바뀐 것", x]), ...c.sum.todo.map(x => ["남은 일", x]),
+        ...c.sum.groups.flatMap(g => [["거래처 이름", g.who], ...g.lines.map(x => [g.who, x])])]);
+      if (jm) { errEl.textContent = jm; return; }
       const d = dsEditDay;
       btn.disabled = true; errEl.textContent = "";
       try {
@@ -2937,7 +2950,7 @@
       document.getElementById("home-archive").textContent = archiveLogs.length + "건";
       document.getElementById("home-version").textContent = "v" + APP_VERSION;
       document.getElementById("home-pending-list").innerHTML = pendingProposals.length
-        ? sortWork(pendingProposals, propGK).slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong>${WG_ICON[propGK(p).group]} ${p.icon} ${p.vendor}</strong>${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}<div>${fmtSum(p.summary)}</div><div class="muted">${p.date}</div></div>
+        ? sortWork(pendingProposals, propGK).slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong>${WG_ICON[propGK(p).group]} ${p.icon}${p.room && p.room !== "1:1" ? ` <span class="p-room">💬 ${p.room}</span>` : ""} ${p.vendor}</strong>${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}<div>${fmtSum(p.summary)}</div><div class="muted">${p.date}</div></div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">${approveButtons(p)}<button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button></div></div>`).join("")
         : `<div class="muted">승인 대기 없음</div>`;
       document.getElementById("home-today-list").innerHTML = todays.length
