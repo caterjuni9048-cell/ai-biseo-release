@@ -879,8 +879,8 @@
     .tile img { width:78%; max-width:110px; aspect-ratio:1; display:block; mix-blend-mode:multiply; }
     .tile-label { font-size:15px; font-weight:800; color:var(--text); }
     .tile-sub { font-size:13px; font-weight:700; color:var(--primary); }
-    .home-grid { display:grid; grid-template-columns:1fr; gap:14px; }
-    @media (min-width:700px){ .home-grid{ grid-template-columns:1fr 1fr; align-items:start; } }
+    .home-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
+    @media (min-width:700px){ .home-grid{ grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; } }
     .home-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--border); }
     .home-row:last-child { border-bottom:none; }
     .ub-btn { flex-shrink:0; }
