@@ -1192,6 +1192,12 @@
           <div class="muted" style="font-size:14px;margin-top:6px;">휴대폰 반영은 최대 1시간 걸립니다(수집 앱에서 [지금 보내기]를 누르면 바로). 수집 앱 1.7.0 이상이 필요합니다.</div>
         </div>
 
+        <div class="card cloud-only block" id="alert-card">
+          <div class="card-title">🔔 업무 알림 (휴대폰 알림)</div>
+          <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="alert-on" checked onchange="saveAlertOn()" /> 업무로 판단된 문자·카톡·통화가 오면 바로 알림 받기</label>
+          <div class="muted" style="font-size:14px;">AI가 업무로 판단해 승인 대기에 올리거나 바로 등록한 건만 알립니다(광고·개인 연락은 알리지 않음). 보통 받은 뒤 1~2분 안에 옵니다. 한꺼번에 4건 이상이면 알림 1개로 묶습니다. 수집 앱 1.9.0 이상이 필요합니다.</div>
+        </div>
+
         <div class="card cloud-only block" id="callauto-card">
           <div class="card-title">📞 통화 업무 바로 등록</div>
           <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="callauto-on" checked onchange="saveCallAuto()" /> 통화에서 나온 확실한 새 업무는 승인 없이 업무에 등록</label>
@@ -2798,6 +2804,16 @@
       try { await Store.saveSettingsChecked(patch); showToast(patch.brief_on ? `저장했습니다: ${days.map(d => DOW[d - 1]).join("·")} ${patch.brief_time}` : "아침 브리핑을 껐습니다"); }
       catch (e) { showToast("저장하지 못했습니다: " + (e.message || e)); }
     }
+    // ---- v1.15 업무 알림 ----
+    function renderAlertOn(st) {
+      const el = document.getElementById("alert-on");
+      if (el) el.checked = !st || st.alert_on !== false;
+    }
+    async function saveAlertOn() {
+      const el = document.getElementById("alert-on"), on = el.checked;
+      try { await Store.saveSettingsChecked({ alert_on: on }); showToast(on ? "업무 알림을 켰습니다" : "업무 알림을 껐습니다 (아침 브리핑은 그대로)"); }
+      catch (e) { el.checked = !on; showToast("저장하지 못했습니다: " + (e.message || e)); }
+    }
     // ---- v1.10 통화 업무 바로 등록 ----
     function renderCallAuto(st) {
       const el = document.getElementById("callauto-on");
@@ -2950,7 +2966,7 @@
       } else {
         excludes = []; renderExcludes();
       }
-      renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings); renderWorkRoom(d.settings); renderCallAuto(d.settings); renderOrg(d.org);
+      renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings); renderWorkRoom(d.settings); renderCallAuto(d.settings); renderAlertOn(d.settings); renderOrg(d.org);
       renderCollectors(d.collectors || []);
       if (d.chat) { cloudChat = d.chat; renderCloudChat(); }
       if (d.integratedByDate) {
