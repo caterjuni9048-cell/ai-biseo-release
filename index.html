@@ -358,6 +358,15 @@
     .tl-who { font-size: 14px; font-weight: 700; color: var(--subtext); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tl-line { grid-column: 2 / 5; font-size: 16px; color: var(--text); line-height: 1.45; word-break: break-word; }
     .tl-line.fallback { color: var(--subtext); }
+    .ds-box { border: 1px solid var(--border, #e5e7eb); border-radius: 14px; padding: 12px; margin: 4px 0 12px; background: rgba(99,102,241,0.05); }
+    .ds-head { font-weight: 800; font-size: 17px; margin: 6px 0; }
+    .ds-cnt { font-size: 14px; color: var(--subtext); }
+    .ds-sec { font-weight: 800; font-size: 14px; margin: 10px 0 4px; color: var(--subtext); }
+    .ds-grp { padding: 6px 0; border-top: 1px dashed var(--border, #e5e7eb); }
+    .ds-who { font-weight: 800; }
+    .ds-line { font-size: 15px; margin-left: 8px; }
+    .ds-stale { margin: 8px 0; font-size: 14px; color: #92400e; }
+    .ds-meta { font-size: 13px; color: var(--subtext); margin-top: 8px; }
     .tl-chip { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; background: #e5e7eb; color: #374151; }
     .tl-chip.wait { background: #fef3c7; color: #92400e; }
     .tl-chip.ok { background: #dcfce7; color: #166534; }
@@ -1016,7 +1025,9 @@
             <button class="btn btn-sm" id="tl-today-btn" onclick="moveTimeline(0)">오늘로</button>
             <button class="chip-btn active" data-tlf="biz" onclick="setTimelineFilter(false)">업무만</button>
             <button class="chip-btn" data-tlf="all" onclick="setTimelineFilter(true)">전부</button>
+            <button class="btn btn-sm btn-primary" id="ds-btn" onclick="toggleDaySum()">📝 하루 요약</button>
           </div>
+          <div class="ds-box" id="ds-box" style="display:none;"></div>
           <div class="tl-sum" id="tl-sum"></div>
           <div id="tl-list"></div>
         </div>
@@ -1196,6 +1207,16 @@
           <div class="card-title">🔔 업무 알림 (휴대폰 알림)</div>
           <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="alert-on" checked onchange="saveAlertOn()" /> 업무로 판단된 문자·카톡·통화가 오면 바로 알림 받기</label>
           <div class="muted" style="font-size:14px;">AI가 업무로 판단해 승인 대기에 올리거나 바로 등록한 건만 알립니다(광고·개인 연락은 알리지 않음). 보통 받은 뒤 1~2분 안에 옵니다. 한꺼번에 4건 이상이면 알림 1개로 묶습니다. 수집 앱 1.9.0 이상이 필요합니다.</div>
+        </div>
+
+        <div class="card cloud-only block" id="eve-card">
+          <div class="card-title">🌙 저녁 하루 정리 (휴대폰 알림)</div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span>매일</span>
+            <select id="eve-time" class="input" style="width:auto;"></select>
+            <button class="btn btn-sm btn-primary" onclick="saveEve()">시각 저장</button>
+          </div>
+          <div class="muted" style="font-size:14px;margin-top:6px;">매일(주말 포함) 이 시각에 오늘 하루 연락을 거래처별로 정리해 알려 줍니다. 끌 수 없습니다. 알림을 누르면 [📝 하루 요약]이 열립니다. 휴대폰 반영은 최대 1시간 걸립니다. 수집 앱 1.10.0 이상이 필요합니다.</div>
         </div>
 
         <div class="card cloud-only block" id="callauto-card">
@@ -1932,6 +1953,7 @@
       try { const r = await Store.dayTimeline(d); if (seq !== tlSeq) return; tlData = r; }
       catch (e) { if (seq !== tlSeq) return; tlData = null; sumEl.textContent = ""; listEl.innerHTML = `<div class="muted">불러오지 못했습니다 (인터넷 연결 확인)</div>`; return; }
       renderTimeline();
+      if (dsOpen) { if (!dsData || dsData.day !== d) loadDaySum(); else renderDaySum(); }   // v1.16
     }
     function renderTimeline() {
       const listEl = document.getElementById("tl-list"), sumEl = document.getElementById("tl-sum");
@@ -1952,6 +1974,81 @@
           + `<span class="tl-who">${f.who}${f.dur ? ` (${f.dur})` : ""}${many}</span><span class="tl-chip ${chip[1]}">${chip[0]}</span>`
           + `<div class="tl-line${g.fallback ? " fallback" : ""}">${line || "(내용 없음)"}</div></summary><div class="tl-body">${body}</div></details>`;
       }).join("");
+    }
+
+    // ---- v1.16 하루 요약 (저장본 보기 · 만들기 · 다시 요약). 저녁 알림과 같은 요약 ----
+    let dsOpen = false, dsSeq = 0, dsBusy = false, dsData = null;
+    const DS_CHIP = { "진행": ["진행", ""], "완료": ["✓ 완료", "ok"], "변경": ["↻ 변경", "chg"], "취소": ["✕ 취소", "no"], "문의": ["? 문의", "wait"] };
+    function toggleDaySum(force) {
+      dsOpen = force === true ? true : !dsOpen;
+      document.getElementById("ds-box").style.display = dsOpen ? "" : "none";
+      document.getElementById("ds-btn").textContent = dsOpen ? "📝 요약 닫기" : "📝 하루 요약";
+      if (dsOpen) loadDaySum();
+    }
+    function dsNew() {   // 저장 뒤 새 연락 (타임라인 목록 기준, 숨김만 생긴 건 아님)
+      if (!dsData || !tlData || tlData.day !== dsData.day) return 0;
+      const newer = tlData.items.filter(i => i.ms > dsData.lastMs).length;
+      return Math.max(newer, tlData.items.length - dsData.msgCount, 0);
+    }
+    async function loadDaySum() {
+      const box = document.getElementById("ds-box"), d = tlDate || todayStr();
+      if (!CLOUD()) { box.innerHTML = `<div class="muted">로그인하면 하루 요약을 볼 수 있습니다</div>`; return; }
+      const seq = ++dsSeq;
+      if (!dsData || dsData.day !== d) box.innerHTML = `<div class="muted">불러오는 중…</div>`;
+      try { const r = await Store.daySummary(d); if (seq !== dsSeq) return; dsData = r || { day: d, none: true }; }
+      catch (e) { if (seq !== dsSeq) return; box.innerHTML = `<div class="muted">불러오지 못했습니다 (인터넷 연결 확인)</div>`; return; }
+      renderDaySum();
+    }
+    function renderDaySum() {
+      const box = document.getElementById("ds-box"), d = tlDate || todayStr();
+      if (!dsData || dsData.day !== d) return;
+      if (dsData.none) {
+        box.innerHTML = `<div class="muted">이날 요약이 아직 없습니다. 누르면 AI가 이날 업무 연락을 거래처별로 정리합니다.</div>`
+          + `<div class="btn-row"><button class="btn btn-sm btn-primary" id="ds-make" onclick="makeDaySum(false)" ${dsBusy ? "disabled" : ""}>${dsBusy ? "요약하는 중…" : "요약 만들기"}</button></div>`;
+        return;
+      }
+      const s = dsData, c = s.counts, n = dsNew();
+      const sec = (title, xs) => xs.length ? `<div class="ds-sec">${title}</div>` + xs.map(x => `<div class="ds-line">• ${x}</div>`).join("") : "";
+      box.innerHTML = `<div class="ds-cnt">📞 통화 ${c.call} · 💛 카톡 ${c.kakao} · 💬 문자 ${c.sms} · 📤 보냄 ${c.sent} | ✓ 등록 ${c.reg} · ⏳ 대기 ${c.wait}</div>`
+        + `<div class="ds-head">${s.headline}</div>`
+        + sec("바뀐 것", s.changes)
+        + (s.groups.length ? `<div class="ds-sec">거래처별</div>` + s.groups.map(g => {
+            const ch = DS_CHIP[g.state] || DS_CHIP["진행"];
+            return `<div class="ds-grp"><span class="ds-who">${g.who}</span> <span class="tl-chip ${ch[1]}">${ch[0]}</span>` + g.lines.map(l => `<div class="ds-line">${l}</div>`).join("") + `</div>`;
+          }).join("") : "")
+        + sec("남은 일", s.todo)
+        + (n ? `<div class="ds-stale" id="ds-stale">요약한 뒤 새 연락 ${n}건이 있습니다</div>` : "")
+        + `<div class="ds-meta">${s.date === d ? "" : s.date.slice(5).replace("-", "/") + " "}${s.time} 요약 · 연락 ${s.msgCount}건 기준</div>`
+        + `<div class="btn-row"><button class="btn btn-sm" id="ds-redo" onclick="makeDaySum(true)" ${dsBusy ? "disabled" : ""}>${dsBusy ? "요약하는 중…" : "🔄 다시 요약"}</button></div>`;
+    }
+    async function makeDaySum(force) {
+      if (dsBusy) return;
+      const d = tlDate || todayStr();
+      dsBusy = true; renderDaySum();
+      try { const r = await Store.makeDaySummary(d, force); if ((tlDate || todayStr()) === d) dsData = r; showToast("하루 요약을 만들었습니다"); }
+      catch (e) { showToast("요약하지 못했습니다: " + (e.message || e)); }
+      finally { dsBusy = false; renderDaySum(); }
+    }
+    function openDaySumFromLink() {   // 저녁 알림을 누르면 #daysum → 업무 탭·타임라인·오늘·요약
+      try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
+      switchScreen("work");
+      setWorkPeriod("timeline");
+      toggleDaySum(true);
+    }
+    let dsLinkPending = location.hash === "#daysum";
+    window.addEventListener("hashchange", () => { if (location.hash === "#daysum") { if (CLOUD()) openDaySumFromLink(); else dsLinkPending = true; } });
+    // ---- v1.16 저녁 하루 정리 시각 ----
+    function renderEve(st) {
+      const sel = document.getElementById("eve-time"); if (!sel) return;
+      if (!sel.options.length) for (let h = 15; h <= 23; h++) for (const m of ["00", "30"]) sel.add(new Option(`${h}:${m}`, `${h}:${m}`));
+      const t = st && /^(1[5-9]|2[0-3]):[0-5][05]$/.test(st.eve_time || "") && st.eve_time <= "23:30" ? st.eve_time : "18:30";
+      if (![...sel.options].some(o => o.value === t)) sel.add(new Option(t, t));
+      sel.value = t;
+    }
+    async function saveEve() {
+      const v = document.getElementById("eve-time").value;
+      try { await Store.saveSettingsChecked({ eve_time: v }); showToast(`저장했습니다: 매일 ${v}`); }
+      catch (e) { showToast("저장하지 못했습니다: " + (e.message || e)); }
     }
 
     // ---- v1.12 업무 칸: 상태 / 공장 / 회사 + 제품·도착일시·도착지·인수자·참조사항 (빈 칸은 안 보임) ----
@@ -2966,7 +3063,8 @@
       } else {
         excludes = []; renderExcludes();
       }
-      renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings); renderWorkRoom(d.settings); renderCallAuto(d.settings); renderAlertOn(d.settings); renderOrg(d.org);
+      renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings); renderWorkRoom(d.settings); renderCallAuto(d.settings); renderAlertOn(d.settings); renderEve(d.settings); renderOrg(d.org);
+      if (dsLinkPending) { dsLinkPending = false; setTimeout(openDaySumFromLink, 0); }   // v1.16 저녁 알림에서 열림
       renderCollectors(d.collectors || []);
       if (d.chat) { cloudChat = d.chat; renderCloudChat(); }
       if (d.integratedByDate) {

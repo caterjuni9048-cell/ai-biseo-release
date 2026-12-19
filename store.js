@@ -249,6 +249,23 @@
             raw: { title: String(i.title || ""), final: String(i.final || ""), date: String(i.date || "") } }))   // raw = 입력칸 값(.value로만 넣음)
         : items.map(i => ({ conv: esc(i.conv || ""), summary: esc(i.summary || ""), business: !!i.business })) };
   }
+  // v1.16 하루 요약 글은 모두 escape, 숫자는 숫자만
+  function cleanDaySum(d) {
+    const sm = d.summary && typeof d.summary === "object" ? d.summary : {};
+    const strs = (x, n) => (Array.isArray(x) ? x : []).filter(v => typeof v === "string").slice(0, n).map(v => esc(v));
+    const ST = ["진행", "완료", "변경", "취소", "문의"];
+    const c = d.counts && typeof d.counts === "object" ? d.counts : {};
+    const num = k => (Number.isFinite(Number(c[k])) ? Number(c[k]) : 0);
+    return {
+      day: String(d.day || "").slice(0, 10), headline: esc(sm.headline || ""),
+      groups: (Array.isArray(sm.groups) ? sm.groups : []).filter(g => g && typeof g.who === "string").slice(0, 15)
+        .map(g => ({ who: esc(g.who), state: ST.includes(g.state) ? g.state : "진행", lines: strs(g.lines, 3) })),
+      todo: strs(sm.todo, 8), changes: strs(sm.changes, 6),
+      counts: { call: num("call"), kakao: num("kakao"), sms: num("sms"), sent: num("sent"), reg: num("reg"), wait: num("wait") },
+      msgCount: Number(d.msg_count) || 0, lastMs: d.last_msg_at ? Date.parse(d.last_msg_at) || 0 : 0,
+      time: d.updated_at ? kst(d.updated_at).time : "", date: d.updated_at ? kst(d.updated_at).date : ""
+    };
+  }
   const Store = {
     enabled,
     get user() { return user; },
@@ -424,6 +441,22 @@
     },
     async hiddenCounts() { return (await rpc("hidden_counts", {})) || {}; },
     // v1.14 하루 타임라인: 읽기만(다시 불러오기를 부르지 않음). 글은 모두 escape
+    // v1.16 하루 요약: 저장본은 RLS로 읽기(AI 없음), 만들기·다시 요약은 서버
+    async daySummary(d) {
+      if (!sb || !user) throw new Error("로그인 필요");
+      const { data, error } = await sb.from("day_summaries").select("day,summary,counts,msg_count,last_msg_at,updated_at").eq("day", d).maybeSingle();
+      if (error) throw new Error(friendly(error));
+      return data ? cleanDaySum(data) : null;
+    },
+    async makeDaySummary(d, force) {
+      const { data } = await sb.auth.getSession();
+      const res = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/day-summary", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session && data.session.access_token) }, body: JSON.stringify({ date: d, force: !!force })
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "요약 실패");
+      return cleanDaySum(j);
+    },
     async dayTimeline(d) {
       if (!sb || !user) throw new Error("로그인 필요");
       if (!navigator.onLine) throw new Error("오프라인");
