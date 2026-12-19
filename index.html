@@ -676,6 +676,8 @@
       gap: 8px;
       margin-top: 10px;
     }
+    .input-row .input { min-width: 0; }   /* v1.22.1 좁은 화면에서 🎤 버튼이 밖으로 밀리지 않게 */
+    .input-row > .btn { flex-shrink: 0; white-space: nowrap; }
 
     .input {
       flex: 1;
