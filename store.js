@@ -20,6 +20,8 @@
     if (x && typeof x === "object") DET_KEYS.forEach(k => { const v = x[k]; if (typeof v === "string" && v.trim()) o[k] = v.trim().slice(0, 200); });
     return o;
   }
+  // v1.17 통화 건별 요약: 문자열만, 5개, 80자, escape
+  function cleanPts(x) { return (Array.isArray(x) ? x : []).filter(v => typeof v === "string" && v.trim()).slice(0, 5).map(v => esc(Array.from(v.trim()).slice(0, 80).join(""))); }
   function detEsc(x) { const o = detRaw(x), e = {}; Object.keys(o).forEach(k => { e[k] = esc(o[k]); }); return e; }
   const SRC = { sms: ["문자", "💬"], kakao: ["카톡", "💛"], call: ["통화", "📞"], chat: ["AI 대화", "🤖"] };
   function src(s) { return SRC[s] || ["기타", "📌"]; }
@@ -95,7 +97,7 @@
       const k = kst(m.sent_at);
       const who = m.outgoing ? "나 → " + (m.source === "kakao" ? (m.room || m.sender || "") : (m.sender || ""))   // v1.8 내가 보낸 것
         : m.source === "kakao" ? (m.room ? m.room + " · " : "") + (m.sender || "") : (m.sender || "");
-      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), source: m.source, outgoing: !!m.outgoing, room: esc(m.room || m.sender || ""), roomKey: normRoom(m.room || "") };   // v1.9 roomKey = 비교용(화면에 안 씀)
+      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), points: m.source === "call" ? cleanPts(m.points) : [], source: m.source, outgoing: !!m.outgoing, room: esc(m.room || m.sender || ""), roomKey: normRoom(m.room || "") };   // v1.9 roomKey = 비교용(화면에 안 씀)
     });
     out.settings = d.settings || null;
     // v1.12 공장·회사 목록 (글은 escape)
@@ -145,7 +147,7 @@
       const [p, t, r, s, v, c, ch] = await Promise.all([
         sb.from("proposals").select("*").is("hidden_at", null).order("created_at", { ascending: false }).limit(500),
         sb.from("tasks").select("*").is("hidden_at", null).order("task_date", { ascending: true }).limit(2000),
-        sb.from("raw_messages").select("id,source,sender,room,body,sent_at,outgoing").is("hidden_at", null).gte("sent_at", since).order("sent_at", { ascending: false }).limit(500),
+        sb.from("raw_messages").select("id,source,sender,room,body,sent_at,outgoing,points").is("hidden_at", null).gte("sent_at", since).order("sent_at", { ascending: false }).limit(500),
         sb.from("settings").select("*").maybeSingle(),
         sb.from("devices").select("id,name,kind,blocked,last_seen").order("created_at", { ascending: false }).limit(50),
         sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200),
@@ -457,6 +459,18 @@
       if (!res.ok) throw new Error(j.error || "요약 실패");
       return cleanDaySum(j);
     },
+    // v1.17 통화 나/상대 다시 구분·원래대로 (서버가 처리. 카드·업무는 안 바뀜)
+    async relabel(id, restore) {
+      if (!sb || !user) throw new Error("로그인 필요");
+      const { data } = await sb.auth.getSession();
+      const res = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/relabel", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session && data.session.access_token) }, body: JSON.stringify({ id, restore: !!restore })
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "다시 구분 실패");
+      scheduleReload();
+      return { body: esc(j.body || ""), points: cleanPts(j.points), hasOrig: j.has_orig === true, mode: String(j.mode || "") };
+    },
     async dayTimeline(d) {
       if (!sb || !user) throw new Error("로그인 필요");
       if (!navigator.onLine) throw new Error("오프라인");
@@ -473,7 +487,8 @@
           id: x.id, source: x.source, ch: src(x.source)[0], icon: src(x.source)[1], time: kst(x.sent_at).time, ms: Date.parse(x.sent_at) || 0,
           who: esc(who), conv: x.source + "|" + (x.outgoing ? "o" : "i") + "|" + convId, outgoing: !!x.outgoing,
           dur: esc(x.dur || ""), line: esc(x.line || ""), lineAi: !!x.line_ai, biz: x.biz === true ? true : x.biz === false ? false : null,
-          state: STATES.includes(x.state) ? x.state : "기록", body: esc(x.body || "")
+          state: STATES.includes(x.state) ? x.state : "기록", body: esc(x.body || ""),
+          points: cleanPts(x.points), hasOrig: x.has_orig === true   // v1.17 통화 건별 요약·처음 글 있음
         };
       });
       return { day: d, more: !!(data && data.more), items };

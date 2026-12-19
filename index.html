@@ -859,11 +859,18 @@
       /* v1.5 */
     .done-group-title { margin: 14px 0 4px; font-weight: 800; color: var(--muted, #6b7280); font-size: 14px; }
     .work-chips { margin-bottom: 8px; }
+    .wg-icon { margin-right: 4px; } .in-sub { font-size: 12px; font-weight: 800; padding: 1px 6px; border-radius: 999px; background: #fef9c3; color: #854d0e; margin-right: 4px; }
+    .pts { margin: 6px 0 8px; padding: 8px 10px 8px 12px; border-radius: 10px; background: #eef2ff; color: #1e1b4b; }
+    .pts-title { font-size: 13px; font-weight: 800; margin-bottom: 4px; } .pts-line { display: flex; gap: 6px; font-size: 15px; line-height: 1.45; padding: 2px 0; }
+    .pts-n { font-weight: 800; flex: none; } .relabel-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 2px; }
     .cat-group-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; margin: 14px 0 6px; padding: 6px 12px; border-radius: 14px;
       box-shadow: inset 0 -3px 0 rgba(0,0,0,.06), 0 3px 8px rgba(80,120,200,.12); }
     .cat-group-title.cat-출고 { background: #fee2e2; color: #b91c1c; }
     .cat-group-title.cat-생산 { background: #dbeafe; color: #1d4ed8; }
     .cat-group-title.cat-기타 { background: #dcfce7; color: #15803d; }
+    .cat-group-title.wg-생산 { background: #dbeafe; color: #1d4ed8; } .cat-group-title.wg-출고 { background: #fee2e2; color: #b91c1c; }
+    .cat-group-title.wg-입고 { background: #fef9c3; color: #854d0e; border: 1px solid #eab308; } .cat-group-title.wg-배차 { background: #ede9fe; color: #6d28d9; }
+    .cat-group-title.wg-기타 { background: #dcfce7; color: #15803d; }
     .cat-group-title.cat-원료입고, .cat-group-title.cat-액상입고, .cat-group-title.cat-지대입고 { background: #fef9c3; color: #854d0e; border: 1px solid #eab308; }
     .cat-select.cat-원료입고, .cat-select.cat-액상입고, .cat-select.cat-지대입고 { color: #854d0e; border-color: #eab308; }
     .cat-select { font-size: 13px; font-weight: 700; border-radius: 999px; padding: 2px 6px; border: 1px solid var(--border); background: #fff; margin-left: 4px; }
@@ -1069,11 +1076,11 @@
             </div>
             <div class="filter-row work-chips" id="work-cat-chips">
               <button class="chip-btn active" data-wcat="all" onclick="setWorkFilter('cat','all')">모든 종류</button>
+              <button class="chip-btn cat-make" data-wcat="생산" onclick="setWorkFilter('cat','생산')">🏭 생산</button>
               <button class="chip-btn cat-out" data-wcat="출고" onclick="setWorkFilter('cat','출고')">🚚 출고</button>
               <button class="chip-btn cat-in" data-wcat="원료입고" onclick="setWorkFilter('cat','원료입고')">🧪 원료 입고</button>
               <button class="chip-btn cat-in" data-wcat="액상입고" onclick="setWorkFilter('cat','액상입고')">💧 액상 입고</button>
               <button class="chip-btn cat-in" data-wcat="지대입고" onclick="setWorkFilter('cat','지대입고')">📦 지대 입고</button>
-              <button class="chip-btn cat-make" data-wcat="생산" onclick="setWorkFilter('cat','생산')">🏭 생산</button>
               <button class="chip-btn cat-etc" data-wcat="기타" onclick="setWorkFilter('cat','기타')">📌 기타</button>
             </div>
             <div id="approved-work-list"></div>
@@ -1565,13 +1572,14 @@
         return;
       }
 
-      box.innerHTML = pendingProposals.map(p => `
+      let lastG = null;
+      box.innerHTML = sortWork(pendingProposals, propGK).map(p => { const g = propGK(p).group; const head = g !== lastG ? groupTitle(g, pendingProposals.filter(x => propGK(x).group === g).length) : ""; lastG = g; return head + `
         <div class="proposal-item">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
             <strong>${p.icon} ${p.channel} · ${p.vendor}</strong>
             <span class="badge badge-type">${p.type}</span>
           </div>
-          <div style="font-weight:800; font-size:17px;">${p.summary}</div>
+          <div style="font-weight:800; font-size:17px;">${fmtSum(p.summary)}</div>
           ${detailsHtml(p.details, p.category || (p.target && p.target.category))}
           <div class="muted">날짜: ${p.date || "없음"}${p.ai ? " · 정리: " + p.ai : ""}</div>
           ${p.caseTitle ? `<div class="muted">🔗 통합: ${p.caseTitle} (단계 ${p.caseSteps}개)</div>` : ""}
@@ -1582,7 +1590,7 @@
           </div>` : ""}
           ${p.sameDay && p.sameDay.length ? `<div class="same-day-warn">⚠ 같은 날 같은 거래처 업무: ${p.sameDay.map(t => `${t.vendor} · ${t.summary}${t.direct ? " (직접 등록)" : ""}`).join(" / ")}</div>` : ""}
           ${CLOUD() ? `<div class="cat-pick">종류 ${catPickSelect("pc-" + p.id, propCatValue(p), `setPropCat(${idArg(p.id)}, this.value)`)}</div>` : ""}
-          <div id="p-orig-${p.id}" class="origin-box">${talkHtml(p.origin)}</div>
+          <div id="p-orig-${p.id}" class="origin-box">${foldedOriginHtml(p.origin)}</div>
           <div class="btn-row">
             <button class="btn btn-sm" onclick="togglePOrigin(${idArg(p.id)})">원문</button>
             ${p.unsure && CLOUD() ? `<button class="btn btn-sm" onclick="reprocessProposal(${idArg(p.id)})">다시 처리</button>` : ""}
@@ -1591,7 +1599,7 @@
             <button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button>
           </div>
         </div>
-      `).join("");
+      `; }).join("");
     }
 
     function togglePendingBox() {
@@ -1955,6 +1963,32 @@
       renderTimeline();
       if (dsOpen) { if (!dsData || dsData.day !== d) loadDaySum(); else renderDaySum(); }   // v1.16
     }
+    // ---- v1.17 통화 건별 요약(줄마다 한 건) · 나/상대 다시 구분 · 원래대로 ----
+    function ptsHtml(pts) {
+      if (!Array.isArray(pts) || !pts.length) return "";
+      return `<div class="pts"><div class="pts-title">📋 통화 건별 요약</div>` + pts.map((x, n) => `<div class="pts-line"><span class="pts-n">${"①②③④⑤"[n] || n + 1}</span><span>${x}</span></div>`).join("") + `</div>`;
+    }
+    let relabelBusy = false;
+    function relabelBtns(i) {
+      if (!CLOUD()) return "";
+      return `<div class="relabel-row"><button class="btn btn-sm" data-relabel="${i.id}" onclick="relabelCall(${idArg(i.id)}, false)">🔄 나/상대 다시 구분</button>`
+        + (i.hasOrig ? `<button class="btn btn-sm" data-relabel-undo="${i.id}" onclick="relabelCall(${idArg(i.id)}, true)">↩ 원래대로</button>` : "") + `</div>`;
+    }
+    async function relabelCall(id, restore) {
+      if (relabelBusy) return;
+      relabelBusy = true;
+      document.querySelectorAll(`[data-relabel="${id}"],[data-relabel-undo="${id}"]`).forEach(b => { b.disabled = true; if (b.dataset.relabel && !restore) b.textContent = "⏳ 다시 구분 중…"; });
+      try {
+        const r = await Store.relabel(id, restore);
+        const it = tlData && tlData.items.find(x => x.id === id);
+        if (it) { it.body = r.body; it.points = r.points; it.hasOrig = r.hasOrig; }
+        const am = archiveLogs.find(x => x.id === id);
+        if (am) { am.text = r.body; am.points = r.points; }
+        renderTimeline(); if (document.getElementById("archive-grouped-list")) renderArchive();
+        showToast(restore ? "처음 받아쓴 글로 되돌렸습니다" : r.mode === "split" ? "나/상대를 확신하지 못해 화자1/화자2로 표시했습니다" : r.mode === "stage1" ? "AI가 판단하지 못해 그대로 두었습니다" : "나/상대를 다시 구분했습니다");
+      } catch (e) { showToast(e.message || "다시 구분 실패"); renderTimeline(); }
+      finally { relabelBusy = false; }
+    }
     function renderTimeline() {
       const listEl = document.getElementById("tl-list"), sumEl = document.getElementById("tl-sum");
       if (!tlData) return;
@@ -1963,17 +1997,19 @@
       const gc = f => gs.filter(f).length;
       sumEl.innerHTML = `📞 통화 ${cnt("call")} · 💛 카톡 ${cnt("kakao")} · 💬 문자 ${cnt("sms")}<br>⏳ 승인 대기 ${gc(g => g.state === "대기")} · ✓ 업무 등록 ${gc(g => g.state === "등록")} · 카드 없음 ${gc(g => TL_RANK[g.state] >= 5 && !g.hideable)}`
         + (tlData.more ? `<br>⚠ 하루 400개까지만 보입니다` : "");
+      const openIds = new Set([...listEl.querySelectorAll("details.tl-row[open]")].map(d => d.dataset.tl));   // v1.17 다시 그려도 펼친 줄 유지
       const shown = tlAll ? gs : gs.filter(g => !g.hideable);
       if (!shown.length) { listEl.innerHTML = `<div class="muted">${its.length ? "업무 연락이 없습니다 ([전부]를 누르면 모두 보입니다)" : "이날 연락이 없습니다"}</div>`; return; }
       listEl.innerHTML = shown.map(g => {
         const f = g.first, chip = TL_CHIP[g.state] || TL_CHIP["기록"];
         const many = g.items.length > 1 ? ` (${g.items.length})` : "";
         const line = g.lines.slice(0, 2).join(" · ") + (g.lines.length > 2 ? ` 외 ${g.lines.length - 2}` : "");
-        const body = g.items.map(i => `${g.items.length > 1 ? `<div class="tl-sub">${i.time}${i.line ? " · " + i.line : ""}</div>` : ""}${talkHtml(i.body)}`).join("");
+        const body = g.items.map(i => `${g.items.length > 1 ? `<div class="tl-sub">${i.time}${i.line ? " · " + i.line : ""}</div>` : ""}${i.source === "call" ? ptsHtml(i.points) : ""}${talkHtml(i.body)}${i.source === "call" ? relabelBtns(i) : ""}`).join("");
         return `<details class="tl-row" data-tl="${f.id}"><summary><span class="tl-time">${f.time}</span><span>${f.icon}</span>`
           + `<span class="tl-who">${f.who}${f.dur ? ` (${f.dur})` : ""}${many}</span><span class="tl-chip ${chip[1]}">${chip[0]}</span>`
           + `<div class="tl-line${g.fallback ? " fallback" : ""}">${line || "(내용 없음)"}</div></summary><div class="tl-body">${body}</div></details>`;
       }).join("");
+      listEl.querySelectorAll("details.tl-row").forEach(d => { if (openIds.has(d.dataset.tl)) d.open = true; });
     }
 
     // ---- v1.16 하루 요약 (저장본 보기 · 만들기 · 다시 요약). 저녁 알림과 같은 요약 ----
@@ -2066,7 +2102,7 @@
       return `<div class="det-box">${head.length ? `<div class="det-head">${head.join('<span class="det-sep">/</span>')}</div>` : ""}${lines}</div>`;
     }
     function taskBodyHtml(t) {
-      if (!hasDetails(t.details)) return `<div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${t.summary}</div>`;
+      if (!hasDetails(t.details)) return `<div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${fmtSum(t.summary)}</div>`;
       const ch = String(t.summary).split("\n").filter(x => x.startsWith("🔄 변경:"));
       return `<div class="${t.done ? "todo-done" : ""}">${detailsHtml(t.details, t.category)}</div>`
         + ch.map(x => `<div class="det-change">${x}</div>`).join("")
@@ -2108,21 +2144,97 @@
         <div class="todo-row">
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div style="flex:1;">
-            <div style="font-weight:800;"><span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="muted" style="font-weight:400;">· ${t.date}</span>${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</div>
+            <div style="font-weight:800;">${t.done ? `<span class="wg-icon" title="${taskGK(t).group}">${WG_ICON[taskGK(t).group]}</span>` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="muted" style="font-weight:400;">· ${t.date}</span>${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</div>
             ${taskBodyHtml(t)}
           </div>
           ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 고치기</button><button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
         </div>
       `;
-      const groups = CATS.map(c => [c, open.filter(t => (t.category || "기타") === c)]).filter(g => g[1].length);
-      listEl.innerHTML = groups.map(([c, ts]) => `<div class="cat-group-title cat-${c}">${CAT_ICON[c]} ${catLabel(c)} ${ts.length}건</div>` + ts.map(row).join("")).join("") +
-        (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + closed.map(row).join("") : "");
+      // v1.17 생산 → 출고 → 입고 → 배차 → 기타 묶음, 묶음 안은 (입고 종류) → 날짜 → 도착일시 → 거래처
+      const sorted = sortWork(open, taskGK);
+      const groups = WGROUPS.map(g => [g, sorted.filter(t => taskGK(t).group === g)]).filter(g => g[1].length);
+      listEl.innerHTML = groups.map(([g, ts]) => groupTitle(g, ts.length) + ts.map(row).join("")).join("") +
+        (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + sortWork(closed, taskGK).map(row).join("") : "");
     }
 
     const CATS = ["출고", "원료입고", "액상입고", "지대입고", "생산", "기타"];   // v1.11 입고 3가지
     const CAT_ICON = { "출고": "🚚", "원료입고": "🧪", "액상입고": "💧", "지대입고": "📦", "생산": "🏭", "기타": "📌" };
     const CAT_LABEL = { "원료입고": "원료 입고", "액상입고": "액상 입고", "지대입고": "지대 입고" };
     function catLabel(c) { return CAT_LABEL[c] || c; }
+    // ---- v1.17 업무 묶기: 생산 → 출고 → 입고(원료→액상→지대) → 배차 → 기타. 배차(표시 또는 "배차:"로 시작)는 종류보다 먼저 ----
+    const WGROUPS = ["생산", "출고", "입고", "배차", "기타"];
+    const WG_ICON = { "생산": "🏭", "출고": "🚚", "입고": "📥", "배차": "🚛", "기타": "📌" };
+    const IN_SUB = { "원료입고": 0, "액상입고": 1, "지대입고": 2 };
+    function unesc(x) { return String(x || "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&"); }
+    function isDispatch(tag, text) { return tag === "배차" || /^\s*배차\s*[:：]/.test(unesc(text)); }
+    function groupOf(cat, tag, text) {
+      if (isDispatch(tag, text)) return "배차";
+      const c = CATS.includes(cat) ? cat : "기타";
+      return c === "생산" ? "생산" : c === "출고" ? "출고" : c in IN_SUB ? "입고" : "기타";
+    }
+    // 도착일시 칸 → 비교용 숫자(월일·시각). 못 읽으면 맨 뒤
+    function arriveKey(a) {
+      const t = unesc(a); if (!t) return 99999999;
+      const md = t.match(/(\d{1,2})\s*[\/.월-]\s*(\d{1,2})/), hm = t.match(/(오전|오후|새벽|아침|저녁|밤)?\s*(\d{1,2})\s*(?:시|:)\s*(\d{1,2})?/);
+      let h = hm ? +hm[2] : 99, m = hm && hm[3] ? +hm[3] : 0;
+      if (hm && /오후|저녁|밤/.test(hm[1] || "") && h < 12) h += 12;
+      return (md ? (+md[1]) * 100 + (+md[2]) : 9999) * 10000 + (hm ? h * 100 + m : 9999);
+    }
+    function workKey(x) {   // x: {group, cat, date, arrive, vendor}
+      return [WGROUPS.indexOf(x.group), x.group === "입고" ? (IN_SUB[x.cat] ?? 3) : 0, x.date || "9999-99-99", arriveKey(x.arrive), unesc(x.vendor)];
+    }
+    function cmpKey(a, b) {
+      for (let i = 0; i < a.length; i++) {
+        if (a[i] === b[i]) continue;
+        if (typeof a[i] === "number") return a[i] - b[i];
+        return String(a[i]).localeCompare(String(b[i]), "ko");
+      }
+      return 0;
+    }
+    const taskGK = t => ({ group: groupOf(t.category, t.tag, t.rawContent || t.summary), cat: t.category, date: t.date, arrive: t.details && t.details.arrive, vendor: t.vendor });
+    const propGK = p => ({ group: groupOf(p.category || (p.target && p.target.category), p.tag, p.raw ? p.raw.summary : p.summary), cat: p.category || (p.target && p.target.category), date: p.date, arrive: p.details && p.details.arrive, vendor: p.vendor });
+    function sortWork(list, gk) { return list.map(x => [workKey(gk(x)), x]).sort((a, b) => cmpKey(a[0], b[0])).map(e => e[1]); }
+    function groupTitle(g, n) { return `<div class="cat-group-title wg-${g}">${WG_ICON[g]} ${g} ${n}건</div>`; }
+    function inSubBadge(c) { return c in IN_SUB ? `<span class="in-sub">${catLabel(c).replace(" 입고", "")}</span> ` : ""; }
+    // v1.17 통화 요약 ①②③ → 건마다 줄 바꿈 (글은 이미 escape된 상태)
+    function fmtSum(s) { const t = String(s || ""); return /①/.test(t) ? t.replace(/\s*([②③④⑤⑥⑦⑧⑨])/g, "<br>$1") : t; }
+    // v1.17 원문에서 같은 대화의 거의 같은 글(조금씩 고쳐 다시 보낸 글)은 마지막 것만 보이고 앞의 것은 접음
+    function simText(a, b) {
+      // 숫자(수량·날짜·시각)가 하나라도 다르면 다른 글. 목록 번호 "2)"·"3)"만 무시 (제미나이 조건)
+      const nums = x => (unesc(x).replace(/(^|\s)\d{1,2}\)/g, " ").match(/\d+/g) || []).join(",");
+      if (nums(a) !== nums(b)) return false;
+      const n = x => unesc(x).replace(/^\s*(나|상대)\s*[:：]/, "").replace(/(^|\s)\d{1,2}\)/g, " ").replace(/[\s\p{P}\p{S}]/gu, "");
+      const x = n(a), y = n(b); if (!x || !y) return false;
+      const L = Math.max(x.length, y.length); if (L < 20) return x === y;
+      let p = 0; while (p < x.length && p < y.length && x[p] === y[p]) p++;
+      let q = 0; while (q < x.length - p && q < y.length - p && x[x.length - 1 - q] === y[y.length - 1 - q]) q++;
+      return Math.min(p + q, Math.min(x.length, y.length)) / L >= 0.9;
+    }
+    function foldSimilar(text) {
+      const HEAD = /^\s*\[(카톡|문자)([^\]]*?)\s(\d{2}-\d{2})\s(\d{2}):(\d{2})\]\s?(.*)$/;
+      const ents = [];
+      String(text || "").split("\n").forEach(l => {
+        const m = l.match(HEAD);
+        if (m || !ents.length) ents.push({ head: l, key: m ? m[1] + m[2] : null, t: m ? +m[4] * 60 + +m[5] : 0, md: m ? m[3] : "", body: m ? m[6] : l, extra: [] });
+        else ents[ents.length - 1].extra.push(l);
+      });
+      const out = [];
+      ents.forEach(e => {
+        const prev = out[out.length - 1];
+        const body = [e.body, ...e.extra].join("\n");
+        if (prev && e.key && prev.key === e.key && prev.md === e.md && e.t - prev.t <= 30 && e.t >= prev.t && simText(prev.bodyAll, body)) {
+          e.folded = (prev.folded || 1) + 1; e.hidden = [...(prev.hidden || []), prev]; out[out.length - 1] = e;
+        } else out.push(e);
+        e.bodyAll = body;
+      });
+      const txt = x => x.head + (x.extra.length ? "\n" + x.extra.join("\n") : "");
+      const hidden = out.flatMap(e => e.hidden || []).map(txt);
+      return { text: out.map(e => (e.folded ? e.head.replace(/\]\s?/, `] (비슷하게 고친 글 ${e.folded}개 중 마지막) `) : e.head) + (e.extra.length ? "\n" + e.extra.join("\n") : "")).join("\n"), hidden };
+    }
+    function foldedOriginHtml(text) {   // 접은 앞 판은 [고친 앞 글 N개 보기]로 펼쳐 볼 수 있음
+      const f = foldSimilar(text);
+      return talkHtml(f.text) + (f.hidden.length ? `<details class="det-orig fold-more"><summary>고친 앞 글 ${f.hidden.length}개 보기</summary>${talkHtml(f.hidden.join("\n"))}</details>` : "");
+    }
     const SRC_ICON = { kakao: "💛", call: "📞", sms: "💬", direct: "✍️" };
     const SRC_NAME = { kakao: "카톡", call: "통화", sms: "문자", direct: "직접 입력" };
     // v1.7.1: 칩 여러 개 함께 켜기 (빈 목록 = 전체). 이 기기에 쉼표 목록으로 기억, 예전 값("all"·"kakao")도 읽음
@@ -2513,7 +2625,7 @@
           date: m.date,
           vendor: m.vendor,
           text: m.source === "call" ? m.text : `${m.time} · ${m.text}`,
-          talk: m.source === "call", time: m.time, src: m.source, hk: "msg", hid: m.id,
+          talk: m.source === "call", time: m.time, src: m.source, hk: "msg", hid: m.id, points: m.points || [],
           otherRoom: !!(m.outgoing && m.source === "kakao" && workRoom && m.roomKey !== Store.normRoom(workRoom)),   // v1.9 업무 정리방 아닌 보낸 카톡(숨김)
           canRestore: false
         });
@@ -2577,7 +2689,7 @@
               <strong>${archiveSelecting && entry.hid && CLOUD() ? `<input type="checkbox" class="arch-chk" data-k="${entry.hk}" data-id="${entry.hid}" ${archiveSel.has(entry.hk + ":" + entry.hid) ? "checked" : ""} onchange="toggleArchSel(this)" style="width:20px;height:20px;vertical-align:middle;margin-right:6px;">` : ""}${entry.icon} ${entry.kind} · ${entry.vendor}</strong>
               <span style="display:flex;gap:6px;">${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${idArg(entry.rejectId)})">복구</button>` : ""}${entry.hid && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm del-btn arch-del" title="지우기" onclick="hideItems([{ k: '${entry.hk}', id: '${entry.hid}' }])">🗑</button>` : ""}</span>
             </div>
-            <div style="margin-top:4px;">${entry.talk ? `<div class="muted">${entry.time}</div>` + talkHtml(entry.text) : entry.text}</div>
+            <div style="margin-top:4px;">${entry.talk ? `<div class="muted">${entry.time}</div>` + ptsHtml(entry.points) + talkHtml(entry.text) : entry.text}</div>
           </div>
         `).join("")}
       `).join("");
@@ -2703,11 +2815,11 @@
       document.getElementById("home-archive").textContent = archiveLogs.length + "건";
       document.getElementById("home-version").textContent = "v" + APP_VERSION;
       document.getElementById("home-pending-list").innerHTML = pendingProposals.length
-        ? pendingProposals.slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong>${p.icon} ${p.vendor}</strong><div>${p.summary}</div><div class="muted">${p.date}</div></div>
+        ? sortWork(pendingProposals, propGK).slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong>${WG_ICON[propGK(p).group]} ${p.icon} ${p.vendor}</strong><div>${fmtSum(p.summary)}</div><div class="muted">${p.date}</div></div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">${approveButtons(p)}<button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button></div></div>`).join("")
         : `<div class="muted">승인 대기 없음</div>`;
       document.getElementById("home-today-list").innerHTML = todays.length
-        ? todays.map(t => homeRow(`<strong>${t.vendor}</strong> ${t.done ? "<s>" + t.summary + "</s>" : t.summary}`, t.done ? "완료" : "")).join("")
+        ? sortWork(todays, taskGK).map(t => homeRow(`${WG_ICON[taskGK(t).group]} <strong>${t.vendor}</strong> ${t.done ? "<s>" + fmtSum(t.summary) + "</s>" : fmtSum(t.summary)}`, t.done ? "완료" : "")).join("")
         : `<div class="muted">오늘 업무 없음</div>`;
       document.getElementById("home-merged-list").innerHTML = merged.length
         ? merged.slice(0, 2).map(m => homeRow(`<div class="muted">${m.title}</div><strong>${m.finalText}</strong>`)).join("")
