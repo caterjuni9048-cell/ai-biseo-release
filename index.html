@@ -885,6 +885,9 @@
     .dispatch-badge { display: inline-block; font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: #ef4444; color: #fff; vertical-align: middle; }
     .cat-pick { margin: 6px 0 2px; font-size: 14px; font-weight: 700; color: var(--subtext); }
     .cat-select.cat-자동 { color: #374151; }
+    .cat-select.cat-배차 { color: #6d28d9; border-color: #c4b5fd; } .cat-select.cat-custom { color: #0f766e; border-color: #5eead4; }
+    .chip-btn.cat-disp.active { background: #7c3aed; border-color: #7c3aed; }
+    .cat-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
     .cat-select.cat-출고 { color: #b91c1c; border-color: #fca5a5; } .cat-select.cat-생산 { color: #1d4ed8; border-color: #93c5fd; } .cat-select.cat-기타 { color: #15803d; border-color: #86efac; }
     .src-icon { font-size: 15px; margin-right: 2px; }
     .chip-btn.cat-out.active { background: #ef4444; border-color: #ef4444; } .chip-btn.cat-make.active { background: #3b82f6; border-color: #3b82f6; } .chip-btn.cat-etc.active { background: #22c55e; border-color: #22c55e; }
@@ -1089,6 +1092,7 @@
               <button class="chip-btn cat-in" data-wcat="원료입고" onclick="setWorkFilter('cat','원료입고')">🧪 원료 입고</button>
               <button class="chip-btn cat-in" data-wcat="액상입고" onclick="setWorkFilter('cat','액상입고')">💧 액상 입고</button>
               <button class="chip-btn cat-in" data-wcat="지대입고" onclick="setWorkFilter('cat','지대입고')">📦 지대 입고</button>
+              <button class="chip-btn cat-disp" data-wcat="배차" onclick="setWorkFilter('cat','배차')">🚛 배차</button>
               <button class="chip-btn cat-etc" data-wcat="기타" onclick="setWorkFilter('cat','기타')">📌 기타</button>
             </div>
             <div id="approved-work-list"></div>
@@ -1414,6 +1418,17 @@
   </div>
 
   <!-- v1.18 하루 요약 고치기 창 -->
+  <div id="cat-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-title">✏️ 업무 종류 직접 입력</div>
+      <div class="muted" style="font-size:14px;">10자까지. 넣은 종류는 목록에 남아 다음에도 고를 수 있습니다.</div>
+      <input type="text" id="cat-input" class="input" maxlength="10" placeholder="예: 샘플 발송" onkeydown="if(event.key==='Enter')saveCustomCat()" />
+      <div id="cat-err" class="dse-err"></div>
+      <div class="btn-row"><button class="btn btn-primary" id="cat-save" onclick="saveCustomCat()">저장</button><button class="btn" id="cat-cancel" onclick="closeCatModal(null)">취소</button></div>
+      <div class="muted" style="margin-top:10px;">넣어 둔 종류 (누르면 고름 · 빼기는 목록에서만 뺌)</div>
+      <div id="cat-list"></div>
+    </div>
+  </div>
   <div id="ds-edit-modal" class="modal-backdrop">
     <div class="modal-box">
       <div class="card-title">✏️ 하루 요약 고치기</div>
@@ -1620,7 +1635,7 @@
             <div class="muted">같은 일이 바뀐 것이면 [기존 업무 고치기], 다른 일이면 [새 업무로 추가]를 누르세요.${p.target.direct ? " 직접 등록한 업무는 날짜만 바뀌고, 적어 둔 내용은 그대로 두고 아래에 변경 내용이 붙습니다." : ""}</div>
           </div>` : ""}
           ${p.sameDay && p.sameDay.length ? `<div class="same-day-warn">⚠ 같은 날 같은 거래처 업무: ${p.sameDay.map(t => `${t.vendor} · ${t.summary}${t.direct ? " (직접 등록)" : ""}`).join(" / ")}</div>` : ""}
-          ${CLOUD() ? `<div class="cat-pick">종류 ${catPickSelect("pc-" + p.id, propCatValue(p), `setPropCat(${idArg(p.id)}, this.value)`)}</div>` : ""}
+          ${CLOUD() ? `<div class="cat-pick">종류 ${catPickSelect("pc-" + p.id, propCatValue(p), `setPropCat(${idArg(p.id)}, v)`)}</div>` : ""}
           <div id="p-orig-${p.id}" class="origin-box">${foldedOriginHtml(p.origin)}</div>
           <div class="btn-row">
             <button class="btn btn-sm" onclick="togglePOrigin(${idArg(p.id)})">원문</button>
@@ -1696,12 +1711,11 @@
     const propCatPick = {};   // 제안 id → 준이 고른 값 (다시 그려도 유지)
     function propCatValue(p) { return propCatPick[p.id] || p.category || (p.target && p.target.category) || "자동"; }
     function setPropCat(id, v) { propCatPick[id] = v; }
-    function catPickSelect(elId, val, onchange) {
-      return `<select id="${elId}" class="cat-select cat-${val}" aria-label="업무 종류" onchange="this.className='cat-select cat-'+this.value;${onchange || ""}">`
-        + ["자동", ...CATS].map(x => `<option value="${x}" ${x === val ? "selected" : ""}>${x === "자동" ? "자동(AI)" : catLabel(x)}</option>`).join("") + `</select>`;
+    function catPickSelect(elId, val, act) {   // v1.19: act는 고른 값 v를 씀
+      return catSelectHtml(`id="${elId}"`, val, true, act);
     }
     async function applyPickedCategory(taskId, cat) {   // 등록 뒤 고른 종류 저장 (자동이면 그대로)
-      if (!taskId || !CATS.includes(cat)) return true;
+      if (!taskId || !cat || cat === "자동" || !catValid(cat)) return true;
       try { await Store.setCategory(taskId, cat); return true; }
       catch (e) { showToast("등록은 됐고 종류 저장은 실패했습니다. 목록에서 종류를 다시 바꿔 주세요"); return false; }
     }
@@ -1715,7 +1729,7 @@
         try { taskId = await Store.approve(id, null, null, null, m, p.target ? p.target.id : null); } catch (e) { return; }
         delete propCatPick[id];
         if (await applyPickedCategory(taskId, cat))
-          showToast((m === "update" ? "기존 업무를 고쳤습니다" : (p.target ? "새 업무로 추가했습니다" : "업무 일정에 등록했습니다")) + (CATS.includes(cat) ? ` (종류: ${cat})` : ""));
+          showToast((m === "update" ? "기존 업무를 고쳤습니다" : (p.target ? "새 업무로 추가했습니다" : "업무 일정에 등록했습니다")) + (cat && cat !== "자동" ? ` (종류: ${cat})` : ""));
         return;
       }
       addTaskToCalendar(p.vendor, p.summary, p.date);
@@ -1804,8 +1818,7 @@
       document.getElementById("edit-date").value = t.date;
       const row = document.getElementById("edit-cat-row");
       row.style.display = "";
-      const c = CATS.includes(t.category) ? t.category : "기타";
-      row.querySelector("span").innerHTML = `<select id="edit-cat" class="cat-select cat-${c}" aria-label="업무 종류" onchange="this.className='cat-select cat-'+this.value">${CATS.map(x => `<option value="${x}" ${x === c ? "selected" : ""}>${catLabel(x)}</option>`).join("")}</select>`;
+      row.querySelector("span").innerHTML = catSelectHtml('id="edit-cat"', t.category || "기타", false, "");   // v1.19 배차·직접 입력
       document.getElementById("edit-modal").classList.add("open");
     }
 
@@ -1828,7 +1841,7 @@
         if (ctx.mode === "task") {
           if (!s) { showToast("업무 내용을 적어 주세요"); return; }
           if (!d) { showToast("날짜를 골라 주세요"); return; }
-          const ce = document.getElementById("edit-cat"), cat = ce && CATS.includes(ce.value) ? ce.value : null;
+          const ce = document.getElementById("edit-cat"), cat = ce && catValid(ce.value) ? ce.value : null;
           const b = ctx.before, det = readDetForm();
           if (d === b.date && v === b.vendor.trim() && s === b.content.trim() && (cat || b.category) === b.category && sameDet(det, b.details)) { closeEditModal(); showToast("바뀐 내용이 없습니다"); return; }
           try {
@@ -1846,7 +1859,7 @@
             const taskId = await Store.approve(ctx.id, v, s, d, m, p && p.target ? p.target.id : null);
             delete propCatPick[ctx.id];
             if (await applyPickedCategory(taskId, cat))
-              showToast((m === "update" ? "수정한 내용으로 기존 업무를 고쳤습니다" : "수정한 내용으로 등록했습니다") + (CATS.includes(cat) ? ` (종류: ${cat})` : ""));
+              showToast((m === "update" ? "수정한 내용으로 기존 업무를 고쳤습니다" : "수정한 내용으로 등록했습니다") + (cat && cat !== "자동" && cat !== "__custom__" ? ` (종류: ${cat})` : ""));
           } else if (ctx.mode === "chatConfirm") {
             showToast("AI 대화 내용은 AI에게 고칠 내용을 다시 말해 주세요"); // v1.4: 카드는 서버만 만듦
           }
@@ -2228,7 +2241,7 @@
     function telHref(ph) { const n = String(ph || "").replace(/[^0-9+]/g, ""); return n.length >= 7 ? "tel:" + n : ""; }
     function detailsHtml(d, cat) {   // d 글은 store에서 escape됨
       if (!hasDetails(d)) return "";
-      const head = [CATS.includes(cat) ? catLabel(cat) : "", d.factory ? d.factory + " 공장" : "", d.company || ""].filter(Boolean);
+      const head = [cat && cat !== "자동" && catValid(cat) ? catLabel(cat) : "", d.factory ? d.factory + " 공장" : "", d.company || ""].filter(Boolean);
       const lines = DET_LINES.map(([k, name]) => {
         let v = d[k] || "";
         if (k === "receiver" && d.phone) { const h = telHref(d.phone); v = (v ? v + " " : "") + (h ? `<a href="${h}">${d.phone}</a>` : d.phone); }
@@ -2267,7 +2280,8 @@
       // v1.6: 출처(카톡·통화·문자·직접)·종류(출고·생산·기타) 칩
       syncWorkChips();
       const all = list.length;
-      list = list.filter(t => (!workSrc.length || workSrc.includes(t.source || "direct")) && (!workCat.length || workCat.includes(t.category || "기타")));
+      list = list.filter(t => (!workSrc.length || workSrc.includes(t.source || "direct"))
+        && (!workCat.length || workCat.includes(catKey(t.category || "기타")) || (workCat.includes("배차") && isDispatch(t.tag, t.rawContent || t.summary))));   // v1.19 배차 칩 = 종류 배차 + 배차 표시
       if (list.length === 0) {
         listEl.innerHTML = `<div class="muted" style="padding:16px 0; text-align:center;">${all ? "고른 칩에 맞는 업무가 없습니다." : "등록된 업무가 없습니다."}</div>`;
         return;
@@ -2292,10 +2306,76 @@
         (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + sortWork(closed, taskGK).map(row).join("") : "");
     }
 
-    const CATS = ["출고", "원료입고", "액상입고", "지대입고", "생산", "기타"];   // v1.11 입고 3가지
-    const CAT_ICON = { "출고": "🚚", "원료입고": "🧪", "액상입고": "💧", "지대입고": "📦", "생산": "🏭", "기타": "📌" };
+    const CATS = ["출고", "원료입고", "액상입고", "지대입고", "생산", "배차", "기타"];   // v1.11 입고 3가지 / v1.19 배차
+    const CAT_ICON = { "출고": "🚚", "원료입고": "🧪", "액상입고": "💧", "지대입고": "📦", "생산": "🏭", "배차": "🚛", "기타": "📌" };
+    // ---- v1.19 준이 직접 넣는 종류 (settings.custom_cats, DB가 같은 규칙으로 한 번 더 검사) ----
+    let customCats = [];
+    function catValid(c) { return typeof c === "string" && c.length > 0 && c === c.trim() && Array.from(c).length <= 10 && !/[\u0000-\u001f\u007f<>"'&`\u3131-\u318E]/.test(c); }
+    function allCats() { return [...CATS, ...customCats.filter(x => catValid(x) && !CATS.includes(x))]; }
+    function catCls(c) { return c === "자동" || CATS.includes(c) ? c : "custom"; }
+    function catKey(c) { return CATS.includes(c) ? c : "기타"; }   // 칩 거르기·묶기: 직접 넣은 종류 = 기타
+    function catOptions(val, withAuto) {
+      const list = [...(withAuto ? ["자동"] : []), ...allCats()];
+      if (val && !list.includes(val) && catValid(val)) list.push(val);   // 목록에서 뺀 종류라도 지금 값이면 보임
+      return list.map(x => `<option value="${x}" ${x === val ? "selected" : ""}>${x === "자동" ? "자동(AI)" : catLabel(x)}</option>`).join("")
+        + `<option value="__custom__">✏️ 직접 입력…</option>`;
+    }
+    /** 종류 고르기 칸. act = 고른 값 v로 할 일(JS 글) */
+    function catSelectHtml(idAttr, val, withAuto, act) {
+      const v = val === "자동" || catValid(val) ? val : (withAuto ? "자동" : "기타");
+      return `<select ${idAttr} class="cat-select cat-${catCls(v)}" data-prev="${v}" aria-label="업무 종류" onchange="onCatChange(this, function (v) { ${act || ""} })">${catOptions(v, withAuto)}</select>`;
+    }
+    function onCatChange(sel, apply) {
+      const set = v => { sel.value = v; sel.dataset.prev = v; sel.className = "cat-select cat-" + catCls(v); apply(v); };
+      if (sel.value !== "__custom__") { set(sel.value); return; }
+      openCatModal(name => {
+        if (!name) { sel.value = sel.dataset.prev; return; }
+        if (![...sel.options].some(o => o.value === name)) { const o = document.createElement("option"); o.value = name; o.textContent = name; sel.insertBefore(o, sel.querySelector('option[value="__custom__"]')); }
+        set(name);
+      });
+    }
+    let catModalCb = null;
+    function openCatModal(cb) {
+      catModalCb = cb;
+      document.getElementById("cat-input").value = ""; document.getElementById("cat-err").textContent = "";
+      renderCatList();
+      document.getElementById("cat-modal").classList.add("open");
+      setTimeout(() => document.getElementById("cat-input").focus(), 50);
+    }
+    function closeCatModal(name) {
+      document.getElementById("cat-modal").classList.remove("open");
+      const cb = catModalCb; catModalCb = null; if (cb) cb(name || null);
+    }
+    function renderCatList() {
+      const box = document.getElementById("cat-list");
+      const mine = customCats.filter(catValid);
+      box.innerHTML = mine.length ? mine.map(x => `<div class="cat-item"><button class="chip-btn" onclick="pickCustomCat('${x}')">${catLabel(x)}</button><button class="btn btn-sm" onclick="removeCustomCat('${x}')">빼기</button></div>`).join("")
+        : `<div class="muted">아직 넣어 둔 종류가 없습니다.</div>`;
+    }
+    function pickCustomCat(x) { if (catValid(x)) closeCatModal(x); }
+    async function saveCustomCat() {
+      const err = document.getElementById("cat-err");
+      const name = document.getElementById("cat-input").value.replace(/\s+/g, " ").trim();
+      if (!name) { err.textContent = "종류 이름을 적어 주세요"; return; }
+      if (/[\u3131-\u318E]/.test(name)) { err.textContent = "덜 쳐진 글자가 있습니다. 고친 뒤 저장해 주세요"; return; }
+      if (!catValid(name)) { err.textContent = "10자까지, < > \" ' & ` 없이 적어 주세요"; return; }
+      if (!CATS.includes(name) && !customCats.includes(name)) {
+        if (customCats.length >= 20) showToast("넣어 둔 종류는 20개까지라 목록엔 남기지 않았습니다");
+        else {
+          const next = [...customCats, name];
+          try { await Store.saveSettingsChecked({ custom_cats: next }); customCats = next; }
+          catch (e) { showToast("목록 저장은 실패했습니다: " + ((e && e.message) || "")); }
+        }
+      }
+      closeCatModal(name);
+    }
+    async function removeCustomCat(x) {
+      const next = customCats.filter(y => y !== x);
+      try { await Store.saveSettingsChecked({ custom_cats: next }); customCats = next; renderCatList(); showToast(`'${x}'을(를) 목록에서 뺐습니다 (그 종류인 업무는 그대로)`); }
+      catch (e) { showToast("목록에서 빼지 못했습니다: " + ((e && e.message) || "")); }
+    }
     const CAT_LABEL = { "원료입고": "원료 입고", "액상입고": "액상 입고", "지대입고": "지대 입고" };
-    function catLabel(c) { return CAT_LABEL[c] || c; }
+    function catLabel(c) { return CAT_LABEL[c] || Store.esc(c); }
     // ---- v1.17 업무 묶기: 생산 → 출고 → 입고(원료→액상→지대) → 배차 → 기타. 배차(표시 또는 "배차:"로 시작)는 종류보다 먼저 ----
     const WGROUPS = ["생산", "출고", "입고", "배차", "기타"];
     const WG_ICON = { "생산": "🏭", "출고": "🚚", "입고": "📥", "배차": "🚛", "기타": "📌" };
@@ -2303,7 +2383,7 @@
     function unesc(x) { return String(x || "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&"); }
     function isDispatch(tag, text) { return tag === "배차" || /^\s*배차\s*[:：]/.test(unesc(text)); }
     function groupOf(cat, tag, text) {
-      if (isDispatch(tag, text)) return "배차";
+      if (isDispatch(tag, text) || cat === "배차") return "배차";   // v1.19 종류 '배차'도
       const c = CATS.includes(cat) ? cat : "기타";
       return c === "생산" ? "생산" : c === "출고" ? "출고" : c in IN_SUB ? "입고" : "기타";
     }
@@ -2395,8 +2475,7 @@
       renderWorkList();
     }
     function catSelect(t) {
-      const c = t.category || "기타";
-      return ` <select class="cat-select cat-${c}" aria-label="업무 종류" onchange="changeCategory(${idArg(t.id)}, this.value)">${CATS.map(x => `<option value="${x}" ${x === c ? "selected" : ""}>${catLabel(x)}</option>`).join("")}</select>`;
+      return " " + catSelectHtml("", t.category || "기타", false, `changeCategory(${idArg(t.id)}, v)`);
     }
     async function changeCategory(id, c) {
       try { await Store.setCategory(id, c); showToast(`종류를 '${c}'(으)로 바꿨습니다`); } catch (e) { renderWorkList(); }
@@ -2989,7 +3068,7 @@
         } else if (m.items.length) {
           const pickable = m.status === "대기";
           const rows = m.items.map((it, i) => `<div class="confirm-row"><span class="badge badge-type">${ACT[it.type] || "?"}</span> ${it.before ? it.before + " → " : ""}<strong>${it.after}</strong>`
-            + (pickable && (it.type || "add") === "add" ? ` <span class="cat-pick">종류 ${catPickSelect(`cc-${m.id}-${i}`, chatCatPick[m.id + ":" + i] || "자동", `chatCatPick['${m.id}:${i}']=this.value`)}</span>` : "") + `</div>`).join("");
+            + (pickable && (it.type || "add") === "add" ? ` <span class="cat-pick">종류 ${catPickSelect(`cc-${m.id}-${i}`, chatCatPick[m.id + ":" + i] || "자동", `chatCatPick['${m.id}:${i}']=v`)}</span>` : "") + `</div>`).join("");
           const st = m.status === "대기"
             ? `<div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm btn-primary" onclick="confirmChatCard('${m.id}', this)">등록</button><button class="btn btn-sm" onclick="dismissChatCard('${m.id}')">취소</button></div>`
             : `<div class="msg-meta">${m.status === "등록" ? "✅ 반영 완료" : m.status === "취소" ? "취소됨 (반영 안 함)" : ""}</div>`;
@@ -3048,7 +3127,7 @@
     async function confirmChatCard(id, btn) {
       if (btn) btn.disabled = true;
       const m = cloudChat.find(x => x.id === id);
-      const cats = m ? m.items.map((it, i) => (it.type || "add") === "add" && CATS.includes(chatCatPick[id + ":" + i]) ? chatCatPick[id + ":" + i] : null) : [];
+      const cats = m ? m.items.map((it, i) => (it.type || "add") === "add" && catValid(chatCatPick[id + ":" + i]) ? chatCatPick[id + ":" + i] : null) : [];
       try { const n = await Store.confirmChat(id, cats); showToast(`${n}건을 업무 일정에 반영했습니다`); }
       catch (e) { if (btn) btn.disabled = false; }
     }
@@ -3306,6 +3385,7 @@
         document.querySelectorAll("input[name=aiSelect]").forEach(r => { r.checked = r.value === name; });
         changeAI(name, true);
         excludes = Array.isArray(d.settings.excludes) ? d.settings.excludes.map(x => Store.esc(x)) : [];
+        customCats = Array.isArray(d.settings.custom_cats) ? d.settings.custom_cats.filter(catValid).slice(0, 20) : [];   // v1.19
         renderExcludes();
       } else {
         excludes = []; renderExcludes();

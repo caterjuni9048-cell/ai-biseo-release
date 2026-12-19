@@ -7,7 +7,9 @@
   const enabled = !!(CFG.supabaseUrl && CFG.anonKey && window.supabase);
   let sb = null, user = null, channel = null, online = navigator.onLine, lastSync = null;
   let reloadTimer = null;
-  const CATS_ALL = ["출고", "원료입고", "액상입고", "지대입고", "생산", "기타"];   // v1.11 업무 종류
+  const CATS_ALL = ["출고", "원료입고", "액상입고", "지대입고", "생산", "배차", "기타"];   // v1.11 업무 종류 / v1.19 배차
+  // v1.19 준이 직접 넣은 종류도 받음(DB cat_ok와 같은 규칙)
+  const catOk = c => typeof c === "string" && c.length > 0 && c === c.trim() && Array.from(c).length <= 10 && !/[\u0000-\u001f\u007f<>"'&`\u3131-\u318E]/.test(c);
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -59,7 +61,7 @@
     const taskById = {}; liveTasks.forEach(t => { taskById[t.id] = t; });
     const vnorm = v => String(v || "").replace(/\([^)]*\)/g, "").replace(/[^0-9A-Za-z가-힣]/g, "").toLowerCase();
     const tgt = t => ({ id: t.id, date: day(t.task_date), vendor: esc(t.vendor || ""), summary: esc(t.content), done: !!t.done,
-      category: CATS_ALL.includes(t.category) ? t.category : null, direct: (t.origin || "자동") === "직접" });
+      category: catOk(t.category) ? t.category : null, direct: (t.origin || "자동") === "직접" });
     const targetOf = p => (p.case_id && caseTarget[p.case_id]) ? tgt(caseTarget[p.case_id])
       : (p.ref_task_id && taskById[p.ref_task_id]) ? tgt(taskById[p.ref_task_id]) : null;
     const sameDayOf = (p, target) => {
@@ -83,7 +85,7 @@
       origin: esc(p.origin_text || "원문 없음"), raw: { vendor: p.vendor || "", summary: p.summary, date: day(p.target_date) },
       unsure: p.status === "미확인",
       isChange: !!(p.case_id && caseHasTask.has(p.case_id)) || !!(p.ref_task_id && taskById[p.ref_task_id]),
-      category: CATS_ALL.includes(p.category) ? p.category : null,   // v1.7.1: AI가 정한 종류(없으면 null)
+      category: catOk(p.category) ? p.category : null,   // v1.7.1: AI가 정한 종류(없으면 null)
       tag: p.tag === "배차" ? "배차" : null,   // v1.7.2 항상 등록할 보낸 사람(배차)
       details: detEsc(p.details),   // v1.12 업무 칸
       target: targetOf(p),
@@ -414,8 +416,8 @@
       return body;
     },
     confirmChat(id, cats) {   // v1.7.1: cats = 항목 순서대로 종류 배열(추가 항목만 쓰임, null = 자동)
-      const ok = Array.isArray(cats) && cats.some(c => CATS_ALL.includes(c));
-      return rpc("confirm_chat", ok ? { p_chat_id: id, p_cats: cats.map(c => CATS_ALL.includes(c) ? c : null) } : { p_chat_id: id });
+      const ok = Array.isArray(cats) && cats.some(c => catOk(c));
+      return rpc("confirm_chat", ok ? { p_chat_id: id, p_cats: cats.map(c => catOk(c) ? c : null) } : { p_chat_id: id });
     },
     pickCandidate(id, idx) { return rpc("pick_candidate", { p_chat_id: id, p_idx: idx }); },
     dismissChat(id) { return rpc("dismiss_chat", { p_chat_id: id }); },
