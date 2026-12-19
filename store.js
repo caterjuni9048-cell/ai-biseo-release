@@ -71,6 +71,7 @@
     out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(p => ({
       id: p.id, channel: p.tag === "배차" ? "배차" : src(p.source)[0], icon: p.tag === "배차" ? "🚚" : src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
       vendor: esc(p.vendor || "미확인"), summary: esc(p.summary), date: day(p.target_date),
+      title: typeof p.title === "string" ? esc(p.title.slice(0, 40)) : "",   // v1.18 에이닷식 한 줄 제목
       origin: esc(p.origin_text || "원문 없음"), raw: { vendor: p.vendor || "", summary: p.summary, date: day(p.target_date) },
       unsure: p.status === "미확인",
       isChange: !!(p.case_id && caseHasTask.has(p.case_id)) || !!(p.ref_task_id && taskById[p.ref_task_id]),
@@ -255,14 +256,20 @@
   function cleanDaySum(d) {
     const sm = d.summary && typeof d.summary === "object" ? d.summary : {};
     const strs = (x, n) => (Array.isArray(x) ? x : []).filter(v => typeof v === "string").slice(0, n).map(v => esc(v));
+    const raws = (x, n) => (Array.isArray(x) ? x : []).filter(v => typeof v === "string").slice(0, n).map(v => v.slice(0, 100));   // v1.18 고치기 창용(escape 안 함, value로만 씀)
     const ST = ["진행", "완료", "변경", "취소", "문의"];
     const c = d.counts && typeof d.counts === "object" ? d.counts : {};
     const num = k => (Number.isFinite(Number(c[k])) ? Number(c[k]) : 0);
     return {
       day: String(d.day || "").slice(0, 10), headline: esc(sm.headline || ""),
-      groups: (Array.isArray(sm.groups) ? sm.groups : []).filter(g => g && typeof g.who === "string").slice(0, 15)
-        .map(g => ({ who: esc(g.who), state: ST.includes(g.state) ? g.state : "진행", lines: strs(g.lines, 3) })),
-      todo: strs(sm.todo, 8), changes: strs(sm.changes, 6),
+      groups: (Array.isArray(sm.groups) ? sm.groups : []).filter(g => g && typeof g.who === "string").slice(0, 20)
+        .map(g => ({ who: esc(g.who), state: ST.includes(g.state) ? g.state : "진행", lines: strs(g.lines, 5) })),
+      todo: strs(sm.todo, 15), changes: strs(sm.changes, 10),
+      raw: { headline: typeof sm.headline === "string" ? sm.headline.slice(0, 120) : "",   // v1.18 고치기 창에 넣을 원래 글
+        groups: (Array.isArray(sm.groups) ? sm.groups : []).filter(g => g && typeof g.who === "string").slice(0, 20)
+          .map(g => ({ who: g.who.slice(0, 30), state: ST.includes(g.state) ? g.state : "진행", lines: raws(g.lines, 5) })),
+        todo: raws(sm.todo, 15), changes: raws(sm.changes, 10) },
+      edited: !!d.edited_at, editedTime: d.edited_at ? kst(d.edited_at).time : "", hasAi: d.has_ai === true || !!d.edited_at,
       counts: { call: num("call"), kakao: num("kakao"), sms: num("sms"), sent: num("sent"), reg: num("reg"), wait: num("wait") },
       msgCount: Number(d.msg_count) || 0, lastMs: d.last_msg_at ? Date.parse(d.last_msg_at) || 0 : 0,
       time: d.updated_at ? kst(d.updated_at).time : "", date: d.updated_at ? kst(d.updated_at).date : ""
@@ -446,18 +453,31 @@
     // v1.16 하루 요약: 저장본은 RLS로 읽기(AI 없음), 만들기·다시 요약은 서버
     async daySummary(d) {
       if (!sb || !user) throw new Error("로그인 필요");
-      const { data, error } = await sb.from("day_summaries").select("day,summary,counts,msg_count,last_msg_at,updated_at").eq("day", d).maybeSingle();
+      const { data, error } = await sb.from("day_summaries").select("day,summary,counts,msg_count,last_msg_at,updated_at,edited_at").eq("day", d).maybeSingle();
       if (error) throw new Error(friendly(error));
       return data ? cleanDaySum(data) : null;
     },
-    async makeDaySummary(d, force) {
+    async makeDaySummary(d, force, discard) {
       const { data } = await sb.auth.getSession();
       const res = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/day-summary", {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session && data.session.access_token) }, body: JSON.stringify({ date: d, force: !!force })
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session && data.session.access_token) }, body: JSON.stringify({ date: d, force: !!force, discard_edit: !!discard })
       });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(j.error || "요약 실패");
+      if (!res.ok) { const e = new Error(j.error || "요약 실패"); e.edited = j.edited === true; throw e; }
       return cleanDaySum(j);
+    },
+    // v1.18 하루 요약 직접 고치기·AI 요약으로 되돌리기 (DB 함수가 본인·형식 검사)
+    async editDaySummary(d, sum) {
+      if (!sb || !user) throw new Error("로그인 필요");
+      const { data, error } = await sb.rpc("edit_day_summary", { p_day: d, p_summary: sum });
+      if (error) throw new Error(friendly(error));
+      return cleanDaySum(data);
+    },
+    async restoreDaySummary(d) {
+      if (!sb || !user) throw new Error("로그인 필요");
+      const { data, error } = await sb.rpc("restore_day_summary", { p_day: d });
+      if (error) throw new Error(friendly(error));
+      return cleanDaySum(data);
     },
     // v1.17 통화 나/상대 다시 구분·원래대로 (서버가 처리. 카드·업무는 안 바뀜)
     async relabel(id, restore) {

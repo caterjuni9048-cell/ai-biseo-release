@@ -367,6 +367,13 @@
     .ds-line { font-size: 15px; margin-left: 8px; }
     .ds-stale { margin: 8px 0; font-size: 14px; color: #92400e; }
     .ds-meta { font-size: 13px; color: var(--subtext); margin-top: 8px; }
+    /* v1.18 하루 요약 고치기 · 카드 제목 */
+    .p-title { font-weight: 800; font-size: 16px; color: #1d4ed8; margin: 2px 0 4px; }
+    .ds-confirm { margin: 8px 0; padding: 10px; border-radius: 10px; background: #fef3c7; color: #92400e; font-size: 14px; }
+    .dse-grp { border: 1px solid var(--border, #e5e7eb); border-radius: 10px; padding: 8px; margin: 8px 0; }
+    .dse-grp-top { display: flex; gap: 6px; align-items: center; }
+    .dse-grp-top input { flex: 1; min-width: 0; }
+    .dse-err { color: #b91c1c; font-size: 14px; margin-top: 8px; min-height: 1em; }
     .tl-chip { font-size: 12px; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; background: #e5e7eb; color: #374151; }
     .tl-chip.wait { background: #fef3c7; color: #92400e; }
     .tl-chip.ok { background: #dcfce7; color: #166534; }
@@ -1405,6 +1412,28 @@
     </div>
   </div>
 
+  <!-- v1.18 하루 요약 고치기 창 -->
+  <div id="ds-edit-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-title">✏️ 하루 요약 고치기</div>
+      <div class="muted" style="font-size:14px;">여러 줄 칸은 한 줄에 한 건씩 적습니다. 빈 줄은 버립니다.</div>
+      <label for="dse-head">총평 (120자까지)</label>
+      <input type="text" id="dse-head" class="input" maxlength="120" style="width:100%;" />
+      <label for="dse-changes">바뀐 것 (10줄까지, 줄마다 100자)</label>
+      <textarea id="dse-changes" class="input" rows="3" style="width:100%;"></textarea>
+      <label>거래처별 (20곳까지, 내용 5줄까지)</label>
+      <div id="dse-groups"></div>
+      <button class="btn btn-sm" id="dse-add" onclick="dseAddGroup()">+ 거래처 추가</button>
+      <label for="dse-todo">남은 일 (15줄까지, 줄마다 100자)</label>
+      <textarea id="dse-todo" class="input" rows="4" style="width:100%;"></textarea>
+      <div class="dse-err" id="dse-err"></div>
+      <div class="btn-row" style="margin-top:16px;">
+        <button class="btn" onclick="closeDsEdit()">닫기</button>
+        <button class="btn btn-primary" id="dse-save" onclick="saveDsEdit()">저장</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     // 가상 예시 데이터
     let pendingProposals = [
@@ -1579,6 +1608,7 @@
             <strong>${p.icon} ${p.channel} · ${p.vendor}</strong>
             <span class="badge badge-type">${p.type}</span>
           </div>
+          ${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}
           <div style="font-weight:800; font-size:17px;">${fmtSum(p.summary)}</div>
           ${detailsHtml(p.details, p.category || (p.target && p.target.category))}
           <div class="muted">날짜: ${p.date || "없음"}${p.ai ? " · 정리: " + p.ai : ""}</div>
@@ -2054,15 +2084,107 @@
           }).join("") : "")
         + sec("남은 일", s.todo)
         + (n ? `<div class="ds-stale" id="ds-stale">요약한 뒤 새 연락 ${n}건이 있습니다</div>` : "")
-        + `<div class="ds-meta">${s.date === d ? "" : s.date.slice(5).replace("-", "/") + " "}${s.time} 요약 · 연락 ${s.msgCount}건 기준</div>`
-        + `<div class="btn-row"><button class="btn btn-sm" id="ds-redo" onclick="makeDaySum(true)" ${dsBusy ? "disabled" : ""}>${dsBusy ? "요약하는 중…" : "🔄 다시 요약"}</button></div>`;
+        + `<div class="ds-meta">${s.date === d ? "" : s.date.slice(5).replace("-", "/") + " "}${s.time} 요약 · 연락 ${s.msgCount}건 기준${s.edited ? ` · ✏️ ${s.editedTime} 직접 고침` : ""}</div>`
+        + (dsAsk ? `<div class="ds-confirm" id="ds-confirm">직접 고친 내용이 지워지고 AI가 다시 요약합니다.<div class="btn-row"><button class="btn btn-sm" id="ds-redo-yes" onclick="makeDaySum(true, true)">지우고 다시 요약</button><button class="btn btn-sm" id="ds-redo-no" onclick="dsAsk=false; renderDaySum()">그만</button></div></div>` : "")
+        + `<div class="btn-row"><button class="btn btn-sm" id="ds-edit" onclick="openDsEdit()" ${dsBusy ? "disabled" : ""}>✏️ 고치기</button>`
+        + `<button class="btn btn-sm" id="ds-redo" onclick="${s.edited ? "dsAsk=true; renderDaySum()" : "makeDaySum(true)"}" ${dsBusy ? "disabled" : ""}>${dsBusy ? "요약하는 중…" : "🔄 다시 요약"}</button>`
+        + (s.edited && s.hasAi ? `<button class="btn btn-sm" id="ds-restore" onclick="restoreDaySum()" ${dsBusy ? "disabled" : ""}>↩ AI 요약으로</button>` : "") + `</div>`;
     }
-    async function makeDaySum(force) {
+    // ---- v1.18 하루 요약 직접 고치기 ----
+    let dsAsk = false, dsEditDay = null;
+    const DSE_ST = ["진행", "완료", "변경", "취소", "문의"];
+    function dseGroupEl(g) {
+      const box = document.createElement("div"); box.className = "dse-grp";
+      const top = document.createElement("div"); top.className = "dse-grp-top";
+      const who = document.createElement("input"); who.type = "text"; who.className = "input dse-who"; who.maxLength = 30; who.placeholder = "거래처·공장 이름"; who.value = g.who || "";
+      const st = document.createElement("select"); st.className = "input dse-st";
+      DSE_ST.forEach(x => st.add(new Option(x, x))); st.value = DSE_ST.includes(g.state) ? g.state : "진행";
+      const del = document.createElement("button"); del.className = "btn btn-sm dse-del"; del.textContent = "빼기"; del.addEventListener("click", () => box.remove());
+      top.append(who, st, del);
+      const lines = document.createElement("textarea"); lines.className = "input dse-lines"; lines.rows = 3; lines.style.width = "100%"; lines.placeholder = "내용 (한 줄에 한 건)";
+      lines.value = (g.lines || []).join("\n");
+      box.append(top, lines);
+      return box;
+    }
+    function dseAddGroup() {
+      const wrap = document.getElementById("dse-groups");
+      if (wrap.children.length >= 20) { document.getElementById("dse-err").textContent = "거래처는 20곳까지입니다"; return; }
+      const el = dseGroupEl({ who: "", state: "진행", lines: [] }); wrap.append(el); el.querySelector(".dse-who").focus();
+    }
+    function openDsEdit() {
+      if (!dsData || dsData.none || dsBusy) return;
+      const r = dsData.raw; dsEditDay = dsData.day; dsAsk = false;
+      document.getElementById("dse-head").value = r.headline;
+      document.getElementById("dse-changes").value = r.changes.join("\n");
+      document.getElementById("dse-todo").value = r.todo.join("\n");
+      const wrap = document.getElementById("dse-groups"); wrap.innerHTML = "";
+      r.groups.forEach(g => wrap.append(dseGroupEl(g)));
+      document.getElementById("dse-err").textContent = "";
+      document.getElementById("dse-save").disabled = false;
+      document.getElementById("ds-edit-modal").classList.add("open");
+    }
+    function closeDsEdit() { document.getElementById("ds-edit-modal").classList.remove("open"); }
+    const dseLines = v => String(v || "").split(/\r?\n/).map(x => x.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim()).filter(Boolean);
+    /** 창 → 저장할 요약. 틀리면 { err } (어느 칸인지) */
+    function dseCollect() {
+      const one = v => String(v || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+      const len = x => Array.from(x).length;
+      const headline = one(document.getElementById("dse-head").value);
+      if (!headline) return { err: "총평을 적어 주세요" };
+      if (len(headline) > 120) return { err: "총평은 120자까지입니다" };
+      const changes = dseLines(document.getElementById("dse-changes").value);
+      if (changes.length > 10) return { err: "바뀐 것은 10줄까지입니다" };
+      if (changes.some(x => len(x) > 100)) return { err: "바뀐 것의 한 줄은 100자까지입니다" };
+      const todo = dseLines(document.getElementById("dse-todo").value);
+      if (todo.length > 15) return { err: "남은 일은 15줄까지입니다" };
+      if (todo.some(x => len(x) > 100)) return { err: "남은 일의 한 줄은 100자까지입니다" };
+      const groups = [];
+      for (const el of document.querySelectorAll("#dse-groups .dse-grp")) {
+        const who = one(el.querySelector(".dse-who").value), lines = dseLines(el.querySelector(".dse-lines").value);
+        if (!who && !lines.length) continue;   // 빈 칸은 버림
+        if (!who) return { err: "거래처 이름이 빈 칸이 있습니다" };
+        if (len(who) > 30) return { err: `거래처 이름 '${who.slice(0, 10)}…'은 30자까지입니다` };
+        if (!lines.length) return { err: `${who}: 내용을 한 줄 이상 적어 주세요` };
+        if (lines.length > 5) return { err: `${who}: 내용은 5줄까지입니다` };
+        if (lines.some(x => len(x) > 100)) return { err: `${who}: 한 줄은 100자까지입니다` };
+        const st = el.querySelector(".dse-st").value;
+        groups.push({ who, state: DSE_ST.includes(st) ? st : "진행", lines });
+      }
+      if (groups.length > 20) return { err: "거래처는 20곳까지입니다" };
+      return { sum: { headline, groups, changes, todo } };
+    }
+    async function saveDsEdit() {
+      const errEl = document.getElementById("dse-err"), btn = document.getElementById("dse-save");
+      const c = dseCollect();
+      if (c.err) { errEl.textContent = c.err; return; }
+      const d = dsEditDay;
+      btn.disabled = true; errEl.textContent = "";
+      try {
+        const r = await Store.editDaySummary(d, c.sum);
+        if ((tlDate || todayStr()) === d) dsData = r;
+        closeDsEdit(); renderDaySum(); showToast("하루 요약을 고쳤습니다");
+      } catch (e) { errEl.textContent = "저장하지 못했습니다: " + (e.message || e); }
+      finally { btn.disabled = false; }
+    }
+    async function restoreDaySum() {
+      if (dsBusy || !dsData) return;
+      const d = dsData.day; dsBusy = true; renderDaySum();
+      try { const r = await Store.restoreDaySummary(d); if ((tlDate || todayStr()) === d) dsData = r; showToast("AI 요약으로 되돌렸습니다"); }
+      catch (e) { showToast("되돌리지 못했습니다: " + (e.message || e)); }
+      finally { dsBusy = false; renderDaySum(); }
+    }
+    async function makeDaySum(force, discard) {
       if (dsBusy) return;
       const d = tlDate || todayStr();
-      dsBusy = true; renderDaySum();
-      try { const r = await Store.makeDaySummary(d, force); if ((tlDate || todayStr()) === d) dsData = r; showToast("하루 요약을 만들었습니다"); }
-      catch (e) { showToast("요약하지 못했습니다: " + (e.message || e)); }
+      dsBusy = true; dsAsk = false; renderDaySum();
+      try {
+        const r = await Store.makeDaySummary(d, force, discard);
+        if ((tlDate || todayStr()) === d) dsData = r;
+        showToast(r.edited ? "직접 고친 요약을 그대로 두었습니다" : "하루 요약을 만들었습니다");
+      } catch (e) {
+        if (e.edited) { dsAsk = true; loadDaySum(); }   // 다른 창에서 고친 경우 → 확인 상자
+        showToast("요약하지 못했습니다: " + (e.message || e));
+      }
       finally { dsBusy = false; renderDaySum(); }
     }
     function openDaySumFromLink() {   // 저녁 알림을 누르면 #daysum → 업무 탭·타임라인·오늘·요약
@@ -2815,7 +2937,7 @@
       document.getElementById("home-archive").textContent = archiveLogs.length + "건";
       document.getElementById("home-version").textContent = "v" + APP_VERSION;
       document.getElementById("home-pending-list").innerHTML = pendingProposals.length
-        ? sortWork(pendingProposals, propGK).slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong>${WG_ICON[propGK(p).group]} ${p.icon} ${p.vendor}</strong><div>${fmtSum(p.summary)}</div><div class="muted">${p.date}</div></div>
+        ? sortWork(pendingProposals, propGK).slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong>${WG_ICON[propGK(p).group]} ${p.icon} ${p.vendor}</strong>${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}<div>${fmtSum(p.summary)}</div><div class="muted">${p.date}</div></div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">${approveButtons(p)}<button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button></div></div>`).join("")
         : `<div class="muted">승인 대기 없음</div>`;
       document.getElementById("home-today-list").innerHTML = todays.length
