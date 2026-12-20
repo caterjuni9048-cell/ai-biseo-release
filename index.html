@@ -922,6 +922,11 @@
     .ai-day { margin: 12px 0 6px; font-weight: 800; font-size: 15px; color: #1d4ed8; }
     .ai-item { background: #ffffff; border: 1px solid #9ca3af; border-left: 5px solid #2563eb; border-radius: 10px; padding: 9px 12px; margin: 0 0 8px; line-height: 1.55; }
     .ai-item-name { font-weight: 800; margin-bottom: 2px; }
+    .fac-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:4px 0; font-weight:700; }
+    .fac-row .fac-sel { width:auto; min-width:150px; padding:4px 8px; font-size:15px; }
+    .fac-row.fac-unk { background:rgba(255,196,0,.16); border-radius:8px; padding:4px 6px; }
+    .fac-warn { color:#b07800; font-size:14px; }
+    .ai-item-no { display:inline-block; font-size:13px; font-weight:800; padding:1px 7px; margin-right:6px; border-radius:8px; background:rgba(120,140,255,.18); color:#5b6cff; white-space:nowrap; vertical-align:1px; }
     .ai-tel { color: #2563eb; text-decoration: underline; font-weight: 700; }
     .talk-bubble { max-width: 82%; padding: 7px 11px; border-radius: 16px; font-size: 15px; line-height: 1.5; color: #1f2937; white-space: pre-wrap; word-break: break-word;
       box-shadow: 0 2px 5px rgba(80,120,200,.12); }
@@ -1671,7 +1676,8 @@
           </div>
           ${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}
           <div style="font-weight:800; font-size:17px;">${fmtSum(p.summary)}</div>
-          ${detailsHtml(p.details, p.category || (p.target && p.target.category))}
+          ${facRowHtml(p)}
+          <div id="pdet-${p.id}">${detailsHtml(propDetNoFac(p), p.category || (p.target && p.target.category))}</div>
           <div class="muted">날짜: ${p.date || "없음"}${p.ai ? " · 정리: " + p.ai : ""}</div>
           ${p.caseTitle ? `<div class="muted">🔗 통합: ${p.caseTitle} (단계 ${p.caseSteps}개)</div>` : ""}
           ${p.target ? `<div class="change-box">
@@ -1756,7 +1762,41 @@
     // v1.7.1: 등록할 때 종류 직접 고르기 (자동 = 지금처럼 AI·글자 추정)
     const propCatPick = {};   // 제안 id → 준이 고른 값 (다시 그려도 유지)
     function propCatValue(p) { return propCatPick[p.id] || p.category || (p.target && p.target.category) || "자동"; }
-    function setPropCat(id, v) { propCatPick[id] = v; const p = pendingProposals.find(x => x.id === id), el = document.getElementById("phead-" + id); if (p && el) el.innerHTML = propHead(p); }   // v1.24 머리줄도 바로
+    function setPropCat(id, v) { propCatPick[id] = v; const p = pendingProposals.find(x => x.id === id), el = document.getElementById("phead-" + id); if (p && el) el.innerHTML = propHead(p); if (p) refreshFacRow(p); }   // v1.24 머리줄도 바로, v1.25 출고 공장 줄
+    // v1.25 승인 대기 출고·배차 카드: 출고 공장 보이기·고르기 (값 = 공장 이름, 미확인 = "")
+    const propFacPick = {};   // 제안 id → 준이 고른 공장 이름(raw). 없으면 AI 값
+    function facNeeded(p) { const c = propHeadCat(p); return c === "출고" || c === "배차"; }
+    function facOptions() { return (orgData.factories || []).map(f => ({ name: f.rawName, label: f.rawName + (f.alias && f.alias.length ? `(${f.alias[0]})` : "") })); }
+    function propFacAi(p) { return p.rawFactory || ""; }   // AI가 읽은 공장(raw). 목록에 없는 이름이어도 그대로 골라 둠(덮어쓰기 막음)
+    function propFacValue(p) { return p.id in propFacPick ? propFacPick[p.id] : propFacAi(p); }
+    function facRowInner(p) {
+      const v = propFacValue(p), opts = facOptions();
+      if (v && !opts.some(o => o.name === v)) opts.push({ name: v, label: v });
+      const sel = `<select class="input fac-sel" id="pf-${p.id}" onchange="setPropFac(${idArg(p.id)}, this.value)"><option value="">미확인</option>`
+        + opts.map(o => `<option value="${escText(o.name)}"${o.name === v ? " selected" : ""}>${escText(o.label)}</option>`).join("") + `</select>`;
+      return `<span class="fac-k">🏭 출고 공장</span>${sel}${v ? "" : `<span class="fac-warn">미확인 — 골라 주세요</span>`}`;
+    }
+    function facRowHtml(p) {
+      return `<div class="fac-row${propFacValue(p) ? "" : " fac-unk"}" id="pfac-${p.id}" style="${facNeeded(p) ? "" : "display:none"}">${facNeeded(p) ? facRowInner(p) : ""}</div>`;
+    }
+    function refreshFacRow(p) {
+      const el = document.getElementById("pfac-" + p.id); if (!el) return;
+      const on = facNeeded(p); el.style.display = on ? "" : "none"; el.innerHTML = on ? facRowInner(p) : "";
+      el.classList.toggle("fac-unk", !propFacValue(p));
+      const db = document.getElementById("pdet-" + p.id); if (db) db.innerHTML = detailsHtml(propDetNoFac(p), p.category || (p.target && p.target.category));
+    }
+    function setPropFac(id, v) { propFacPick[id] = v; const p = pendingProposals.find(x => x.id === id); if (p) refreshFacRow(p); }
+    function propDetNoFac(p) {   // 공장 줄이 보이면 칸 상자 머리에서 공장은 뺌(두 번 안 보이게)
+      if (!p.details || !facNeeded(p)) return p.details;
+      const d = Object.assign({}, p.details); delete d.factory; return d;
+    }
+    async function applyPickedFactory(taskId, p) {   // 승인 뒤 고른 공장 저장(AI 값과 같거나 미확인이면 안 함)
+      if (!(p.id in propFacPick) || !facNeeded(p)) return true;
+      const v = propFacPick[p.id];
+      if (!v || v === propFacAi(p) || !taskId) return true;
+      try { await Store.setTaskFactory(taskId, v); return true; }
+      catch (e) { showToast("등록은 됐고 출고 공장 저장은 실패했습니다. 업무 [고치기]에서 공장을 골라 주세요"); return false; }
+    }
     // v1.24 머리줄 "📞 통화 / 출고 / 한강이앤씨 - 이재화 대표" (글은 store에서 escape됨)
     function escText(x) { return String(x == null ? "" : x).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
     function propHeadCat(p) {
@@ -1788,8 +1828,9 @@
         const cat = propCatValue(p);
         let taskId;
         try { taskId = await Store.approve(id, null, null, null, m, p.target ? p.target.id : null); } catch (e) { return; }
-        delete propCatPick[id];
-        if (await applyPickedCategory(taskId, cat))
+        const facOk = await applyPickedFactory(taskId, p);   // v1.25 (종류보다 먼저: 종류 판단은 고르기 전 값 기준)
+        delete propCatPick[id]; delete propFacPick[id];
+        if (await applyPickedCategory(taskId, cat) && facOk)
           showToast((m === "update" ? "기존 업무를 고쳤습니다" : (p.target ? "새 업무로 추가했습니다" : "업무 일정에 등록했습니다")) + (cat && cat !== "자동" ? ` (종류: ${cat})` : ""));
         return;
       }
@@ -3242,14 +3283,17 @@
     function splitCircled(t) { return String(t || "").replace(/([^\n(])[ \t]*(?=[\u2460-\u2473]\s*\S)/g, "$1\n"); }
     function fmtAiText(text) {
       const lines = splitCircled(text).split("\n");
-      const isItem = l => /^\s*(?:(?:[-•*]|\d{1,2}[.)])\s+|[\u2460-\u2473]\s*)\S/.test(l);
+      const KIND_NO = /^\s*([가-힣A-Za-z]{1,6})\s?(\d{1,2})\)\s+(?=\S)/;   // v1.25 "출고 1) …"
+      const isItem = l => KIND_NO.test(l) || /^\s*(?:(?:[-•*]|\d{1,2}[.)])\s+|[\u2460-\u2473]\s*)\S/.test(l);
       if (!lines.some(isItem)) return text.replace(/\n/g, "<br>");
       let out = "", lastDay = null, para = [];
       const flushPara = () => { if (para.length) out += `<div class="ai-para">${telLinks(para.join("<br>"))}</div>`; para = []; };
       lines.forEach(l => {
         if (!isItem(l)) { if (l.trim()) para.push(l); else flushPara(); return; }   // 날짜 묶음 기준 = 직전에 그린 건의 날짜
         flushPara();
-        let body = l.replace(/^\s*(?:(?:[-•*]|\d{1,2}[.)])\s+|[\u2460-\u2473]\s*)/, "");
+        const kn = l.match(KIND_NO);
+        const kindNo = kn ? `${kn[1]} ${kn[2]}` : "";
+        let body = kn ? l.slice(kn[0].length) : l.replace(/^\s*(?:(?:[-•*]|\d{1,2}[.)])\s+|[\u2460-\u2473]\s*)/, "");
         let dayTxt = "";
         const dm = body.match(/^(\d{1,2}\/\d{1,2})(\([^)\s]{1,3}\))?\s*/);
         if (dm) { dayTxt = dm[1] + (dm[2] || ""); body = body.slice(dm[0].length); }
@@ -3259,7 +3303,8 @@
         const nm = body.match(/^([^:]{1,20}?):\s+(\S[\s\S]*)$/);
         if (nm && !/\d$/.test(nm[1].trim())) { name = nm[1].trim(); body = nm[2]; }
         const bodyHtml = telLinks(body.split(" / ").map(x => x.trim()).filter(Boolean).join("<br>"));
-        out += `<div class="ai-item">${name ? `<div class="ai-item-name">${name}</div>` : ""}<div class="ai-item-body">${bodyHtml}</div></div>`;
+        const noTag = kindNo ? `<span class="ai-item-no">${kindNo}</span>` : "";
+        out += `<div class="ai-item">${name || noTag ? `<div class="ai-item-name">${noTag}${name}</div>` : ""}<div class="ai-item-body">${bodyHtml}</div></div>`;
       });
       flushPara();
       return out;
@@ -3414,14 +3459,29 @@
       document.getElementById("voice-end").style.display = rec ? "" : "none";
     }
     // 읽기 좋게: 12/20 → 12월 20일, (금) 괄호·표시 기호 빼기
-    function sayable(s) {
-      return String(s || "").replace(/[\u2460-\u2473]/g, c => `${c.charCodeAt(0) - 0x245F}번, `).replace(/(^|\n)\s*[-•]\s+/g, "$1")
-        .replace(/(\d{1,2})\/(\d{1,2})/g, (a, m, d) => `${+m}월 ${+d}일`)
-        .replace(/[()[\]{}<>*#_`|]/g, " ").replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, " ").replace(/\s+/g, " ").trim();
+    // v1.25 "-"를 "마이너스"로 읽지 않게: 줄 앞 표시는 줄마다 먼저 지우고, 전화·날짜·범위·"출고 1)"을 말로 바꾼 뒤 남은 - ~ / 는 쉼으로
+    const SAY_MARK = /^\s*[-\u2010-\u2015\u2212\u2022*\u00b7]+\s*/;
+    const SAY_WD = { 월: "월요일", 화: "화요일", 수: "수요일", 목: "목요일", 금: "금요일", 토: "토요일", 일: "일요일" };
+    function sayLine(l) {   // 줄 앞만: 표시 지움, "출고 1)" → "출고 1번,", "1)"·"1." → "1번,"
+      return String(l || "").replace(SAY_MARK, "").replace(/^\s*([가-힣A-Za-z]{1,8})\s?(\d{1,2})\)\s*/, "$1 $2번, ").replace(/^\s*(\d{1,2})[.)]\s+/, "$1번, ");
     }
-    // v1.22 건별: 보여 줄 때는 줄 그대로, 읽을 때만 줄을 이음(끝에 . ? ! 있으면 점 안 붙임)
+    function sayable(s) {
+      let t = String(s || "").split("\n").map(sayLine).join("\n");
+      t = t.replace(/[\u2460-\u2473]/g, c => `${c.charCodeAt(0) - 0x245F}번, `)
+        .replace(/(^|[^\d])(0\d{1,2})[-\s.](\d{3,4})[-\s.](\d{4})(?!\d)/g, "$1$2 $3 $4")  // 전화번호
+        .replace(/(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/g, (a, y, m, d) => `${+m}월 ${+d}일`)
+        .replace(/(^|[^\d\/])(1[0-2]|0?[1-9])\/(3[01]|[12]\d|0?[1-9])(?![\d\/])(?:\s*\(([월화수목금토일])\))?/g, (a, pre, m, d, w) => `${pre}${+m}월 ${+d}일` + (w ? " " + SAY_WD[w] : ""))
+        .replace(/(\d)\s*[~\u301c\uff5e\u2010-\u2015\u2212-]\s*(\d)/g, "$1에서 $2")          // 15~16, 6-7
+        .replace(/(^|[^\d])0(\d)(시|분)/g, "$1$2$3")                                       // 07시 → 7시
+        .replace(/([^\s\d])-(?=[^\s\d])/g, "$1 ")                                          // 회사-사람 → 회사 사람
+        .replace(/\s*[-\u2010-\u2015\u2212~\u301c\uff5e\/]+\s*/g, ", ")                  // 남은 - ~ / 는 쉼
+        .replace(/[()[\]{}<>*#_`|]/g, " ").replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, " ")
+        .replace(/\s+/g, " ").replace(/\s*,\s*(,\s*)+/g, ", ").replace(/\s+([,.])/g, "$1").replace(/^[,\s]+|[,\s]+$/g, "").trim();
+      return t;
+    }
+    // v1.22 건별: 보여 줄 때는 줄 그대로, 읽을 때만 줄을 이음(끝에 . ? ! 있으면 점 안 붙임). v1.25 줄 앞 표시는 잇기 전에 지움
     function ansLines(t) { return splitCircled(String(t || "")).split("\n").map(x => x.trim()).filter(Boolean); }
-    function joinSay(lines) { return lines.map(l => /[.?!。…]$/.test(l) ? l : l + ".").join(" "); }
+    function joinSay(lines) { return lines.map(sayLine).map(l => l.trim()).filter(Boolean).map(l => /[.?!。…]$/.test(l) ? l : l + ".").join(" "); }
     async function vSay(S, text, shown) { if (S.abort) return; voiceUi("🔊 읽는 중…", undefined, shown == null ? text : shown); await VoiceIO.speak(sayable(text)); if (!S.abort) await new Promise(r => setTimeout(r, 400)); }
     // 듣고 받아쓰기. 결과 {text, decision, pick, none}
     async function vListen(S, mode, n, chatId) {

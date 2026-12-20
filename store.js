@@ -166,6 +166,7 @@
       category: catOk(p.category) ? p.category : null,   // v1.7.1: AI가 정한 종류(없으면 null)
       tag: p.tag === "배차" ? "배차" : null,   // v1.7.2 항상 등록할 보낸 사람(배차)
       details: detEsc(p.details),   // v1.12 업무 칸
+      rawFactory: detRaw(p.details).factory || "",   // v1.25 승인 대기 출고 공장(비교·선택용 원래 값)
       target: targetOf(p),
       sameDay: sameDayOf(p, targetOf(p)),
       caseTitle: p.case_id && caseById[p.case_id] ? esc(caseById[p.case_id].title) : "",
@@ -457,6 +458,17 @@
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error || "칸 나누기 실패");
       return Array.isArray(j.results) ? j.results : [];
+    },
+    async setTaskFactory(id, factory) {   // v1.25 승인 대기에서 고른 출고 공장: 지금 칸을 읽어 공장만 바꿔 저장(다른 칸 그대로)
+      if (!needOnline()) throw new Error("오프라인");
+      const { data: t, error: e1 } = await sb.from("tasks").select("details").eq("id", id).maybeSingle();
+      if (e1 || !t) throw e1 || new Error("업무를 찾지 못했습니다");
+      const d = Object.assign({}, detRaw(t.details), { factory: String(factory || "").trim() });
+      const { data, error } = await sb.rpc("set_task_details", { p_id: id, p_details: d });
+      if (error) throw error;
+      if (data !== "ok" && data !== "same") throw new Error("공장 저장 안 됨: " + data);
+      scheduleReload();
+      return data;
     },
     async setTaskDetails(id, details) {   // 반환 'ok' | 'empty' | 'same' | 'skip' (알림·다시 불러오기 없음 — 여러 건 처리용)
       const { data, error } = await sb.rpc("set_task_details", { p_id: id, p_details: detRaw(details) });
