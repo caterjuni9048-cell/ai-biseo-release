@@ -1682,12 +1682,12 @@
           ${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}
           <div style="font-weight:800; font-size:17px;">${fmtSum(p.summary)}</div>
           ${facRowHtml(p)}
-          <div id="pdet-${p.id}">${detailsHtml(propDetNoFac(p), p.category || (p.target && p.target.category))}</div>
+          <div id="pdet-${p.id}">${detailsHtml(propDetNoFac(p), p.vendor)}</div>
           <div class="muted">날짜: ${p.date || "없음"}${p.ai ? " · 정리: " + p.ai : ""}</div>
           ${p.caseTitle ? `<div class="muted">🔗 통합: ${p.caseTitle} (단계 ${p.caseSteps}개)</div>` : ""}
           ${p.target ? `<div class="change-box">
             <div><span class="change-label">기존 업무${p.target.direct ? " · 직접 등록" : ""}</span> ${p.target.date} · ${p.target.summary}${p.target.done ? " (완료됨)" : ""}</div>
-            <div><span class="change-label new">바뀔 내용</span> ${p.date || p.target.date} · ${p.summary.replace(/^변경:\s*/, "")}</div>
+            <div><span class="change-label new">바뀔 내용</span> ${p.date || p.target.date} · 위 요약대로</div>
             <div class="muted">같은 일이 바뀐 것이면 [기존 업무 고치기], 다른 일이면 [새 업무로 추가]를 누르세요.${p.target.direct ? " 직접 등록한 업무는 날짜만 바뀌고, 적어 둔 내용은 그대로 두고 아래에 변경 내용이 붙습니다." : ""}</div>
           </div>` : ""}
           ${p.sameDay && p.sameDay.length ? `<div class="same-day-warn">⚠ 같은 날 같은 거래처 업무: ${p.sameDay.map(t => `${t.vendor} · ${t.summary}${t.direct ? " (직접 등록)" : ""}`).join(" / ")}</div>` : ""}
@@ -1790,7 +1790,7 @@
       const el = document.getElementById("pfac-" + p.id); if (!el) return;
       const on = facNeeded(p); el.style.display = on ? "" : "none"; el.innerHTML = on ? facRowInner(p) : "";
       el.classList.toggle("fac-unk", !propFacValue(p));
-      const db = document.getElementById("pdet-" + p.id); if (db) db.innerHTML = detailsHtml(propDetNoFac(p), p.category || (p.target && p.target.category));
+      const db = document.getElementById("pdet-" + p.id); if (db) db.innerHTML = detailsHtml(propDetNoFac(p), p.vendor);
     }
     // v1.26 출고 공장 추천: 최근 90일 정상 업무(완료 포함) 중 공장 칸 있는 것. 같은 회사+제품 3점, 제품 2점, 회사 1점.
     // 1등 > 2등이고 근거 2건 이상일 때만. 누를 때만 골라짐(자동 선택·저장 안 함)
@@ -2458,9 +2458,11 @@
     const DET_LINES = [["product", "제품"], ["arrive", "도착일시"], ["dest", "도착지"], ["receiver", "인수자"], ["note", "참조사항"]];
     function hasDetails(d) { return !!d && Object.keys(d).some(k => d[k]); }
     function telHref(ph) { const n = String(ph || "").replace(/[^0-9+]/g, ""); return n.length >= 7 ? "tel:" + n : ""; }
-    function detailsHtml(d, cat) {   // d 글은 store에서 escape됨
+    // v1.26.2 머리: 종류는 안 씀(카드 종류 칸·묶음 제목·머리줄에 있음), 회사는 거래처와 같으면 안 씀(괄호·띄어쓰기 뗀 비교)
+    function sameCo(a, b) { const x = normCo(a).toLowerCase(), y = normCo(b).toLowerCase(); return !!x && !!y && y !== "미확인" && x === y; }
+    function detailsHtml(d, vendor) {   // d 글·vendor는 store에서 escape됨
       if (!hasDetails(d)) return "";
-      const head = [cat && cat !== "자동" && catValid(cat) ? catLabel(cat) : "", d.factory ? d.factory + " 공장" : "", d.company || ""].filter(Boolean);
+      const head = [d.factory ? d.factory + " 공장" : "", d.company && !sameCo(d.company, vendor) ? d.company : ""].filter(Boolean);
       const lines = DET_LINES.map(([k, name]) => {
         let v = d[k] || "";
         if (k === "receiver" && d.phone) { const h = telHref(d.phone); v = (v ? v + " " : "") + (h ? `<a href="${h}">${d.phone}</a>` : d.phone); }
@@ -2502,7 +2504,7 @@
       const dd = taskDetNoFac(t);
       if (!hasDetails(dd)) return `<div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${fmtSum(t.summary)}</div>`;
       const ch = String(t.summary).split("\n").filter(x => x.startsWith("🔄 변경:"));
-      return `<div class="${t.done ? "todo-done" : ""}">${detailsHtml(dd, t.category)}</div>`
+      return `<div class="${t.done ? "todo-done" : ""}">${detailsHtml(dd, t.vendor)}</div>`
         + ch.map(x => `<div class="det-change">${x}</div>`).join("")
         + `<details class="det-orig"><summary>원래 글</summary><div style="white-space:pre-wrap;">${t.summary}</div></details>`;
     }
