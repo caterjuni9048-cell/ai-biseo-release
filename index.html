@@ -926,6 +926,11 @@
     .fac-row .fac-sel { width:auto; min-width:150px; padding:4px 8px; font-size:15px; }
     .fac-row.fac-unk { background:rgba(255,196,0,.16); border-radius:8px; padding:4px 6px; }
     .fac-warn { color:#b07800; font-size:14px; }
+    .fac-rec { font-size:14px; padding:4px 10px; border-radius:10px; border:1px dashed #5b6cff; background:transparent; color:#5b6cff; font-weight:800; cursor:pointer; }
+    .task-memo { margin-top:4px; font-size:14px; }
+    .task-memo summary { cursor:pointer; color:#5b6cff; font-weight:700; }
+    .memo-line { padding:2px 0 2px 6px; border-left:2px solid rgba(120,140,255,.35); margin:2px 0; word-break:keep-all; overflow-wrap:anywhere; }
+    .memo-when { color:#8a94a8; font-size:13px; white-space:nowrap; }
     .ai-item-no { display:inline-block; font-size:13px; font-weight:800; padding:1px 7px; margin-right:6px; border-radius:8px; background:rgba(120,140,255,.18); color:#5b6cff; white-space:nowrap; vertical-align:1px; }
     .ai-tel { color: #2563eb; text-decoration: underline; font-weight: 700; }
     .talk-bubble { max-width: 82%; padding: 7px 11px; border-radius: 16px; font-size: 15px; line-height: 1.5; color: #1f2937; white-space: pre-wrap; word-break: break-word;
@@ -1774,7 +1779,9 @@
       if (v && !opts.some(o => o.name === v)) opts.push({ name: v, label: v });
       const sel = `<select class="input fac-sel" id="pf-${p.id}" onchange="setPropFac(${idArg(p.id)}, this.value)"><option value="">미확인</option>`
         + opts.map(o => `<option value="${escText(o.name)}"${o.name === v ? " selected" : ""}>${escText(o.label)}</option>`).join("") + `</select>`;
-      return `<span class="fac-k">🏭 출고 공장</span>${sel}${v ? "" : `<span class="fac-warn">미확인 — 골라 주세요</span>`}`;
+      const rec = v ? null : facRecommend(p);
+      return `<span class="fac-k">🏭 출고 공장</span>${sel}${v ? "" : `<span class="fac-warn">미확인 — 골라 주세요</span>`}`
+        + (rec ? `<button class="fac-rec" onclick="setPropFac(${idArg(p.id)}, ${escText(JSON.stringify(rec.name))})">추천 ${escText(rec.label)} · ${escText(rec.why)}</button>` : "");
     }
     function facRowHtml(p) {
       return `<div class="fac-row${propFacValue(p) ? "" : " fac-unk"}" id="pfac-${p.id}" style="${facNeeded(p) ? "" : "display:none"}">${facNeeded(p) ? facRowInner(p) : ""}</div>`;
@@ -1784,6 +1791,34 @@
       const on = facNeeded(p); el.style.display = on ? "" : "none"; el.innerHTML = on ? facRowInner(p) : "";
       el.classList.toggle("fac-unk", !propFacValue(p));
       const db = document.getElementById("pdet-" + p.id); if (db) db.innerHTML = detailsHtml(propDetNoFac(p), p.category || (p.target && p.target.category));
+    }
+    // v1.26 출고 공장 추천: 최근 90일 정상 업무(완료 포함) 중 공장 칸 있는 것. 같은 회사+제품 3점, 제품 2점, 회사 1점.
+    // 1등 > 2등이고 근거 2건 이상일 때만. 누를 때만 골라짐(자동 선택·저장 안 함)
+    function normCo(x) { return String(x || "").replace(/\([^)]*\)/g, "").replace(/\s+/g, "").trim(); }
+    function prodTok(x) { const m = String(x || "").trim().match(/^[^\s\d(]{2,12}/); return m ? m[0] : ""; }
+    function facRecommend(p) {
+      const today = Date.parse(TODAY + "T00:00:00");
+      const hist = (approvedTasks || []).filter(t => t.status === "정상" && t.rawDetails && t.rawDetails.factory
+        && Math.abs(today - Date.parse(t.date + "T00:00:00")) <= 90 * 86400000);
+      if (hist.length < 2) return null;
+      const rd = p.rawDetails || {};
+      const co = normCo(rd.company || (p.raw && p.raw.vendor) || "");
+      let prod = prodTok(rd.product);
+      if (!prod) { const toks = [...new Set(hist.map(t => prodTok(t.rawDetails.product)).filter(Boolean))]; prod = toks.find(k => (p.rawSummary || "").includes(k)) || ""; }
+      if (!co && !prod) return null;
+      const score = {}, cnt = {}, why = {};
+      hist.forEach(t => {
+        const tc = normCo(t.rawDetails.company || t.rawVendor), tp = prodTok(t.rawDetails.product);
+        const sameCo = co && tc && tc === co, sameP = prod && tp && tp === prod;
+        const sc = sameCo && sameP ? 3 : sameP ? 2 : sameCo ? 1 : 0;
+        if (!sc) return;
+        const f = t.rawDetails.factory; score[f] = (score[f] || 0) + sc; cnt[f] = (cnt[f] || 0) + 1;
+        if (sameP) why[f] = "prod"; else if (!why[f]) why[f] = "co";
+      });
+      const fs = Object.keys(score).sort((a, b) => score[b] - score[a]);
+      if (!fs.length || cnt[fs[0]] < 2 || (fs[1] && score[fs[1]] >= score[fs[0]])) return null;
+      const f = fs[0], o = facOptions().find(x => x.name === f);
+      return { name: f, label: o ? o.label : f, why: `지난 ${why[f] === "prod" ? prod : (rd.company || (p.raw && p.raw.vendor) || "같은 회사")} ${cnt[f]}번` };
     }
     function setPropFac(id, v) { propFacPick[id] = v; const p = pendingProposals.find(x => x.id === id); if (p) refreshFacRow(p); }
     function propDetNoFac(p) {   // 공장 줄이 보이면 칸 상자 머리에서 공장은 뺌(두 번 안 보이게)
@@ -2423,7 +2458,14 @@
       }).join("");
       return `<div class="det-box">${head.length ? `<div class="det-head">${head.join('<span class="det-sep">/</span>')}</div>` : ""}${lines}</div>`;
     }
-    function taskBodyHtml(t) {
+    // v1.26 진행 메모(업무가 나온 묶음에 등록 뒤 붙은 단계, 글은 store에서 escape됨). 업무 자체는 안 바뀜
+    function memoHtml(t) {
+      const m = Array.isArray(t.memo) ? t.memo : [];
+      if (!m.length) return "";
+      return `<details class="task-memo"><summary>📎 진행 메모 ${m.length}</summary>${m.map(x => `<div class="memo-line"><span class="memo-when">${x.icon} ${x.when}</span> ${x.text}</div>`).join("")}</details>`;
+    }
+    function taskBodyHtml(t) { return taskBodyCore(t) + memoHtml(t); }
+    function taskBodyCore(t) {
       if (!hasDetails(t.details)) return `<div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${fmtSum(t.summary)}</div>`;
       const ch = String(t.summary).split("\n").filter(x => x.startsWith("🔄 변경:"));
       return `<div class="${t.done ? "todo-done" : ""}">${detailsHtml(t.details, t.category)}</div>`

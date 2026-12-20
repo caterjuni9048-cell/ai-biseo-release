@@ -167,6 +167,7 @@
       tag: p.tag === "배차" ? "배차" : null,   // v1.7.2 항상 등록할 보낸 사람(배차)
       details: detEsc(p.details),   // v1.12 업무 칸
       rawFactory: detRaw(p.details).factory || "",   // v1.25 승인 대기 출고 공장(비교·선택용 원래 값)
+      rawDetails: detRaw(p.details), rawSummary: String(p.summary || ""),   // v1.26 공장 추천용(화면에 직접 안 씀)
       target: targetOf(p),
       sameDay: sameDayOf(p, targetOf(p)),
       caseTitle: p.case_id && caseById[p.case_id] ? esc(caseById[p.case_id].title) : "",
@@ -177,11 +178,22 @@
       id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], vendor: esc(p.vendor || "미확인"),
       summary: esc(p.summary) + " (거절됨)", date: day(p.target_date) || kst(p.updated_at).date, origin: esc(p.origin_text || "")
     }));
+    // v1.26 진행 메모: 업무(제안) → 묶음 → 업무 만든 뒤 붙은 단계(알림만 포함), 최근 10개, 글은 escape
+    const propById = {}; props.forEach(p => { propById[p.id] = p; });
+    const memoOf = t => {
+      const p = t.proposal_id && propById[t.proposal_id]; const c = p && p.case_id && caseById[p.case_id];
+      if (!c || !Array.isArray(c.steps)) return [];
+      const t0 = Date.parse(t.created_at || 0) || 0;
+      return c.steps.filter(st => st && st.at && Date.parse(st.at) > t0 + 1000)
+        .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-10)
+        .map(st => { const k = kst(st.at); return { icon: src(st.ch)[1], ch: src(st.ch)[0], when: esc(k.date.slice(5).replace("-", "/") + " " + k.time), text: esc(String(st.text || "").slice(0, 60)) }; });
+    };
     out.approvedTasks = (d.tasks || []).map(t => ({
       id: t.id, vendor: esc(t.vendor || ""), summary: esc(t.content), date: day(t.task_date), done: t.done, status: t.status,
       proposalId: t.proposal_id, rawVendor: t.vendor || "", rawContent: t.content || "", rawCategory: t.category || "기타", auto: !!t.auto,   // v1.9.6 고치기 창용 원래 값
       origin: t.origin || (t.proposal_id ? "자동" : "직접"), source: t.source || "direct", category: t.category || "기타", tag: t.tag === "배차" ? "배차" : null,   // v1.5 / v1.7.2 tag
-      details: detEsc(t.details), rawDetails: detRaw(t.details), detailsDone: t.details != null   // v1.12 칸 (null = 아직 안 나눔)
+      details: detEsc(t.details), rawDetails: detRaw(t.details), detailsDone: t.details != null,   // v1.12 칸 (null = 아직 안 나눔)
+      memo: memoOf(t)   // v1.26 진행 메모: 업무가 나온 묶음에 등록 뒤 붙은 단계(업무는 안 바뀜)
     }));
     out.archiveLogs = (d.raw_messages || []).map(m => {
       const k = kst(m.sent_at);
