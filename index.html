@@ -369,6 +369,8 @@
     .ds-meta { font-size: 13px; color: var(--subtext); margin-top: 8px; }
     /* v1.18 하루 요약 고치기 · 카드 제목 */
     .p-title { font-weight: 800; font-size: 16px; color: #1d4ed8; margin: 2px 0 4px; }
+    .p-head { min-width: 0; word-break: keep-all; overflow-wrap: break-word; }   /* v1.24 머리줄: 낱말 단위로 줄바꿈 */
+    .proposal-item .badge-type { flex-shrink: 0; white-space: nowrap; margin-left: 6px; }   /* v1.24 긴 머리줄에도 "발주" 한 줄 */
     .p-room { display: inline-block; font-size: 13px; font-weight: 700; color: #92400e; background: #fef3c7; border-radius: 10px; padding: 1px 8px; margin-left: 2px; }
     .ds-confirm { margin: 8px 0; padding: 10px; border-radius: 10px; background: #fef3c7; color: #92400e; font-size: 14px; }
     .dse-grp { border: 1px solid var(--border, #e5e7eb); border-radius: 10px; padding: 8px; margin: 8px 0; }
@@ -1664,7 +1666,7 @@
       box.innerHTML = sortWork(pendingProposals, propGK).map(p => { const g = propGK(p).group; const head = g !== lastG ? groupTitle(g, pendingProposals.filter(x => propGK(x).group === g).length) : ""; lastG = g; return head + `
         <div class="proposal-item" id="pcard-${p.id}">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-            <strong>${p.icon} ${p.channel}${p.room ? ` <span class="p-room">${p.room === "1:1" ? "1:1" : "💬 " + p.room}</span>` : ""} · ${p.vendor}</strong>
+            <strong id="phead-${p.id}" class="p-head">${propHead(p)}</strong>
             <span class="badge badge-type">${p.type}</span>
           </div>
           ${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}
@@ -1754,7 +1756,22 @@
     // v1.7.1: 등록할 때 종류 직접 고르기 (자동 = 지금처럼 AI·글자 추정)
     const propCatPick = {};   // 제안 id → 준이 고른 값 (다시 그려도 유지)
     function propCatValue(p) { return propCatPick[p.id] || p.category || (p.target && p.target.category) || "자동"; }
-    function setPropCat(id, v) { propCatPick[id] = v; }
+    function setPropCat(id, v) { propCatPick[id] = v; const p = pendingProposals.find(x => x.id === id), el = document.getElementById("phead-" + id); if (p && el) el.innerHTML = propHead(p); }   // v1.24 머리줄도 바로
+    // v1.24 머리줄 "📞 통화 / 출고 / 한강이앤씨 - 이재화 대표" (글은 store에서 escape됨)
+    function escText(x) { return String(x == null ? "" : x).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+    function propHeadCat(p) {
+      const pick = propCatPick[p.id];
+      if (pick && pick !== "자동") return pick;
+      if (p.tag === "배차") return "배차";
+      return p.category || (p.target && p.target.category) || null;
+    }
+    function propHead(p) {
+      const BP = window.BiseoPerson;
+      const cat = BP ? BP.catShow(propHeadCat(p)) : (propHeadCat(p) || "종류 미정");
+      const vendor = p.vendor && p.vendor !== "미확인" ? p.vendor : "거래처 미확인";
+      return `${p.srcIcon || p.icon} ${p.srcName || p.channel}${p.sentByMe ? "(보냄)" : ""} / ${escText(cat)} / ${vendor}${p.person ? " - " + p.person : ""}`
+        + (p.room ? ` <span class="p-room">${p.room === "1:1" ? "1:1" : "💬 " + p.room}</span>` : "");
+    }
     function catPickSelect(elId, val, act) {   // v1.19: act는 고른 값 v를 씀
       return catSelectHtml(`id="${elId}"`, val, true, act);
     }
@@ -3161,7 +3178,7 @@
       document.getElementById("home-archive").textContent = archiveLogs.length + "건";
       document.getElementById("home-version").textContent = "v" + APP_VERSION;
       document.getElementById("home-pending-list").innerHTML = pendingProposals.length
-        ? sortWork(pendingProposals, propGK).slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong>${WG_ICON[propGK(p).group]} ${p.icon}${p.room && p.room !== "1:1" ? ` <span class="p-room">💬 ${p.room}</span>` : ""} ${p.vendor}</strong>${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}<div>${fmtSum(p.summary)}</div><div class="muted">${p.date}</div></div>
+        ? sortWork(pendingProposals, propGK).slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong class="p-head">${propHead(p)}</strong>${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}<div>${fmtSum(p.summary)}</div><div class="muted">${p.date}</div></div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">${approveButtons(p)}<button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button></div></div>`).join("")
         : `<div class="muted">승인 대기 없음</div>`;
       document.getElementById("home-today-list").innerHTML = todays.length

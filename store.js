@@ -15,6 +15,74 @@
     return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
   function day(v) { return v ? String(v).slice(0, 10) : ""; }
+  // ---------- v1.24 승인 카드 머리줄: 어디서 / 종류 / 회사 - 사람 (서버 personOf와 같은 규칙, 같은 시험 표) ----------
+  const P_TITLES = "대표이사|본부장|대표|사장|회장|부장|차장|과장|팀장|실장|이사|기사|소장|상무|전무|주임|대리|반장|담당자|담당";
+  const P_TITLE_ANY = new RegExp(`(${P_TITLES})`);
+  const P_GENERIC = /^(카카오톡|카카오|나|미확인|알\s*수\s*없음|unknown|모름)$/i;
+  const P_FILE = /\.(xlsx?|pdf|jpe?g|png|hwp|docx?|zip)\b/i;
+  const P_PHONE = /(?:\+?82[-\s]?)?0\d{1,2}[-\s.]?\d{3,4}[-\s.]?\d{4}/g;
+  function pNames(org, aliases) {   // 서버 vendorNames의 찾을 글자·바른 이름(사람 떼기용이라 둘 다 씀)
+    const out = []; const str = x => typeof x === "string" ? x.trim() : "";
+    const o = org && typeof org === "object" ? org : {};
+    [].concat(Array.isArray(o.companies) ? o.companies : [], Array.isArray(o.factories) ? o.factories : []).forEach(c => {
+      const n = str(c && (c.rawName || c.name)); if (!n) return; out.push(n);
+      (Array.isArray(c.alias) ? c.alias : []).forEach(a => { if (str(a)) out.push(str(a)); });
+    });
+    (Array.isArray(aliases) ? aliases : []).forEach(a => { if (a && a.kind === "거래처") { if (str(a.alias)) out.push(str(a.alias)); if (str(a.canonical)) out.push(str(a.canonical)); } });
+    return out;
+  }
+  function dropHead(t, key) {
+    const k = Array.from(String(key).replace(/\s+/g, "")); if (k.length < 2) return null;
+    const a = Array.from(t); let i = 0, j = 0, diff = 0;
+    while (i < a.length && j < k.length) {
+      if (/\s/.test(a[i])) { i++; continue; }
+      if (a[i] !== k[j]) { diff++; if (diff > (k.length >= 3 ? 1 : 0)) return null; }
+      i++; j++;
+    }
+    if (j < k.length) return null;
+    if (diff && a[0] !== k[0]) return null;
+    return a.slice(i).join("").trim();
+  }
+  function personOf(sender, names, vendor) {
+    const s0 = String(sender == null ? "" : sender).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").trim();
+    if (!s0) return null;
+    const noPhone = s0.replace(/\(\s*\+?[\d\s-]{7,}\s*\)/g, " ").replace(P_PHONE, " ").replace(/\s+/g, " ").trim();
+    if (!noPhone || !/[^\d\s+().#*-]/.test(noPhone)) { const d = s0.replace(/\D/g, "").slice(-4); return d ? "번호 끝 " + d : null; }
+    if (P_FILE.test(noPhone) || /_.*_/.test(noPhone)) return null;
+    let t = noPhone.replace(/\s+-\s+.*$/, "").replace(/\([^()]*\)/g, " ").replace(/[가-힣]{2}\d{2,3}[가-힣]\d{4}/g, " ").replace(/\S*\d\S*/g, " ").replace(/\s+/g, " ").trim();
+    const keys = (names || []).concat([vendor || ""]).map(k => String(k).trim()).filter(k => k && k !== "미확인" && !P_TITLE_ANY.test(k))
+      .sort((a, b) => Array.from(b).length - Array.from(a).length);
+    for (let round = 0; round < 2; round++) {
+      let cut = false;
+      for (const k of keys) { const r = dropHead(t, k); if (r != null && r !== t) { t = r; cut = true; break; } }
+      if (!cut) break;
+    }
+    t = t.replace(new RegExp(`(${P_TITLES})\\s*님`, "g"), "$1").replace(/님$/, "").replace(/^[\s·,\-:/]+|[\s·,\-:/]+$/g, "").trim();
+    let m = t.match(new RegExp(`^(${P_TITLES})\\s*([가-힣]{2,4})$`));
+    if (m) t = `${m[2]} ${m[1]}`;
+    else if ((m = t.match(new RegExp(`^([가-힣]{1,4}?)\\s*(${P_TITLES})$`)))) t = `${m[1]} ${m[2]}`;
+    else if ((m = t.match(new RegExp(`^(${P_TITLES})\\s+([가-힣]{2,4})\\s*$`)))) t = `${m[2]} ${m[1]}`;
+    if (!t || P_GENERIC.test(t) || !/[가-힣A-Za-z]/.test(t)) return null;
+    return Array.from(t).slice(0, 20).join("");
+  }
+  function pickSender(ms) {
+    const inc = ms.filter(m => m && !m.outgoing && m.sender).sort((a, b) => String(a.sent_at || "") <= String(b.sent_at || "") ? -1 : 1);
+    if (!inc.length) return { sender: null, outgoing: ms.filter(Boolean).length > 0 };
+    const cnt = {}; inc.forEach(m => { cnt[m.sender] = (cnt[m.sender] || 0) + 1; });
+    let best = inc[0].sender, bn = 0; inc.forEach(m => { if (cnt[m.sender] > bn) { best = m.sender; bn = cnt[m.sender]; } });
+    return { sender: best, outgoing: false };
+  }
+  // 원문 글 머리 "[통화 이름 12-19 10:00]" "[카톡 방 · 이름 12-19 10:00]" "[문자 ****1234 …]"에서 보낸 이름(원문 메시지가 목록에 없을 때)
+  function senderFromOrigin(text) {
+    const m = String(text || "").match(/^\s*\[(통화|카톡|문자)\s+([^\]\n]*?)\s+\d{2}-\d{2}\s+\d{2}:\d{2}\]/);
+    if (!m) return null;
+    if (m[1] === "문자") { const d = m[2].replace(/\D/g, "").slice(-4); return d ? "번호 끝 " + d : null; }
+    if (m[1] === "카톡") { const i = m[2].lastIndexOf(" · "); return i >= 0 ? m[2].slice(i + 3) : m[2]; }
+    return m[2];
+  }
+  const CAT_SHOW = { 원료입고: "원료 입고", 액상입고: "액상 입고", 지대입고: "지대 입고" };
+  function catShow(c) { return c ? (CAT_SHOW[c] || c) : "종류 미정"; }
+  window.BiseoPerson = { personOf, pickSender, senderFromOrigin, pNames, catShow };
   // v1.12 업무 칸: 정해진 칸만, 글은 escape (raw = 고치기 창용 원래 값)
   const DET_KEYS = ["factory", "company", "product", "arrive", "dest", "receiver", "phone", "note"];
   function detRaw(x) {
@@ -77,8 +145,18 @@
       const m = p.origin_ids.map(id => rawById[id]).find(x => x && x.source === "kakao" && !x.outgoing);
       return !m ? "" : m.room ? esc(String(m.room).slice(0, 30)) : "1:1";
     };
+    // v1.24 카드 대표 보낸 사람(받은 메시지에서 가장 많이 나온 이름) → 사람
+    const pNm = pNames((d.settings && d.settings.org) || {}, d.aliases || []);
+    const personInfo = p => {
+      const ms = (Array.isArray(p.origin_ids) ? p.origin_ids : []).map(id => rawById[id]).filter(Boolean);
+      let ps = pickSender(ms);
+      if (!ms.length) { const s = senderFromOrigin(p.origin_text); ps = { sender: s, outgoing: false }; }
+      if (ps.outgoing || !ps.sender) return { person: "", out: !!ps.outgoing };
+      const who = /^번호 끝 \d{1,4}$/.test(ps.sender) ? ps.sender : personOf(ps.sender, pNm, p.vendor);
+      return { person: esc(who || ""), out: false };
+    };
     out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(p => ({
-      room: roomOf(p),
+      room: roomOf(p), srcName: src(p.source)[0], srcIcon: src(p.source)[1], ...(pi => ({ person: pi.person, sentByMe: pi.out }))(personInfo(p)),
       id: p.id, channel: p.tag === "배차" ? "배차" : src(p.source)[0], icon: p.tag === "배차" ? "🚚" : src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
       vendor: esc(p.vendor || "미확인"), summary: esc(p.summary), date: day(p.target_date),
       title: typeof p.title === "string" ? esc(p.title.slice(0, 40)) : "",   // v1.18 에이닷식 한 줄 제목
