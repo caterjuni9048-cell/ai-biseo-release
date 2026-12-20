@@ -193,7 +193,8 @@
       proposalId: t.proposal_id, rawVendor: t.vendor || "", rawContent: t.content || "", rawCategory: t.category || "기타", auto: !!t.auto,   // v1.9.6 고치기 창용 원래 값
       origin: t.origin || (t.proposal_id ? "자동" : "직접"), source: t.source || "direct", category: t.category || "기타", tag: t.tag === "배차" ? "배차" : null,   // v1.5 / v1.7.2 tag
       details: detEsc(t.details), rawDetails: detRaw(t.details), detailsDone: t.details != null,   // v1.12 칸 (null = 아직 안 나눔)
-      memo: memoOf(t)   // v1.26 진행 메모: 업무가 나온 묶음에 등록 뒤 붙은 단계(업무는 안 바뀜)
+      memo: memoOf(t),   // v1.26 진행 메모: 업무가 나온 묶음에 등록 뒤 붙은 단계(업무는 안 바뀜)
+      time: t.task_time ? String(t.task_time).slice(0, 5) : "", callState: t.call_state || null, callSeen: !!t.call_seen_at   // v1.27 비서 전화
     }));
     out.archiveLogs = (d.raw_messages || []).map(m => {
       const k = kst(m.sent_at);
@@ -202,6 +203,7 @@
       return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), points: m.source === "call" ? cleanPts(m.points) : [], source: m.source, outgoing: !!m.outgoing, room: esc(m.room || m.sender || ""), roomKey: normRoom(m.room || "") };   // v1.9 roomKey = 비교용(화면에 안 씀)
     });
     out.settings = d.settings || null;
+    out.callPerm = d.settings && d.settings.call_perm && typeof d.settings.call_perm === "object" ? d.settings.call_perm : null;   // v1.27 폰 권한
     // v1.12 공장·회사 목록 (글은 escape)
     const orgList = a => (Array.isArray(a) ? a : []).filter(x => x && typeof x.name === "string" && x.name.trim())
       .map(x => ({ name: esc(x.name.trim()), rawName: x.name.trim(), alias: (Array.isArray(x.alias) ? x.alias : []).filter(y => typeof y === "string" && y.trim()).map(y => y.trim()) }));
@@ -231,8 +233,10 @@
       ai: m.role === "assistant" && m.ai_provider ? esc((AI_NAME[m.ai_provider] || m.ai_provider) + (m.ai_fallback ? " (대체)" : "")) : "",
       items: Array.isArray(m.confirm) ? m.confirm.map(x => {
         const a = x && x.action ? x.action : x;
-        return { label: esc(x && x.label ? x.label : ""), type: a && a.type, before: esc(a && a.before || ""), after: esc(a && a.after || "") };
-      }) : []
+        return { label: esc(x && x.label ? x.label : ""), type: a && a.type, before: esc(a && a.before || ""), after: esc(a && a.after || ""), remind: esc(a && a.remind_text || "") };
+      }) : [],
+      // v1.27 문자 초안(화면 글은 escape, raw = 복사·문자 앱용 원래 글)
+      drafts: Array.isArray(m.drafts) ? m.drafts.filter(x => x && typeof x.text === "string" && x.text).slice(0, 4).map(x => ({ to: esc(String(x.to || "받는 곳 미정")), text: esc(x.text), raw: String(x.text) })) : []
     }));
     out.collectors = (d.devices || []).filter(v => v.kind === "collector").map(v => ({
       id: v.id, name: esc(v.name || "수집 앱"), blocked: !!v.blocked,
@@ -253,7 +257,7 @@
         sb.from("settings").select("*").maybeSingle(),
         sb.from("devices").select("id,name,kind,blocked,last_seen").order("created_at", { ascending: false }).limit(50),
         sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200),
-        sb.from("chat_messages").select("id,role,content,confirm,confirm_status,ai_provider,ai_fallback,created_at").is("hidden_at", null).order("created_at", { ascending: false }).limit(30)
+        sb.from("chat_messages").select("id,role,content,confirm,confirm_status,ai_provider,ai_fallback,created_at,drafts").is("hidden_at", null).order("created_at", { ascending: false }).limit(30)
       ]);
       const err = p.error || t.error || r.error || s.error || v.error || c.error || ch.error;
       if (err) throw err;
@@ -471,6 +475,7 @@
       if (!res.ok) throw new Error(j.error || "칸 나누기 실패");
       return Array.isArray(j.results) ? j.results : [];
     },
+    setTaskTime(id, time) { return rpc("set_task_time", { p_id: id, p_time: time || "" }); },   // v1.27 알림 시각(빈칸 = 지움)
     async setTaskFactory(id, factory) {   // v1.25 승인 대기에서 고른 출고 공장: 지금 칸을 읽어 공장만 바꿔 저장(다른 칸 그대로)
       if (!needOnline()) throw new Error("오프라인");
       const { data: t, error: e1 } = await sb.from("tasks").select("details").eq("id", id).maybeSingle();
