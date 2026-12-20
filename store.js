@@ -476,9 +476,21 @@
       const { data: t, error: e1 } = await sb.from("tasks").select("details").eq("id", id).maybeSingle();
       if (e1 || !t) throw e1 || new Error("업무를 찾지 못했습니다");
       const d = Object.assign({}, detRaw(t.details), { factory: String(factory || "").trim() });
+      if (!d.factory) delete d.factory;   // v1.26.1 '미확인' = 공장 칸 비움
       const { data, error } = await sb.rpc("set_task_details", { p_id: id, p_details: d });
       if (error) throw error;
-      if (data !== "ok" && data !== "same") throw new Error("공장 저장 안 됨: " + data);
+      if (data !== "ok" && data !== "same" && !(data === "empty" && !d.factory)) throw new Error("공장 저장 안 됨: " + data);
+      scheduleReload();
+      return data;
+    },
+    async fillEmptyDetails(id, add) {   // v1.26.1 AI 칸은 빈 칸에만(지금 칸이 이김)
+      const { data: t, error: e1 } = await sb.from("tasks").select("details").eq("id", id).maybeSingle();
+      if (e1 || !t) throw e1 || new Error("업무를 찾지 못했습니다");
+      const cur = detRaw(t.details), d = Object.assign({}, detRaw(add));
+      if (Object.keys(cur).some(k => k !== "factory" && cur[k])) return "skip";   // 제미나이 조건: 그사이 준이 칸을 고쳤으면 손대지 않음
+      Object.keys(cur).forEach(k => { if (cur[k]) d[k] = cur[k]; });
+      const { data, error } = await sb.rpc("set_task_details", { p_id: id, p_details: d });
+      if (error) throw error;
       scheduleReload();
       return data;
     },
