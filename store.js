@@ -390,6 +390,17 @@
     return tn !== null && tn > 30 ? `${tn}톤(30톤 넘음)` : "";
   }
   function isDispatchable(t) { return !planWhy(t); }
+  // v1.32 출고 업무 날짜 = 출고(상차)일. 도착 날짜가 있고 오전(야상)이면 전날, 오후(당착)면 그날. 업무 날짜가 도착일·전날 중 틀린 쪽일 때만 제안
+  function shipDayFix(t) {
+    const d = t.details || {}, arr = String(d.arrive || "");
+    if (!arr || (/입차|상차/.test(arr) && !/도착|하차|납품/.test(arr)) || !/(\d{1,2})\s*\/\s*(\d{1,2})|\d{1,2}\s*월\s*\d{1,2}\s*일/.test(arr)) return null;
+    if ((arr.match(/\d{1,2}\s*\/\s*\d{1,2}|\d{1,2}\s*월\s*\d{1,2}\s*일/g) || []).length > 1 || /~|부터|까지/.test(arr)) return null;   // 날짜 여러 개·기간이면 판단 안 함
+    const k = loadKey(Object.assign({}, t, { modePick: "" }));
+    if (!k.mode || (k.how !== "time" && k.how !== "word") || !k.a.date) return null;
+    const want = k.night ? addDays(k.a.date, -1) : k.a.date;
+    if (t.date === want || (t.date !== k.a.date && t.date !== addDays(k.a.date, -1))) return null;
+    return { want, arr: k.a.date, mode: k.mode, how: k.how };
+  }
   function skippedDispatch(tasks, today) {
     return (tasks || []).filter(t => t.isShip && !t.done && t.status === "정상" && planWhy(t))
       .filter(t => { const k = loadKey(t); return k.factory && k.day && k.day >= today && k.day <= addDays(today, 3); })
@@ -497,7 +508,7 @@
     const arr = (hits.find(h => /\d{1,2}\s*\/\s*\d{1,2}/.test(h.arrive)) || {}).arrive || "";
     return Object.assign({}, best, { fill: { product: needP ? best.product.replace(/\s*\(\d+\s*(?:개|파레트|PLT)\)\s*$/i, "") : "", dest: needD ? dest : "", arrive: !d.arrive ? arr : "" } });
   }
-  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch };
+  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix };
   // v1.12 업무 칸: 정해진 칸만, 글은 escape (raw = 고치기 창용 원래 값)
   const DET_KEYS = ["factory", "company", "product", "arrive", "dest", "receiver", "phone", "note"];
   function detRaw(x) {
@@ -983,6 +994,16 @@
       if (error) throw error;
       scheduleReload();
       return data;
+    },
+    async moveTaskDate(id, from, to) {   // v1.32 업무 날짜만 옮김(지금 DB 값을 다시 읽어 그대로 두고 날짜만). 그사이 날짜가 바뀌었으면 'skip'
+      if (!needOnline()) throw new Error("오프라인");
+      const { data: t, error: e1 } = await sb.from("tasks").select("task_date,vendor,content,category,status").eq("id", id).maybeSingle();
+      if (e1 || !t) throw e1 || new Error("업무를 찾지 못했습니다");
+      if (t.task_date !== from || t.status !== "정상") return "skip";
+      const { error } = await sb.rpc("edit_task", { p_id: id, p_date: to, p_vendor: t.vendor, p_content: t.content, p_category: t.category });
+      if (error) throw new Error(friendly(error));
+      scheduleReload();
+      return "ok";
     },
     async fillJobDetails(id, fill) {   // v1.31 같은 건에서 찾은 값: 빈 칸(제품은 "24톤"뿐일 때)만 채움. 반환 {prev} | 'skip'
       if (!needOnline()) throw new Error("오프라인");

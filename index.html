@@ -893,6 +893,8 @@
     .pts { margin: 6px 0 8px; padding: 8px 10px 8px 12px; border-radius: 10px; background: #eef2ff; color: #1e1b4b; }
     .pts-title { font-size: 13px; font-weight: 800; margin-bottom: 4px; } .pts-line { display: flex; gap: 6px; font-size: 15px; line-height: 1.45; padding: 2px 0; }
     .pts-n { font-weight: 800; flex: none; } .relabel-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 2px; }
+    .date-fix { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(250, 204, 21, .14); line-height: 1.6; }
+    .date-fix .btn { margin-left: 4px; }
     .fac-sub { font-size: 13px; font-weight: 800; margin: 10px 0 4px 6px; opacity: .85; }
     .cat-group-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; margin: 14px 0 6px; padding: 6px 12px; border-radius: 14px;
       box-shadow: inset 0 -3px 0 rgba(0,0,0,.06), 0 3px 8px rgba(80,120,200,.12); }
@@ -2681,6 +2683,25 @@
       return `<div class="job-row" id="tjob-${t.id}">🔗 같은 건으로 보임: <b>${escText(what)}</b> <span class="muted">(${escText(from)})</span>`
         + (CLOUD() ? ` <button class="btn btn-sm" onclick="fillJob(${idArg(t.id)})">채우기</button>` : "") + `</div>`;
     }
+    // v1.32 출고 업무 날짜 제안: "📅 도착 12/23(수) 오전 → 야상 출고일 12/22 [12/22로 옮기기]" (자동으로 안 바꿈, 누를 때만)
+    function taskDateFix(t) {
+      if (t.done || t.status !== "정상" || catKey(t.category || "기타") !== "출고" || t.tag === "배차") return null;
+      try { return BiseoMsg.shipDayFix({ date: t.date, details: t.rawDetails || {}, content: t.rawContent || "" }); } catch (e) { return null; }
+    }
+    function mdw(d) { const x = new Date(d + "T00:00:00Z"); return `${x.getUTCMonth() + 1}/${x.getUTCDate()}(${"일월화수목금토"[x.getUTCDay()]})`; }
+    function taskDateRow(t) {
+      const f = taskDateFix(t); if (!f) return "";
+      const why = f.how === "time" ? `도착 ${mdw(f.arr)} ${f.mode === "야상" ? "오전" : "오후"}` : `도착 ${mdw(f.arr)} · 글에 '${f.mode}'`;
+      return `<div class="date-fix">📅 ${escText(why)} → ${f.mode} 출고일은 <b>${mdw(f.want)}</b> <button class="btn btn-sm" type="button" onclick="moveTaskDate(${idArg(t.id)})">${mdw(f.want).replace(/\(.\)/, "")}로 옮기기</button></div>`;
+    }
+    async function moveTaskDate(id) {
+      const t = approvedTasks.find(x => x.id === id); if (!t) return;
+      const f = taskDateFix(t); if (!f) { showToast("이미 맞는 날짜입니다"); return; }
+      const from = t.date;
+      let r; try { r = await Store.moveTaskDate(id, from, f.want); } catch (e) { showToast("옮기지 못했습니다: " + (e.message || e)); return; }
+      if (r === "skip") { showToast("그사이 날짜가 바뀌어 옮기지 않았습니다"); return; }
+      showToast(`업무 날짜를 ${mdw(f.want)}로 옮겼습니다`, { label: "되돌리기", ms: 6000, run: async () => { try { const u = await Store.moveTaskDate(id, f.want, from); showToast(u === "skip" ? "그사이 날짜가 바뀌어 되돌리지 않았습니다" : "되돌렸습니다"); } catch (e) { showToast("되돌리지 못했습니다"); } } });
+    }
     async function fillJob(id) {
       const t = approvedTasks.find(x => x.id === id); if (!t) return;
       const j = taskJob(t); if (!j) { showToast("같은 건을 다시 찾지 못했습니다"); return; }
@@ -2858,7 +2879,7 @@
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div style="flex:1;">
             <div style="font-weight:800;">${t.done ? `<span class="wg-icon" title="${taskGK(t).group}">${WG_ICON[taskGK(t).group]}</span>` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="muted" style="font-weight:400;">· ${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</div>
-            ${taskFacRow(t)}${taskJobRow(t)}${taskBodyHtml(t)}${taskMsgBtns(t)}
+            ${taskFacRow(t)}${taskDateRow(t)}${taskJobRow(t)}${taskBodyHtml(t)}${taskMsgBtns(t)}
           </div>
           ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 고치기</button><button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
         </div>
