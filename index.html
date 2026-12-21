@@ -1288,10 +1288,10 @@
         </div>
 
         <div class="card cloud-only block" id="daycheck-card">
-          <div class="card-title">🌦 내일 출고 점검 (날씨 · 생산)</div>
-          <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="dc-on" /> 매일 내일 출고를 점검하기</label>
+          <div class="card-title">🌦 출고 점검 (오늘·내일 · 날씨 · 생산)</div>
+          <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="dc-on" /> 매일 오늘·내일 출고를 점검하기</label>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <span>점검 시각</span><select id="dc-time" class="input" style="width:auto;"></select>
+            <span>점검 시각</span><select id="dc-time" class="input" style="width:auto;"></select><select id="dc-time2" class="input" style="width:auto;"></select>
             <span>강수확률 기준</span><select id="dc-pop" class="input" style="width:auto;"></select>
           </div>
           <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;">
@@ -1301,7 +1301,7 @@
           <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="saveDayCheck()">점검 설정 저장</button><button class="btn btn-sm" id="dc-now-btn" onclick="dayCheckNow()">지금 점검</button></div>
           <div id="dc-key" class="call-perm"></div>
           <div id="dc-result" class="dc-result"></div>
-          <div class="muted" style="font-size:14px;margin-top:6px;">내일 출고·배차 업무의 상차 공장과 도착지에 비·눈 예보가 있거나, 생산이 필요해 보이면 점검 시각에 비서 전화로 울립니다(없으면 울리지 않음). 업무 내용은 바꾸지 않습니다. 날씨: 기상청. 수집 앱 1.16.0 이상이 필요합니다.</div>
+          <div class="muted" style="font-size:14px;margin-top:6px;">점검 시각마다 오늘 남은 출고와 내일 출고·배차 업무의 상차 공장과 도착지를 봅니다(두 시각은 3시간 이상 떨어져야 함). 비·눈 예보가 있거나, 생산이 필요해 보이면 점검 시각에 비서 전화로 울립니다(없으면 울리지 않음). 업무 내용은 바꾸지 않습니다. 날씨: 기상청. 수집 앱 1.16.0 이상이 필요합니다.</div>
         </div>
 
         <div class="card cloud-only block" id="stock-card">
@@ -2599,29 +2599,33 @@
     }
     // ---- v1.28 내일 출고 점검 · 제품 재고 ----
     let dayCheck = null, stocks = [], dayChecks = [], stockEditId = null, kmaKey = null, dcFormCfg = "";
-    function latestCheck() { return dayChecks.find(c => c.day >= TODAY) || null; }
+    function latestCheck() { return dayChecks.find(c => c.day >= TODAY) || null; }   // v1.28.1 가장 최근(made_at) 오늘 점검
+    function dcTimeOpts(sel, extra, none) {
+      sel.innerHTML = ""; if (none) sel.add(new Option("둘째 없음", ""));
+      for (let h = 5; h <= 22; h++) for (const m of ["00", "30"]) if (!(h === 22 && m === "30")) { const v = `${String(h).padStart(2, "0")}:${m}`; sel.add(new Option(v, v)); }
+      extra.filter(Boolean).forEach(v => { if (![...sel.options].some(o => o.value === v)) sel.add(new Option(v, v)); });
+    }
     function taskWxChip(t) {
       const c = latestCheck(); if (!c || t.done || t.status === "취소됨" || t.date < TODAY) return "";
-      const lab = c.byTask[t.id]; return lab ? ` <span class="wx-chip" title="내일 출고 점검(기상청)">${lab}</span>` : "";
+      const lab = c.byTask[t.id]; return lab ? ` <span class="wx-chip" title="출고 점검(기상청)">${lab}</span>` : "";
     }
     function renderDayCheck() {
-      const cfg = dayCheck || { on: true, time: "17:00", weather: true, prod: true, pop: 60 };
-      const ts = document.getElementById("dc-time"); if (!ts) return;
-      if (!ts.options.length) for (let h = 12; h <= 22; h++) for (const m of ["00", "30"]) if (!(h === 22 && m === "30")) ts.add(new Option(`${h}:${m}`, `${h}:${m}`));
+      const cfg = dayCheck || { on: true, times: ["08:00", "12:00"], weather: true, prod: true, pop: 60 };
+      const ts = document.getElementById("dc-time"), ts2 = document.getElementById("dc-time2"); if (!ts) return;
       const ps = document.getElementById("dc-pop");
       if (!ps.options.length) for (let v = 30; v <= 90; v += 10) ps.add(new Option(v + "% 이상", String(v)));
       const ck = JSON.stringify(cfg);
       if (ck !== dcFormCfg) {   // 저장된 설정이 바뀔 때만 칸을 채움(동기화 때 고르던 값을 되돌리지 않음)
         dcFormCfg = ck;
-        if (![...ts.options].some(o => o.value === cfg.time)) ts.add(new Option(cfg.time, cfg.time));
-        ts.value = cfg.time;
+        dcTimeOpts(ts, cfg.times, false); dcTimeOpts(ts2, cfg.times, true);
+        ts.value = cfg.times[0]; ts2.value = cfg.times[1] || "";
         if (![...ps.options].some(o => o.value === String(cfg.pop))) ps.add(new Option(cfg.pop + "% 이상", String(cfg.pop)));
         ps.value = String(cfg.pop);
         document.getElementById("dc-on").checked = cfg.on; document.getElementById("dc-weather").checked = cfg.weather; document.getElementById("dc-prod").checked = cfg.prod;
       }
       const c = latestCheck(); const el = document.getElementById("dc-result");
       if (!c) el.innerHTML = `<span class="muted">아직 점검 기록이 없습니다. [지금 점검]을 눌러 보세요.</span>`;
-      else el.innerHTML = `<div class="muted">${c.madeAt ? c.madeAt.date.slice(5).replace("-", "/") + " " + c.madeAt.time + " 점검" : ""}${c.runState === "실패" ? " · 실패(다음 동기화 때 다시)" : c.runState === "만드는 중" ? " · 만드는 중" : ""}</div>` + c.lines.map((x, i) => i === 0 ? `<div class="dc-head">${x}</div>` : `<div>${x}</div>`).join("");
+      else el.innerHTML = `<div class="muted">${c.slot ? (c.slot === "지금" ? "지금 점검" : c.slot + " 점검") + " · " : ""}${c.madeAt ? c.madeAt.date.slice(5).replace("-", "/") + " " + c.madeAt.time + " 만듦" : ""}${c.runState === "실패" ? " · 실패(다음 동기화 때 다시)" : c.runState === "만드는 중" ? " · 만드는 중" : ""}</div>` + c.lines.map((x, i) => i === 0 ? `<div class="dc-head">${x}</div>` : `<div>${x}</div>`).join("");
       renderKmaKey();
     }
     function renderKmaKey() {
@@ -2631,15 +2635,18 @@
       else { el.textContent = ""; el.className = "call-perm"; }
     }
     async function saveDayCheck() {
-      const cfg = { on: document.getElementById("dc-on").checked, time: document.getElementById("dc-time").value, weather: document.getElementById("dc-weather").checked, prod: document.getElementById("dc-prod").checked, pop: Number(document.getElementById("dc-pop").value) };
-      try { await Store.saveSettingsChecked({ day_check: cfg }); showToast(cfg.on ? `저장했습니다: 매일 ${cfg.time} 내일 출고 점검` : "내일 출고 점검을 껐습니다"); }
+      const t1 = document.getElementById("dc-time").value, t2 = document.getElementById("dc-time2").value;
+      const want = [t1, t2].filter(Boolean), times = Store.dayCheckTimes(want);
+      if (!t1 || times.length !== new Set(want).size || (t2 && t1 === t2)) { showToast("두 점검 시각은 3시간 이상 떨어지게 골라 주세요"); return; }
+      const cfg = { on: document.getElementById("dc-on").checked, times, weather: document.getElementById("dc-weather").checked, prod: document.getElementById("dc-prod").checked, pop: Number(document.getElementById("dc-pop").value) };
+      try { await Store.saveSettingsChecked({ day_check: cfg }); showToast(cfg.on ? `저장했습니다: 매일 ${times.join("·")} 출고 점검` : "출고 점검을 껐습니다"); }
       catch (e) { showToast("저장하지 못했습니다: " + (e.message || e)); }
     }
     async function dayCheckNow() {
       const b = document.getElementById("dc-now-btn"); b.disabled = true; const old = b.textContent; b.textContent = "점검 중…";
       try {
         const r = await Store.dayCheckNow(); kmaKey = r.kmaKey;
-        if (r.check) { dayChecks = [Object.assign({}, r.check, { madeAt: null }), ...dayChecks.filter(c => c.day !== r.check.day)]; }
+        if (r.check) { dayChecks = [r.check, ...dayChecks.filter(c => !(c.day === r.check.day && c.slot === r.check.slot))]; }
         renderDayCheck(); renderWorkList && renderWorkList();
         showToast(r.check && r.check.warn ? `확인할 것 ${r.check.warn}건` : "확인할 것 없음");
       } catch (e) { showToast(e.message || "점검하지 못했습니다"); }

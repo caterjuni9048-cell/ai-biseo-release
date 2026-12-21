@@ -266,7 +266,7 @@
         sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200),
         sb.from("chat_messages").select("id,role,content,confirm,confirm_status,ai_provider,ai_fallback,created_at,drafts").is("hidden_at", null).order("created_at", { ascending: false }).limit(30),
         sb.from("stocks").select("id,product,aliases,factory,tons,as_of").is("hidden_at", null).order("product").limit(30),   // v1.28 제품 재고
-        sb.from("day_checks").select("id,day,run_state,warn,head,body,weather,production,call_state,made_at").order("day", { ascending: false }).limit(3)   // v1.28 내일 점검
+        sb.from("day_checks").select("id,day,slot,run_state,warn,head,body,weather,production,call_state,made_at").order("made_at", { ascending: false }).limit(5)   // v1.28 출고 점검(v1.28.1 가장 최근 먼저)
       ]);
       const err = p.error || t.error || r.error || s.error || v.error || c.error || ch.error;
       if (err) throw err;
@@ -355,11 +355,20 @@
     return data;
   }
 
-  // v1.28 내일 출고 점검
+  // v1.28 출고 점검 / v1.28.1 시각 여러 개(서버 dayCheckCfg와 같음: 3시간 이상 떨어진 시각만, 3개까지)
+  const HM_RE = /^([01]\d|2[0-3]):[0-5][05]$/;
+  const hm2min = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  function dayCheckTimes(raw) {
+    const out = [];
+    for (const t of [...new Set((Array.isArray(raw) ? raw : []).filter(x => typeof x === "string" && HM_RE.test(x)))].sort())
+      if (out.length < 3 && (!out.length || hm2min(t) - hm2min(out[out.length - 1]) >= 180)) out.push(t);
+    return out;
+  }
   function dayCheckCfg(v) {
     const o = v && typeof v === "object" ? v : {};
+    const times = dayCheckTimes(Array.isArray(o.times) ? o.times : typeof o.time === "string" ? [o.time] : []);
     return { on: o.on !== false, weather: o.weather !== false, prod: o.prod !== false,
-      time: typeof o.time === "string" && /^([01]\d|2[0-3]):[0-5][05]$/.test(o.time) ? o.time : "17:00",
+      times: times.length ? times : ["08:00", "12:00"],
       pop: typeof o.pop === "number" && o.pop >= 30 && o.pop <= 90 ? Math.round(o.pop) : 60 };
   }
   function cleanDayCheck(c) {
@@ -376,7 +385,7 @@
     const md = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "";
     (Array.isArray(pr.shorts) ? pr.shorts : []).forEach(x => { if (x && typeof x.product === "string") stockStat[x.product + "|" + (x.factory || "")] = { short: true, text: esc(`${md(x.before)} 출고 전 ${Number(x.need)}톤 부족`) }; });
     (Array.isArray(pr.ok) ? pr.ok : []).forEach(x => { if (x && typeof x.product === "string" && !stockStat[x.product + "|" + (x.factory || "")]) stockStat[x.product + "|" + (x.factory || "")] = { short: false, text: esc(`14일 충분(남는 양 ${Number(x.left)}톤)`) }; });
-    return { id: c.id, day: c.day, runState: c.run_state, warn: Number(c.warn) || 0, stockStat, head: esc(c.head || ""), lines: String(c.body || "").split("\n").slice(0, 30).map(x => esc(x.slice(0, 300))),
+    return { id: c.id, day: c.day, slot: typeof c.slot === "string" && (c.slot === "지금" || HM_RE.test(c.slot)) ? c.slot : "", runState: c.run_state, warn: Number(c.warn) || 0, stockStat, head: esc(c.head || ""), lines: String(c.body || "").split("\n").slice(0, 30).map(x => esc(x.slice(0, 300))),
       byTask, callState: c.call_state || null, madeAt: c.made_at ? kst(c.made_at) : null };
   }
   // v1.9 방 이름 비교용(서버 normRoom과 같음): 앞뒤 공백, 끝 인원 수("4명"), 공백 여러 개, 대소문자 무시
@@ -416,6 +425,7 @@
     };
   }
   const Store = {
+    dayCheckTimes,   // v1.28.1 화면 저장 전 검사
     enabled,
     get user() { return user; },
     get lastSync() { return lastSync; },
@@ -519,7 +529,7 @@
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error || "점검하지 못했습니다");
       scheduleReload();
-      return { kmaKey: j.kma_key === true, check: cleanDayCheck({ day: j.day, warn: j.warn, head: j.head, body: j.body, weather: j.weather, production: j.production, run_state: "완료" }) };
+      return { kmaKey: j.kma_key === true, check: cleanDayCheck({ day: j.day, slot: j.slot, made_at: j.made_at, warn: j.warn, head: j.head, body: j.body, weather: j.weather, production: j.production, run_state: "완료" }) };
     },
     async setTaskFactory(id, factory) {   // v1.25 승인 대기에서 고른 출고 공장: 지금 칸을 읽어 공장만 바꿔 저장(다른 칸 그대로)
       if (!needOnline()) throw new Error("오프라인");
