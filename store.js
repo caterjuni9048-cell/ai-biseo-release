@@ -244,7 +244,7 @@
     return top;
   }
   // ---- v1.30 입차 문자(차량 정보 글 → 출고 업무 맞추기 → 준 형식) ----
-  const PLATE_RE = /(?:[가-힣]{2}\s?\d{2,3}\s?[가-힣]\s?\d{4}|(?<![\d가-힣])\d{2,3}\s?[가-힣]\s?\d{4})(?!\d)/g;
+  const PLATE_RE = /(?:(?<![가-힣])(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)\s?\d{2,3}\s?[가-힣]\s?\d{4}|(?<![\d가-힣])\d{2,3}\s?[가-힣]\s?\d{4})(?!\d)/g;
   const PHONE_RE = /01[016789][\s.\-]?\d{3,4}[\s.\-]?\d{4}(?!\d)/g;
   const DOW_CH = { 일: 0, 월: 1, 화: 2, 수: 3, 목: 4, 금: 5, 토: 6 };
   function phoneFmt(p) { const d = String(p || "").replace(/\D/g, ""); return d.length === 11 ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : d; }
@@ -258,6 +258,7 @@
   /** 글 하나 → 차량들. body = 글, date = 글 날짜 'YYYY-MM-DD' */
   function parseCars(body, date, org) {
     const text = String(body || "").replace(/\r/g, "");
+    PLATE_RE.lastIndex = 0;   // v1.33 matchAll은 lastIndex를 이어받음(앞의 .test()가 남긴 위치부터 찾아 차량번호를 놓치던 문제)
     const plates = [...text.matchAll(PLATE_RE)];
     if (!plates.length) return [];
     const fWords = factoryWords(org);
@@ -294,8 +295,48 @@
         if (h <= 23 && mi <= 59) time = { h, mi, h2: h2 !== null && h2 <= 23 ? h2 : null };
       }
       const dowMark = !!dm && /^[일월화수목금토]$/.test(dm[1]);
-      return { plate: plateNorm(m[0]), phone: phs.length ? phoneFmt(phs[0][0]) : "", gu, dong, day, dowMark, night, time, factory: factoryHint(seg, org) || hint, date };
+      // v1.33 기사 이름: 차량번호 뒤 ~ 전화(없으면 줄 끝) 사이 한글 2~4자(곳·말 제외)
+      const aEnd = m.index + m[0].length, nextP = i + 1 < plates.length ? plates[i + 1].index : text.length;
+      PHONE_RE.lastIndex = aEnd; const ph2 = PHONE_RE.exec(text); PHONE_RE.lastIndex = 0;
+      const nl2 = text.indexOf("\n", aEnd);
+      const aStop = Math.min(nextP, ph2 && ph2.index < nextP ? ph2.index : nextP, nl2 >= 0 && !(ph2 && ph2.index < nextP) ? nl2 : nextP);
+      const name = carName(text.slice(aEnd, aStop), fWords);
+      // v1.33 대배차: 이 차 뒤 ~ 다음 차 앞에 '빠지/취소/안 되'가 있으면 이 차는 빠짐(다음 차가 하차지·날짜 이어받음)
+      const cancel = i + 1 < plates.length && CANCEL_RE.test(text.slice(aEnd, nextP));
+      return { plate: plateNorm(m[0]), phone: phs.length ? phoneFmt(phs[0][0]) : "", gu, dong, day, dowMark, night, time, factory: factoryHint(seg, org) || hint, date, name, cancel };
+    }).map((c, i, a) => {
+      if (i && a[i - 1].cancel) { const p = a[i - 1]; if (!c.gu.length && !c.dong.length) { c.gu = p.gu; c.dong = p.dong; } if (!c.day) { c.day = p.day; c.dowMark = p.dowMark; } if (!c.factory) c.factory = p.factory; if (!c.time) c.time = p.time; c.night = c.night || p.night; }
+      return c;
     });
+  }
+  // v1.33 기사 이름·취소 말
+  const CANCEL_RE = /빠지|빠짐|빠져|취소|안\s*되|안돼|못\s*가/;
+  const NAME_STOP = /^(카고|윙바디|윙|탑차|냉동|추레라|트레일러|기사님?|사장님?|차주|대배차로?|빠지고요?|입차|상차|하차|야상|당착|낼착|내일|오늘|오전|오후|저녁|새벽|아침|배차|차량|연락처|번호|대기|충남|충북|경남|경북|전남|전북|서울|경기|인천|강원|제주|부산|대구|광주|대전|울산|세종|이용|감사|부탁|확인)$/;
+  function carName(s, fWords) {
+    const ws = String(s || "").match(/(?<![가-힣])[가-힣]{2,4}(?![가-힣])/g) || [];
+    return ws.find(w => !NAME_STOP.test(w) && !/(구|군|시|동|읍|착|톤)$/.test(w) && !(fWords && fWords.has(w))) || "";
+  }
+  /** v1.33 차량번호 없는 글: 단골 기사 말(윤기사 등) → 차량 1대 / 배차 취소 말 + 구·동 → 취소. drivers = [{name, alias[], plate, phone}] */
+  function textEvents(body, date, org, drivers) {
+    const text = String(body || "").replace(/\r/g, "");
+    PLATE_RE.lastIndex = 0; if (PLATE_RE.test(text)) { PLATE_RE.lastIndex = 0; return []; }
+    PLATE_RE.lastIndex = 0;
+    const fWords = factoryWords(org);
+    const places = [...text.matchAll(/([가-힣]{1,5}(?:구|군|시|동|읍))(?![가-힣])/g)].map(x => x[1])
+      .filter(w => !fWords.has(w) && !/^(충남|충북|경남|경북|전남|전북|서울|경기|인천|당진시|공주시|합덕읍|상차|하차|입차|배차|기사|차주)/.test(w) && w.length >= 2);
+    const gu = places.filter(w => /(구|군|시)$/.test(w)), dong = places.filter(w => /(동|읍)$/.test(w));
+    const dm = /(낼|내일|당일?|일|월|화|수|목|금|토)\s*(?:요일)?\s*착/.exec(text);
+    let day = "";
+    if (dm) { const k = dm[1]; day = k === "낼" || k === "내일" ? addDays(date, 1) : /^당/.test(k) ? date : (() => { const d0 = dateObj(date); if (!d0) return ""; let n = (DOW_CH[k] - d0.getUTCDay() + 7) % 7; if (n === 0) n = 7; return addDays(date, n); })(); }
+    const factory = factoryHint(text, org);
+    const base = { plate: "", phone: "", gu, dong, day, dowMark: !!dm && /^[일월화수목금토]$/.test(dm[1]), night: /야상/.test(text), time: null, factory, date, name: "", cancel: false };
+    if (/배차\s*(?:안\s*되|안돼|취소|불가|못)|빠지|빠짐|빠져/.test(text) && (gu.length || dong.length)) return [{ ...base, kind: "cancel" }];
+    const norm = w => String(w || "").replace(/\s+/g, "");
+    const flat = norm(text);
+    const hits = (drivers || []).filter(d => d && d.name && [d.name, ...(d.alias || [])].map(norm).filter(w => w.length >= 2).some(w => flat.includes(w)));
+    if (hits.length !== 1) return [];   // 없거나 두 명 이상이면 안 봄
+    const d = hits[0];
+    return [{ ...base, kind: "driver", plate: plateNorm(d.plate || ""), phone: d.phone ? phoneFmt(d.phone) : "", name: String(d.name).slice(0, 20), driver: String(d.name).slice(0, 20) }];
   }
   /** 차량 1대 ↔ 업무 점수(3점 이상만 후보) */
   function carScore(car, t) {
@@ -315,6 +356,7 @@
     const byTask = new Map(), loose = [];
     (carMsgs || []).forEach(m => {
       parseCars(m.body, m.date, org).forEach(car => {
+        if (car.cancel) return;   // v1.33 빠진 차
         const cands = (tasks || []).filter(t => t.isShip && !t.done && t.status === "정상").filter(t => { const k = loadKey(t); return k.day && m.date && k.day >= addDays(m.date, -1) && k.day <= addDays(m.date, 3); })
           .map(t => ({ t, s: carScore(car, t) })).filter(x => x.s >= 3).sort((a, b) => b.s - a.s);
         if (!cands.length) { loose.push({ ...car, at: m.at || "" }); return; }
@@ -407,7 +449,8 @@
       .map(t => ({ t, why: planWhy(t) }));
   }
   function pendingDispatch(tasks, today, sent, org) {
-    const live = (tasks || []).filter(t => t.isShip && !t.done && t.status === "정상" && isDispatchable(t)).filter(t => { const k = loadKey(t); return k.factory && k.day && k.day >= today && k.day <= addDays(today, 3); });
+    const live = (tasks || []).filter(t => t.isShip && !t.done && t.status === "정상" && isDispatchable(t) && !(t.dispatch && t.dispatch.state === "완료")).filter(   // v1.33 배차 완료면 뺌
+      t => { const k = loadKey(t); return k.factory && k.day && k.day >= today && k.day <= addDays(today, 3); });
     const groups = new Map();
     live.forEach(t => { const k = loadKey(t); const g = `${k.day}|${k.factory}|${k.mode}`; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(t); });
     // v1.30.2 보냄 판단: 하차지 도로명이 보낸 글에 있거나, 하차지·제품명이 비었어도 보낸 배차 문자에 같은 건(공장·톤·송장 톤)이 있으면 보낸 것
@@ -508,8 +551,14 @@
     const arr = (hits.find(h => /\d{1,2}\s*\/\s*\d{1,2}/.test(h.arrive)) || {}).arrive || "";
     return Object.assign({}, best, { fill: { product: needP ? best.product.replace(/\s*\(\d+\s*(?:개|파레트|PLT)\)\s*$/i, "") : "", dest: needD ? dest : "", arrive: !d.arrive ? arr : "" } });
   }
-  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix };
+  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix };
   // v1.12 업무 칸: 정해진 칸만, 글은 escape (raw = 고치기 창용 원래 값)
+  // v1.33 업무 배차 칸: 모양 검사만(글은 화면에서 escape)
+  function dispOf(x) {
+    if (!x || typeof x !== "object" || !["완료", "재확인", "떼기"].includes(x.state)) return null;
+    const s = k => typeof x[k] === "string" ? x[k].slice(0, 120) : "";
+    return { state: x.state, by: x.by === "준" ? "준" : "auto", plate: s("plate"), name: s("name"), phone: s("phone"), driver: s("driver"), place: s("place"), note: s("note"), msg_id: s("msg_id"), msg_at: s("msg_at"), set_at: s("set_at") };
+  }
   const DET_KEYS = ["factory", "company", "product", "arrive", "dest", "receiver", "phone", "note"];
   function detRaw(x) {
     const o = {};
@@ -584,9 +633,9 @@
     // v1.30 입차 문자: 최근 3일 문자·카톡 중 차량번호 있는 글(준이 보낸 입차 안내·배차 문자 빼고). 글 그대로 = 화면엔 textarea.value로만
     const carCut = Date.now() - 3 * 86400000;
     const carMsgs = (d.raw_messages || []).filter(m => (m.source === "sms" || m.source === "kakao") && typeof m.body === "string" && Date.parse(m.sent_at || 0) >= carCut)
-      .filter(m => { const re = window.BiseoMsg && window.BiseoMsg.PLATE_RE; if (!re) return false; re.lastIndex = 0; return re.test(m.body); })
+      .filter(m => { const re = window.BiseoMsg && window.BiseoMsg.PLATE_RE; if (!re) return false; re.lastIndex = 0; const ok = re.test(m.body); re.lastIndex = 0; return ok; })
       .filter(m => !(m.outgoing && /입차\s*안내|상차지\s*:/.test(m.body)))
-      .slice(0, 60).map(m => ({ id: String(m.id), body: m.body.slice(0, 2000), date: kst(m.sent_at).date, at: m.sent_at || "" }));
+      .slice(0, 60).map(m => ({ id: String(m.id), body: m.body.slice(0, 2000), date: kst(m.sent_at).date, at: m.sent_at || "", jj: !m.outgoing && /전진물류/.test(String(m.sender || "")) }));   // v1.33 jj = 전진물류가 보낸 글
     const carIdSet = new Set(carMsgs.map(m => m.id));
     out.carMsgs = carMsgs;
     out.propCars = {}; props.forEach(p => { const ids = (Array.isArray(p.origin_ids) ? p.origin_ids : []).map(String).filter(id => carIdSet.has(id)); if (ids.length) out.propCars[String(p.id)] = ids; });
@@ -633,8 +682,11 @@
       origin: t.origin || (t.proposal_id ? "자동" : "직접"), source: t.source || "direct", category: t.category || "기타", tag: t.tag === "배차" ? "배차" : null,   // v1.5 / v1.7.2 tag
       details: detEsc(t.details), rawDetails: detRaw(t.details), detailsDone: t.details != null,   // v1.12 칸 (null = 아직 안 나눔)
       memo: memoOf(t),   // v1.26 진행 메모: 업무가 나온 묶음에 등록 뒤 붙은 단계(업무는 안 바뀜)
-      time: t.task_time ? String(t.task_time).slice(0, 5) : "", callState: t.call_state || null, callSeen: !!t.call_seen_at   // v1.27 비서 전화
+      time: t.task_time ? String(t.task_time).slice(0, 5) : "", callState: t.call_state || null, callSeen: !!t.call_seen_at,   // v1.27 비서 전화
+      dispatch: dispOf(t.dispatch)   // v1.33 배차 완료(글은 화면에서 escape)
     }));
+    out.drivers = (Array.isArray(d.settings && d.settings.drivers) ? d.settings.drivers : []).filter(x => x && typeof x.name === "string").slice(0, 10)
+      .map(x => ({ name: String(x.name).slice(0, 20), alias: Array.isArray(x.alias) ? x.alias.map(String).slice(0, 5) : [], plate: String(x.plate || "").slice(0, 20), phone: String(x.phone || "").slice(0, 20) }));
     out.archiveLogs = (d.raw_messages || []).map(m => {
       const k = kst(m.sent_at);
       const who = m.outgoing ? "나 → " + (m.source === "kakao" ? (m.room || m.sender || "") : (m.sender || ""))   // v1.8 내가 보낸 것
@@ -1019,6 +1071,20 @@
       if (error) throw new Error(friendly(error));
       scheduleReload();
       return "ok";
+    },
+    async setDispatch(id, disp) {   // v1.33 준이 배차 붙이기(disp) / 떼기(null)
+      if (!needOnline()) throw new Error("오프라인");
+      const { error } = await sb.rpc("set_task_dispatch", { p_id: id, p_disp: disp });
+      if (error) throw new Error(friendly(error));
+      scheduleReload();
+    },
+    async saveDrivers(list) {   // v1.33 단골 기사(번호는 DB에만)
+      if (!needOnline()) throw new Error("오프라인");
+      const clean = (list || []).filter(x => x && String(x.name || "").trim()).slice(0, 10).map(x => ({ name: String(x.name).trim().slice(0, 20), alias: (x.alias || []).map(y => String(y).trim().slice(0, 20)).filter(Boolean).slice(0, 5), plate: String(x.plate || "").replace(/\s+/g, "").slice(0, 20), phone: String(x.phone || "").replace(/[^\d]/g, "").slice(0, 11) }));
+      const { error } = await sb.from("settings").upsert({ owner_id: user.id, updated_at: new Date().toISOString(), drivers: clean });
+      if (error) throw new Error(friendly(error));
+      scheduleReload();
+      return clean;
     },
     async moveTaskDate(id, from, to) {   // v1.32 업무 날짜만 옮김(지금 DB 값을 다시 읽어 그대로 두고 날짜만). 그사이 날짜가 바뀌었으면 'skip'
       if (!needOnline()) throw new Error("오프라인");
