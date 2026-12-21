@@ -182,25 +182,43 @@
     lines.push(`- 인수자 : ${receiverText(d)}`);
     return lines.join("\n");
   }
-  /** 배차 묶음 키: 상차일·공장·야상 */
-  function loadKey(t) {
+  /** v1.30.1 야상·당착: 도착 시각 있으면 시각(12시 전 = 야상), 없으면 업무 글의 '야상'/'당착' 말, 그래도 없으면 "" (준이 고름) */
+  function modeWord(t) {
+    const d = t.details || {};
+    const s = [d.arrive, d.note, d.product, t.content].map(x => String(x || "")).join(" ");
+    const y = /야상/.test(s), c = /당착|당일\s*(?:도착|하차|착)|바로\s*하차/.test(s);
+    return y && !c ? "야상" : c && !y ? "당착" : "";
+  }
+  /** 배차 묶음 키: 상차일·공장·야상/당착. force = 시각·말이 없을 때 준이 고른 "야상"|"당착" */
+  function loadKey(t, force) {
     const d = t.details || {};
     const a = parseArrive(d.arrive, t.date);
-    const night = a.h !== null && a.h < 12;
-    const arr = a.date || t.date || "";
-    return { day: night ? addDays(arr, -1) : arr, factory: String(d.factory || "").trim(), night, arr, a };
+    const base = a.date || t.date || "";
+    let mode, how;
+    if (a.h !== null) { mode = a.h < 12 ? "야상" : "당착"; how = "time"; }
+    else if ((mode = modeWord(t))) how = "word";
+    else if ((force = force || t.modePick) === "야상" || force === "당착") { mode = force; how = "pick"; }
+    else { mode = ""; how = ""; }
+    const night = mode === "야상";
+    // 시각 있는 야상 = 도착일(없으면 업무 날짜) 전날 상차(v1.29 그대로). 말·고름 야상: 도착 날짜가 글에 있으면 그 전날, 없으면 업무 날짜 = 상차일
+    const hasDate = !!d.arrive && /(\d{1,2})\s*\/\s*(\d{1,2})|\d{1,2}\s*월\s*\d{1,2}\s*일/.test(String(d.arrive));
+    let day = base, arr = base;
+    if (night) { if (how === "time" || hasDate) day = addDays(base, -1); else arr = addDays(base, 1); }
+    return { day, factory: String(d.factory || "").trim(), night, mode, how, arr, a };
   }
   /** 배차 글. ts = 같은 묶음 업무들, today = 'YYYY-MM-DD', org, sent */
-  function dispatchText(ts, today, org, sent, extra) {
-    const k0 = loadKey(ts[0]);
+  function dispatchText(ts, today, org, sent, extra, force) {
+    force = force || ts[0].modePick;
+    const k0 = loadKey(ts[0], force);
     const fl = factoryLabel(k0.factory, org);
-    const tag = (extra ? "추가" : "") + (k0.night ? "야상" : "");
+    const mw = k0.mode || "(야상/당착 확인)";
+    const tag = (extra ? "추가" : "") + mw;
     const n = ts.length;
     const ltime = loadTimeFor(fl.names, sent) || NEED;
-    const tagH = (extra ? "추가 " : "") + (k0.night ? "야상 " : "");
+    const tagH = (extra ? "추가 " : "") + mw + " ";
     const out = [`* ${md(k0.day) || NEED} ${fl.label} ${tagH}${n}건`, "", `- 상차지 : ${fl.label}`, `- 상차시간 : ${ltime}`];
     ts.forEach((t, i) => {
-      const d = t.details || {}, k = loadKey(t);
+      const d = t.details || {}, k = loadKey(t, force);
       const tons = tonsOf(d.product), pal = palletsOf(d.product, tons), inv = invoiceTons(d.note);
       const dd = dateObj(k.arr);
       const when = !k.arr ? NEED : `${dd.getUTCDate()}일(${dowOf(k.arr)}) ${k.a.h === null ? NEED : hourText(k.a.h, k.a.mi)} 도착`;
@@ -208,7 +226,8 @@
         `- 빠렛 : ${pal !== null ? `몰탈 ${pal}개(1.5톤씩)` : NEED}`);
       if (inv !== null) out.push(`- 참조 : 송장 표기 ${inv}톤`);
     });
-    const when = k0.day && k0.day === today ? "금일" : k0.day && k0.day === addDays(today, 1) ? "내일" : k0.day ? dowOf(k0.day) + "요일" : "";
+    // 당착은 '금일' 안 붙임(준 실제 글 "# 주양상사 당착 1건 배차 부탁드립니다.")
+    const when = k0.day && k0.day === today ? (k0.mode === "당착" ? "" : "금일") : k0.day && k0.day === addDays(today, 1) ? "내일" : k0.day ? dowOf(k0.day) + "요일" : "";
     out.push("", `# ${fl.short || NEED} ${when ? when + " " : ""}${tagH}${n}건 배차 부탁드립니다.`);
     return out.join("\n");
   }
@@ -216,7 +235,7 @@
   function dispatchGroup(t, all) {
     const k = loadKey(t);
     if (!k.factory) return [t];
-    const same = (all || []).filter(x => x.id !== t.id && !x.done && x.status === "정상" && x.isShip).filter(x => { const kx = loadKey(x); return kx.day === k.day && kx.factory === k.factory && kx.night === k.night; });
+    const same = (all || []).filter(x => x.id !== t.id && !x.done && x.status === "정상" && x.isShip).filter(x => { const kx = loadKey(x); return kx.day === k.day && kx.factory === k.factory && kx.mode === k.mode; });
     const list = [t, ...same];
     const mins = x => { const a = loadKey(x).a; return a.h === null ? 9999 : a.h * 60 + a.mi; };
     list.sort((a, b) => (loadKey(a).arr || "").localeCompare(loadKey(b).arr || "") || mins(a) - mins(b) || String(a.vendor || "").localeCompare(String(b.vendor || "")));
@@ -364,11 +383,11 @@
   function pendingDispatch(tasks, today, sent) {
     const live = (tasks || []).filter(t => t.isShip && !t.done && t.status === "정상").filter(t => { const k = loadKey(t); return k.factory && k.day && k.day >= today && k.day <= addDays(today, 3); });
     const groups = new Map();
-    live.forEach(t => { const k = loadKey(t); const g = `${k.day}|${k.factory}|${k.night ? 1 : 0}`; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(t); });
+    live.forEach(t => { const k = loadKey(t); const g = `${k.day}|${k.factory}|${k.mode}`; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(t); });
     return [...groups.entries()].map(([key, ts]) => { const un = ts.filter(t => !dispatchSent(t, sent)); return { key, ts: un, extra: un.length < ts.length }; })
       .filter(g => g.ts.length).sort((a, b) => a.key.localeCompare(b.key));
   }
-  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, dispatchText, dispatchGroup, parseCars, matchCars, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE };
+  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE };
   // v1.12 업무 칸: 정해진 칸만, 글은 escape (raw = 고치기 창용 원래 값)
   const DET_KEYS = ["factory", "company", "product", "arrive", "dest", "receiver", "phone", "note"];
   function detRaw(x) {

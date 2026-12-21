@@ -977,6 +977,8 @@
     .msg-saved button { margin-left:6px; }
     #msg-text { width:100%; min-height:260px; font-size:15px; line-height:1.5; white-space:pre-wrap; }
     .msg-warn { color:#f5c451; font-size:14px; margin:4px 0; }
+    .msg-mode { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:6px 0; font-size:14px; color:#f5c451; }
+    .msg-mode span { flex:1 1 100%; }
     .call-perm { margin-top:6px; font-size:14px; }
     .call-perm.warn { color:#ffd166; font-weight:700; }
     .voice-btn.mic-call { transform:scale(1.25); box-shadow:0 0 0 4px rgba(122,162,255,.5); }
@@ -1587,6 +1589,7 @@
       <div class="card-title" id="msg-title">✉️ 문자</div>
       <div class="muted" id="msg-to" style="font-size:14px;"></div>
       <div class="msg-warn" id="msg-warn"></div>
+      <div class="msg-mode" id="msg-mode" style="display:none;"><span id="msg-mode-q"></span><button class="btn btn-sm" type="button" id="msg-mode-y">🌙 야상</button><button class="btn btn-sm" type="button" id="msg-mode-d">☀️ 당착</button></div>
       <div class="msg-saved" id="msg-saved" style="display:none;"></div>
       <label for="msg-text">글 (바로 고칠 수 있습니다)</label>
       <textarea id="msg-text" class="input" maxlength="2000"></textarea>
@@ -3682,7 +3685,10 @@
     let sentDispatch = [];
     const MSG_MAX = 6;
     function shipTask(t) { return catKey(t.category || "기타") === "출고" && t.tag !== "배차"; }
-    function msgTask(t) { return { id: t.id, date: t.date, status: t.status, done: !!t.done, vendor: t.rawVendor || "", isShip: shipTask(t), details: t.rawDetails || {} }; }
+    // v1.30.1 야상·당착 고른 것(시각·말이 없을 때만 씀) = 폰 localStorage biseo_dispatch_mode {업무id: "야상"|"당착"}
+    function modePicks() { try { return JSON.parse(localStorage.getItem("biseo_dispatch_mode") || "{}") || {}; } catch (e) { return {}; } }
+    function setModePick(ids, m) { const p = modePicks(); ids.forEach(id => { delete p[id]; p[id] = m; }); const ks = Object.keys(p); ks.slice(0, Math.max(0, ks.length - 200)).forEach(k => delete p[k]); try { localStorage.setItem("biseo_dispatch_mode", JSON.stringify(p)); } catch (e) {} }
+    function msgTask(t) { const mp = modePicks()[t.id]; return { id: t.id, date: t.date, status: t.status, done: !!t.done, vendor: t.rawVendor || "", content: t.rawContent || "", modePick: mp === "야상" || mp === "당착" ? mp : "", isShip: shipTask(t), details: t.rawDetails || {} }; }
     function taskMsgBtns(t) {
       if (!shipTask(t) || t.done || t.status !== "정상") return "";
       const car = carMatch && carMatch.byTask.has(t.id);
@@ -3774,9 +3780,29 @@
       const w = document.getElementById("msg-warn"); w.textContent = warn || ""; w.style.display = warn ? "" : "none";
       document.getElementById("msg-text").value = text;
       document.getElementById("msg-kroom-name").textContent = "붙여 넣을 방: " + kroomName() + " (설정에서 바꿈)";
+      msgModeRow();
       msgSavedLine();
       document.getElementById("msg-modal").classList.add("open");
     }
+    // v1.30.1 배차 문자: 도착 시각·'야상/당착' 말이 없으면 준이 고름 → 그 업무들에 기억, 글 다시 만듦
+    function msgModeRow() {
+      const box = document.getElementById("msg-mode"), c = msgPickable();
+      if (!c.length) { box.style.display = "none"; return; }
+      const k = BiseoMsg.loadKey(c[0]);
+      document.getElementById("msg-mode-q").textContent = k.mode ? `야상·당착: ${k.mode}(준이 고른 것) · 바꾸려면 누르세요` : "도착 시각이 없어 야상·당착을 모릅니다. 골라 주세요";
+      box.style.display = "";
+    }
+    // 고를 수 있는 업무 = 시각도 '야상/당착' 말도 없는 것(시각·말로 정해진 업무는 안 바꿈)
+    function msgPickable() { return ((msgCur && msgCur.modeTs) || []).filter(t => { const h = BiseoMsg.loadKey(t).how; return h !== "time" && h !== "word"; }); }
+    function msgPickMode(m) {
+      const c = msgPickable(); if (!c.length || !msgCur.reopen) return;
+      setModePick(c.map(t => t.id), m);
+      msgCur.keys.forEach(k => msgEditSet(k, null));
+      const re = msgCur.reopen; closeMsgModal(); re();   // 야상·당착이 바뀌면 묶음도 바뀜 → 창을 새로 엶
+      showToast(`${m}으로 다시 만들었습니다`); setTimeout(renderDispatchTodo);
+    }
+    document.getElementById("msg-mode-y").addEventListener("click", () => msgPickMode("야상"));
+    document.getElementById("msg-mode-d").addEventListener("click", () => msgPickMode("당착"));
     function closeMsgModal() { document.getElementById("msg-modal").classList.remove("open"); msgCur = null; }
     function msgCopy() { copyText(document.getElementById("msg-text").value, "문자를 복사했습니다"); }
     function msgSms() {
@@ -3806,7 +3832,7 @@
       const x = approvedTasks.find(y => y.id === id); if (!x) return;
       const all = approvedTasks.filter(shipTask).map(msgTask), me = msgTask(x);
       const k = BiseoMsg.loadKey(me);
-      const full = k.factory ? all.filter(y => y.id === me.id || (!y.done && y.status === "정상" && (() => { const ky = BiseoMsg.loadKey(y); return ky.day === k.day && ky.factory === k.factory && ky.night === k.night; })())) : [me];
+      const full = k.factory ? all.filter(y => y.id === me.id || (!y.done && y.status === "정상" && (() => { const ky = BiseoMsg.loadKey(y); return ky.day === k.day && ky.factory === k.factory && ky.mode === k.mode; })())) : [me];
       const grp = BiseoMsg.dispatchGroup(me, all);
       const warn = [];
       if (!k.factory) warn.push("출고 공장이 미확인이라 이 업무만 넣었습니다");
@@ -3814,7 +3840,8 @@
       warn.push("상차시간은 최근 보낸 배차 문자 기준입니다. 차량(25톤·5톤축 등)은 직접 고쳐 주세요");
       const make = () => BiseoMsg.dispatchText(grp, TODAY, orgData.factories || [], sentDispatch);
       const to = dispatchTo();
-      openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), make(), { key: "d:" + id, keys: ["d:" + id], make, smsTo: to && to.num });
+      if (k.how === "word") warn.unshift(`도착 시각이 없어 업무 글의 '${k.mode}' 말로 정했습니다`);
+      openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), make(), { key: "d:" + id, keys: ["d:" + id], make, smsTo: to && to.num, modeTs: grp, reopen: () => openDispatchMsg(id) });
     }
     // ---- v1.30 입차 문자 · 보낼 배차 문자 · 배차 받는 번호 ----
     let carMsgs = [], contacts = [], propCars = {}, carMatch = null;
@@ -3874,10 +3901,10 @@
       card.style.display = CLOUD() && gs.length ? "" : "none";
       box.textContent = "";
       gs.slice(0, 8).forEach(g => {
-        const [day, fac, night] = g.key.split("|");
+        const [day, fac, mode] = g.key.split("|");
         const fl = BiseoMsg.factoryLabel(fac, orgData.factories || []);
         const b = document.createElement("button"); b.className = "btn btn-sm"; b.style.cssText = "display:block;width:100%;text-align:left;margin-top:6px;white-space:normal;";
-        b.textContent = `🚚 ${day.slice(5).replace("-", "/")} ${fl.short} ${g.extra ? "추가 " : ""}${night === "1" ? "야상 " : ""}${g.ts.length}건 · ${g.ts.slice(0, 3).map(t => (t.details.dest || "").split(/\s+/).slice(0, 2).join(" ") || "하차지 미확인").join(", ")}`;
+        b.textContent = `🚚 ${day.slice(5).replace("-", "/")} ${fl.short} ${g.extra ? "추가 " : ""}${mode || "야상·당착?"} ${g.ts.length}건 · ${g.ts.slice(0, 3).map(t => (t.details.dest || "").split(/\s+/).slice(0, 2).join(" ") || "하차지 미확인").join(", ")}`;
         b.addEventListener("click", () => openDispatchTodo(g.key));
         box.appendChild(b);
       });
@@ -3891,7 +3918,8 @@
       if (g.extra) warn.unshift("같은 날 이미 보낸 배차가 있어 '추가'로 만들었습니다");
       const make = () => BiseoMsg.dispatchText(ts, TODAY, orgData.factories || [], sentDispatch, g.extra);
       const k = "b:" + key + (g.extra ? "|추가" : "");
-      openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), make(), { key: k, keys: [k], make, smsTo: to && to.num });
+      const k0 = BiseoMsg.loadKey(ts[0]); if (k0.how === "word") warn.unshift(`도착 시각이 없어 업무 글의 '${k0.mode}' 말로 정했습니다`);
+      openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), make(), { key: k, keys: [k], make, smsTo: to && to.num, modeTs: ts, reopen: () => { const id0 = ts[0].id, ng = BiseoMsg.pendingDispatch(shipLive(), TODAY, sentDispatch).find(x => x.ts.some(t => t.id === id0)); if (ng) openDispatchTodo(ng.key); } });
     }
     // 알림 링크(#p=)로 차량 정보 카드가 열리면 입차 문자 창을 한 번만 자동으로
     function ipchaAuto(pid) {
