@@ -380,14 +380,124 @@
   }
   function dispatchSent(t, sent) { const key = destKey((t.details || {}).dest).replace(/\s+/g, ""); if (key.length < 4) return false; return (sent || []).some(m => String(m.body || "").replace(/\s+/g, "").includes(key)); }
   /** 보낼 배차 묶음: tasks(진행 중 출고), today, sent → [{key, ts(안 보낸 것), extra(같은 묶음에 보낸 것 있음)}] */
-  function pendingDispatch(tasks, today, sent) {
-    const live = (tasks || []).filter(t => t.isShip && !t.done && t.status === "정상").filter(t => { const k = loadKey(t); return k.factory && k.day && k.day >= today && k.day <= addDays(today, 3); });
+  /** v1.30.2 배차할 실제 출고 건인지: 대략·계획 물량("200톤 정도", "소요", "가량")이나 한 차(30톤)를 넘는 물량은 아님 */
+  // v1.30.2 계획 물량 판단(목록에서만 뺌, 업무는 그대로). 뺀 이유를 돌려줌, 아니면 ""
+  function planWhy(t) {
+    const d = t.details || {}, s = `${d.product || ""} ${t.content || ""}`;
+    const m = s.match(/정도|소요|가량|예상\s*물량|총\s*\d+(?:\.\d+)?\s*톤/);
+    if (m) return `'${m[0].replace(/\s+/g, " ")}' 말`;
+    const tn = tonsOf(d.product) ?? tonsOf(t.content);
+    return tn !== null && tn > 30 ? `${tn}톤(30톤 넘음)` : "";
+  }
+  function isDispatchable(t) { return !planWhy(t); }
+  function skippedDispatch(tasks, today) {
+    return (tasks || []).filter(t => t.isShip && !t.done && t.status === "정상" && planWhy(t))
+      .filter(t => { const k = loadKey(t); return k.factory && k.day && k.day >= today && k.day <= addDays(today, 3); })
+      .map(t => ({ t, why: planWhy(t) }));
+  }
+  function pendingDispatch(tasks, today, sent, org) {
+    const live = (tasks || []).filter(t => t.isShip && !t.done && t.status === "정상" && isDispatchable(t)).filter(t => { const k = loadKey(t); return k.factory && k.day && k.day >= today && k.day <= addDays(today, 3); });
     const groups = new Map();
     live.forEach(t => { const k = loadKey(t); const g = `${k.day}|${k.factory}|${k.mode}`; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(t); });
-    return [...groups.entries()].map(([key, ts]) => { const un = ts.filter(t => !dispatchSent(t, sent)); return { key, ts: un, extra: un.length < ts.length }; })
+    // v1.30.2 보냄 판단: 하차지 도로명이 보낸 글에 있거나, 하차지·제품명이 비었어도 보낸 배차 문자에 같은 건(공장·톤·송장 톤)이 있으면 보낸 것
+    const sentJob = t => { try { const j = sameJob(t, [], sent, org || []); return !!(j && j.from === "sent"); } catch (e) { return false; } };
+    return [...groups.entries()].map(([key, ts]) => { const un = ts.filter(t => !dispatchSent(t, sent) && !sentJob(t)); return { key, ts: un, extra: un.length < ts.length }; })
       .filter(g => g.ts.length).sort((a, b) => a.key.localeCompare(b.key));
   }
-  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE };
+  // ---- v1.31 업무 자세한 줄 · 같은 건 찾아 채우기 (AI 안 씀, 칸 값과 준이 보낸 배차 문자만) ----
+  const BRANDLESS = /^\s*(?:\d+(?:\.\d+)?\s*톤\s*)?$/;   // 제품 칸이 비었거나 "24톤"뿐
+  function shortPlace(dest) {
+    let s = String(dest || "").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim(); if (!s) return "";
+    const i = s.indexOf(", "); if (i > 0) s = s.slice(0, i);
+    return placeText(s).split(" ").slice(0, 5).join(" ");
+  }
+  /** 칸으로 만든 자세한 줄. 출고·배차면 빈 칸을 "공장 ?"·"제품명 ?"·"하차지 ?"로 보임 */
+  function detailLine(t, org, cat) {
+    const d = t.details || {}; const ship = cat === "출고" || cat === "배차";
+    const parts = [];
+    const f = String(d.factory || "").trim(), dest = shortPlace(d.dest);
+    const fl = f ? factoryLabel(f, org).short : "";
+    if (fl || dest || ship) parts.push(`🏭 ${fl || (ship ? "공장 ?" : "")}${dest ? " → " + dest : ship ? " → 하차지 ?" : ""}`.replace("🏭  → ", "→ "));
+    const prod = String(d.product || "").trim(), inv = invoiceTons(d.note);
+    if (prod || ship) parts.push((BRANDLESS.test(prod) && ship ? `제품명 ? ${prod}`.trim() : prod) + (inv !== null && !/송장/.test(prod) ? `(송장 ${inv}톤)` : ""));
+    if (d.arrive) {
+      const k = loadKey(t), a = k.a;
+      const dd = a.date && /\d{1,2}\s*\/\s*\d{1,2}|월\s*\d{1,2}\s*일/.test(String(d.arrive)) ? md(a.date) + " " : "";
+      parts.push(dd || a.h !== null ? `${dd}${a.h !== null ? hourText(a.h, a.mi) : ""} 도착`.replace(/\s+/g, " ").trim() : String(d.arrive).trim());
+    }
+    if (ship) { const m = loadKey(t).mode; if (m) parts.push(m); }
+    if (d.receiver) parts.push("인수 " + String(d.receiver).trim());
+    return parts.filter(Boolean).join(" · ");
+  }
+  /** 준이 보낸 배차 문자 → 건 목록 {factory, day, dest, arrive, product, inv, at} */
+  function parseSentDispatch(sent, org) {
+    const out = [];
+    (sent || []).forEach(m => {
+      const body = String(m.body || ""); const lines = body.split(/\r?\n/);
+      const hd = /(\d{1,2})\s*\/\s*(\d{1,2})\s*\([^)]*\)/.exec(lines.find(l => /\d{1,2}\s*\/\s*\d{1,2}/.test(l)) || "");
+      const sj = lines.map(l => /^[\s*\-•]*상차지\s*:\s*(.+)$/.exec(l)).find(Boolean);
+      const fac = sj ? (org || []).find(o => [o.rawName, ...(o.alias || [])].some(n => n && sj[1].includes(n))) : null;
+      let cur = null;
+      const flush = () => { if (cur && (cur.dest || cur.product)) out.push(cur); cur = null; };
+      lines.forEach(l => {
+        if (/^\s*\(.*\d+\)\s*$/.test(l) || /^-{5,}/.test(l.trim())) { flush(); cur = { factory: fac ? fac.rawName : "", mon: hd ? +hd[1] : null, dayN: hd ? +hd[2] : null, dest: "", arrive: "", product: "", inv: null, at: m.at || "" }; return; }
+        if (!cur) return;
+        const kv = /^[\s\-•]*(하차지|하차시간|제품|참조)\s*:\s*(.+)$/.exec(l); if (!kv) return;
+        if (kv[1] === "하차지") cur.dest = kv[2].trim();
+        else if (kv[1] === "하차시간") {   // "22일(화) 오전 6시 도착" → "12/22(화) 오전 6시"(머리 날짜 기준 0~3일 뒤의 그 날)
+          let a = kv[2].trim().replace(/\s*도착\s*$/, "");
+          const dm = /^(\d{1,2})\s*일\s*(?:\([^)]*\))?\s*/.exec(a);
+          if (dm && cur.mon && cur.dayN && m.at) {
+            const y = new Date(m.at).getFullYear(); let hit = "";
+            for (let i = 0; i <= 3 && !hit; i++) { const c = addDays(ymd(y, cur.mon, cur.dayN), i); if (c && +c.slice(8) === +dm[1]) hit = c; }
+            if (hit) a = `${md(hit)} ${a.slice(dm[0].length)}`.trim();
+          }
+          cur.arrive = a;
+        }
+        else if (kv[1] === "제품") cur.product = kv[2].trim();
+        else { const iv = invoiceTons(kv[2]); if (iv !== null) cur.inv = iv; }
+      });
+      flush();
+    });
+    return out;
+  }
+  /** 제품명·하차지가 빈 출고 업무 → 같은 건으로 보이는 것 하나(공장·톤·송장 톤이 맞고 2일 안, 하나뿐일 때만). 없으면 null */
+  function sameJob(t, tasks, sent, org) {
+    const d = t.details || {};
+    const prod = String(d.product || "").trim(), needP = BRANDLESS.test(prod), needD = !String(d.dest || "").trim();
+    if (!needP && !needD) return null;
+    const tons = tonsOf(prod) ?? tonsOf(t.content), inv = invoiceTons(d.note) ?? invoiceTons(t.content);
+    const f = String(d.factory || "").trim();
+    if (tons === null || !f) return null;
+    const td = dateObj(t.date); if (!td) return null;
+    const near = (y, mo, dn) => { if (!mo || !dn) return false; for (const yy of [y - 1, y, y + 1]) { const c = dateObj(ymd(yy, mo, dn)); if (c && Math.abs(c - td) <= 2 * 86400000) return true; } return false; };
+    const hits = [];
+    parseSentDispatch(sent, org).forEach(it => {
+      if (it.factory !== f || tonsOf(it.product) !== tons || BRANDLESS.test(it.product.replace(/\(.*$/, ""))) return;
+      if (inv !== null && it.inv !== inv) return;
+      if (!near(td.getUTCFullYear(), it.mon, it.dayN)) return;
+      hits.push({ product: it.product, dest: it.dest, arrive: it.arrive, from: "sent", at: it.at });
+    });
+    (tasks || []).forEach(x => {
+      if (x.id === t.id || x.done || x.status !== "정상") return;
+      const xd = x.details || {};
+      if (String(xd.factory || "").trim() !== f || BRANDLESS.test(String(xd.product || "")) ) return;
+      const xt = String(xd.product).split(/,\s*/).find(p => tonsOf(p) === tons); if (!xt) return;
+      const xdd = dateObj(x.date); if (!xdd || Math.abs(xdd - td) > 2 * 86400000) return;
+      if (t.vendor && x.vendor && x.vendor !== t.vendor && !String(xd.company || "").includes(t.vendor)) return;
+      if (inv !== null && invoiceTons(xd.note) !== null && invoiceTons(xd.note) !== inv) return;
+      hits.push({ product: xt.trim(), dest: String(xd.dest || ""), arrive: String(xd.arrive || ""), from: "task", at: "", taskId: x.id });
+    });
+    // 같은 제품·하차지를 가리키면 하나로 봄(보낸 문자 우선). 서로 다르면 모름(null)
+    const pk = h => h.product.replace(/\(.*$/, "").replace(/\s+/g, "");
+    const gk = h => { const g = /([가-힣]+(?:구|군))(?=\s|$)/.exec(String(h.dest || "").replace(/\([^)]*\)/g, " ")) || /([가-힣]+시)(?=\s|$)/.exec(String(h.dest || "")); return g ? g[1] : ""; };
+    if (!hits.length || new Set(hits.map(pk)).size > 1 || new Set(hits.map(gk).filter(Boolean)).size > 1) return null;
+    const best = hits.find(h => h.from === "sent") || hits[0];
+    const dest = (hits.filter(h => h.dest).sort((a, b) => b.dest.length - a.dest.length)[0] || {}).dest || "";   // 주소가 가장 자세한 것
+    const arr = (hits.find(h => /\d{1,2}\s*\/\s*\d{1,2}/.test(h.arrive)) || {}).arrive || "";
+    return Object.assign({}, best, { fill: { product: needP ? best.product.replace(/\s*\(\d+\s*(?:개|파레트|PLT)\)\s*$/i, "") : "", dest: needD ? dest : "", arrive: !d.arrive ? arr : "" } });
+  }
+  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch };
   // v1.12 업무 칸: 정해진 칸만, 글은 escape (raw = 고치기 창용 원래 값)
   const DET_KEYS = ["factory", "company", "product", "arrive", "dest", "receiver", "phone", "note"];
   function detRaw(x) {
@@ -521,7 +631,7 @@
       return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), points: m.source === "call" ? cleanPts(m.points) : [], source: m.source, outgoing: !!m.outgoing, room: esc(m.room || m.sender || ""), roomKey: normRoom(m.room || "") };   // v1.9 roomKey = 비교용(화면에 안 씀)
     });
     // v1.29 배차 문자 상차시간 기본값: 준이 보낸 문자 중 "상차지" 있는 것(최근 먼저, 글 그대로 = 화면엔 textarea.value로만)
-    out.sentDispatch = (d.raw_messages || []).filter(m => m.outgoing && typeof m.body === "string" && /상차지/.test(m.body)).slice(0, 30).map(m => ({ body: m.body }));
+    out.sentDispatch = (d.raw_messages || []).filter(m => m.outgoing && typeof m.body === "string" && /상차지/.test(m.body)).slice(0, 30).map(m => ({ body: m.body, at: m.sent_at || "" }));   // v1.31 at = 같은 건 찾기 근거 시각
     out.settings = d.settings || null;
     out.callPerm = d.settings && d.settings.call_perm && typeof d.settings.call_perm === "object" ? d.settings.call_perm : null;   // v1.27 폰 권한
     // v1.28 내일 출고 점검 설정·제품 재고·최근 점검(글은 모두 escape)
@@ -871,6 +981,36 @@
       Object.keys(cur).forEach(k => { if (cur[k]) d[k] = cur[k]; });
       const { data, error } = await sb.rpc("set_task_details", { p_id: id, p_details: d });
       if (error) throw error;
+      scheduleReload();
+      return data;
+    },
+    async fillJobDetails(id, fill) {   // v1.31 같은 건에서 찾은 값: 빈 칸(제품은 "24톤"뿐일 때)만 채움. 반환 {prev} | 'skip'
+      if (!needOnline()) throw new Error("오프라인");
+      const { data: t, error: e1 } = await sb.from("tasks").select("details").eq("id", id).maybeSingle();
+      if (e1 || !t) throw e1 || new Error("업무를 찾지 못했습니다");
+      const cur = detRaw(t.details), d = Object.assign({}, cur);
+      const tn = s => { const m = /(\d+(?:\.\d+)?)\s*톤/.exec(String(s || "")); return m ? +m[1] : null; };
+      let n = 0;
+      if (fill.product && window.BiseoMsg.BRANDLESS.test(cur.product || "") && (!cur.product || tn(cur.product) === tn(fill.product))) { d.product = String(fill.product).slice(0, 200); n++; }
+      if (fill.dest && !String(cur.dest || "").trim()) { d.dest = String(fill.dest).slice(0, 200); n++; }
+      if (fill.arrive && !String(cur.arrive || "").trim()) { d.arrive = String(fill.arrive).slice(0, 100); n++; }
+      if (!n) return "skip";
+      const { data, error } = await sb.rpc("set_task_details", { p_id: id, p_details: d });
+      if (error) throw new Error(friendly(error));
+      if (data !== "ok") throw new Error("저장 안 됨: " + data);
+      scheduleReload();
+      const filled = {}; ["product", "dest", "arrive"].forEach(k => { if (d[k] !== cur[k]) filled[k] = { from: cur[k] || "", to: d[k] }; });
+      return { prev: cur, filled };
+    },
+    async undoFillJob(id, filled) {   // v1.31 되돌리기: 채운 칸만, 아직 채운 값 그대로일 때만 원래 값으로(그사이 고친 칸은 그대로)
+      if (!needOnline()) throw new Error("오프라인");
+      const { data: t, error: e1 } = await sb.from("tasks").select("details").eq("id", id).maybeSingle();
+      if (e1 || !t) throw e1 || new Error("업무를 찾지 못했습니다");
+      const d = detRaw(t.details); let n = 0;
+      Object.keys(filled || {}).forEach(k => { if (d[k] === filled[k].to) { if (filled[k].from) d[k] = filled[k].from; else delete d[k]; n++; } });
+      if (!n) return "skip";
+      const { data, error } = await sb.rpc("set_task_details", { p_id: id, p_details: d });
+      if (error) throw new Error(friendly(error));
       scheduleReload();
       return data;
     },
