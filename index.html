@@ -2024,6 +2024,40 @@
       } catch (e) { console.warn("칸 자동 나누기 실패", e); setTimeout(() => showToast("업무는 등록됨 · 칸 자동 나누기는 실패(✏️ 고치기에서 넣을 수 있음)"), 2500); }   // 등록 알림 뒤에 보이게
     }
 
+    // v1.32.1 직접 등록 업무도 상자 칸으로: 칸이 비어 있으면(공장만 있어도) 글에서 AI로 칸을 나눠 채움. 글·날짜·거래처는 그대로, 업무마다 한 번만 시도, 되돌리기 있음
+    let autoBoxBusy = false;
+    function boxEmpty(t) { const d = t.rawDetails || {}; return !Object.keys(d).some(k => k !== "factory" && String(d[k] || "").trim()); }
+    function autoBoxTargets(tried) {
+      const from = addDays(TODAY, -1), to = addDays(TODAY, 14);
+      const left = id => { const o = tried[id]; return !o || (typeof o === "object" && o.n < 3); };   // 끝났거나 3번 실패하면 그만
+      return approvedTasks.filter(t => t.origin === "직접" && !t.done && t.status === "정상" && t.date >= from && t.date <= to && boxEmpty(t) && left(t.id)
+        && String(t.rawContent || "").replace(/\s+/g, "").length >= 15 && /톤|세트|PLT|파레트|빠렛|도착|하차|인수|\d{1,2}\s*\/\s*\d{1,2}/.test(t.rawContent || "")).slice(0, 5);
+    }
+    async function autoBoxDirect() {
+      if (autoBoxBusy || !CLOUD() || !navigator.onLine) return;
+      let tried = {}; try { tried = JSON.parse(localStorage.getItem("biseo_autobox") || "{}") || {}; } catch (e) {}
+      const ts = autoBoxTargets(tried); if (!ts.length) return;
+      autoBoxBusy = true;
+      // 기록: 끝남(채움·AI가 칸 없다고 함·그사이 칸 생김) = 다시 안 함 / 실패(연결·AI 오류) = 다음에 다시, 3번까지
+      const mark = (id, end) => { const o = tried[id]; const n = o && typeof o === "object" ? o.n : 0; tried[id] = { n: end ? 9 : n + 1, at: Date.now() }; };
+      const done = [];
+      try {
+        const res = await Store.detailsFill(ts.map(t => t.id));
+        const got = new Set();
+        for (const r of res || []) {
+          if (!r || !r.id) continue; got.add(r.id);
+          if (!r.details || !Object.keys(r.details).length) { mark(r.id, true); continue; }
+          try { const x = await Store.boxFill(r.id, r.details); mark(r.id, true); if (x && x !== "skip") done.push({ id: r.id, prev: x.prev, next: x.next }); } catch (e) { mark(r.id, false); }
+        }
+        ts.forEach(t => { if (!got.has(t.id)) mark(t.id, false); });
+      } catch (e) { console.warn("직접 업무 칸 나누기 실패", e); ts.forEach(t => mark(t.id, false)); }
+      finally {
+        autoBoxBusy = false;
+        const keep = Object.keys(tried).sort((a, b) => ((tried[b] || {}).at || 0) - ((tried[a] || {}).at || 0)).slice(0, 200).reduce((o, k) => (o[k] = tried[k], o), {});
+        try { localStorage.setItem("biseo_autobox", JSON.stringify(keep)); } catch (e) {}
+      }
+      if (done.length) showToast(`직접 등록한 업무 ${done.length}건을 글에서 칸으로 정리했습니다 (글은 그대로)`, { label: "되돌리기", ms: 8000, run: async () => { let n = 0; for (const x of done) { try { if ((await Store.boxUndo(x.id, x.prev, x.next)) === "ok") n++; } catch (e) {} } showToast(n ? `${n}건 되돌렸습니다` : "그사이 칸이 바뀌어 되돌리지 않았습니다"); } });
+    }
     async function rejectProposal(id) {
       const p = pendingProposals.find(item => item.id === id);
       if (!p) return;
@@ -4618,6 +4652,7 @@
       renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings); renderWorkRoom(d.settings); renderCallAuto(d.settings); renderAlertOn(d.settings); renderEve(d.settings); renderOrg(d.org);
       if (dsLinkPending) { dsLinkPending = false; setTimeout(openDaySumFromLink, 0); }   // v1.16 저녁 알림에서 열림
       renderVoiceSpeak(); renderCallPerm(); renderDayCheck(); renderStocks();
+      setTimeout(autoBoxDirect, 1500);   // v1.32.1 직접 등록 업무 칸 정리
       if (kmaKey === null) Store.health().then(h => { if (h) { kmaKey = h.kma_key === true; renderKmaKey(); } });
       cloudReady = true;
       if (callLinkPending) setTimeout(handleCallLink, 0);   // v1.27 비서 전화 [대화 이어 하기]
@@ -4692,7 +4727,34 @@
     renderArchive();
     renderExcludes();
     renderHome();
+    // v1.32.1 휴대폰 뒤로 가기: 창(배차 문자·고치기·종류·하루 요약 고치기)이 열려 있으면 창만 닫음, 앱은 안 나감
+    const MODAL_CLOSE = { "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
+    let modalStack = [], modalPop = false, modalBack = false;
+    const modalState = () => !!(history.state && history.state.biseo === "modal");
+    function modalPush() {
+      if (modalState()) return;
+      const clean = location.pathname + location.search;   // 알림 링크(#p= 등)는 한 번 쓰고 끝: 지워 두어야 뒤로 가기 때 다시 안 열림
+      try { if (location.hash) history.replaceState(history.state, "", clean); history.pushState({ biseo: "modal", under: (history.state && history.state.biseo) || null }, "", clean); } catch (e) {}
+    }
+    Object.keys(MODAL_CLOSE).forEach(id => {
+      const el = document.getElementById(id); if (!el) return;
+      new MutationObserver(() => {
+        const open = el.classList.contains("open"), i = modalStack.indexOf(id);
+        if (open && i < 0) { modalStack.push(id); modalPush(); }
+        else if (!open && i >= 0) {
+          modalStack.splice(i, 1);
+          if (!modalStack.length && !modalPop && modalState()) { modalBack = true; history.back(); }   // 버튼으로 닫음: 쌓아 둔 기록만 정리
+        }
+      }).observe(el, { attributes: true, attributeFilter: ["class"] });
+    });
     window.addEventListener("popstate", () => {
+      if (modalBack) { modalBack = false; if (modalStack.length) modalPush(); return; }   // 기록 정리 중 다른 창이 열렸으면 다시 남김
+      if (modalStack.length) {   // 뒤로 가기 = 맨 위 창만 닫기
+        const id = modalStack[modalStack.length - 1]; modalPop = true;
+        try { MODAL_CLOSE[id](); } catch (e) { document.getElementById(id).classList.remove("open"); }
+        setTimeout(() => { modalPop = false; if (modalStack.length) modalPush(); }, 0);
+        return;
+      }
       if (navBackPending) { // 홈 버튼이 부른 기록 정리: 그사이 다른 화면으로 갔으면 기록만 다시 남김
         navBackPending = false;
         if (currentScreen() !== "home") { try { history.pushState({ biseo: "sub" }, ""); } catch (e) {} }

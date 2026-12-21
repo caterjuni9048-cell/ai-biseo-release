@@ -995,6 +995,31 @@
       scheduleReload();
       return data;
     },
+    async boxFill(id, add) {   // v1.32.1 직접 등록 업무: 상자 칸이 비어 있을 때(공장만 있어도 빈 것으로 봄)만 AI 칸을 넣음. 반환 {prev, next} | 'skip'
+      if (!needOnline()) throw new Error("오프라인");
+      const { data: t, error: e1 } = await sb.from("tasks").select("details,status,done").eq("id", id).maybeSingle();
+      if (e1 || !t) throw e1 || new Error("업무를 찾지 못했습니다");
+      const cur = detRaw(t.details);
+      if (t.status !== "정상" || t.done || Object.keys(cur).some(k => k !== "factory" && cur[k])) return "skip";
+      const next = Object.assign({}, detRaw(add), cur.factory ? { factory: cur.factory } : {});
+      if (!Object.keys(next).some(k => k !== "factory" && next[k])) return "skip";
+      const { data, error } = await sb.rpc("set_task_details", { p_id: id, p_details: next });
+      if (error) throw new Error(friendly(error));
+      if (data !== "ok") return "skip";
+      scheduleReload();
+      return { prev: t.details == null ? null : cur, next };
+    },
+    async boxUndo(id, prev, next) {   // 넣은 칸이 그대로일 때만 되돌림
+      if (!needOnline()) throw new Error("오프라인");
+      const { data: t, error: e1 } = await sb.from("tasks").select("details").eq("id", id).maybeSingle();
+      if (e1 || !t) throw e1 || new Error("업무를 찾지 못했습니다");
+      const norm = o => JSON.stringify(Object.keys(o || {}).sort().reduce((a, k) => (a[k] = o[k], a), {}));
+      if (norm(detRaw(t.details)) !== norm(next)) return "skip";
+      const { error } = await sb.rpc("set_task_details", { p_id: id, p_details: prev || {} });
+      if (error) throw new Error(friendly(error));
+      scheduleReload();
+      return "ok";
+    },
     async moveTaskDate(id, from, to) {   // v1.32 업무 날짜만 옮김(지금 DB 값을 다시 읽어 그대로 두고 날짜만). 그사이 날짜가 바뀌었으면 'skip'
       if (!needOnline()) throw new Error("오프라인");
       const { data: t, error: e1 } = await sb.from("tasks").select("task_date,vendor,content,category,status").eq("id", id).maybeSingle();
