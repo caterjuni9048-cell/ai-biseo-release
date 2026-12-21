@@ -966,6 +966,13 @@
     .draft-edit { width:100%; min-height:160px; font-size:15px; line-height:1.5; white-space:pre-wrap; margin-bottom:6px; }
     .draft-edited { font-size:12px; color:#f5c451; margin-left:6px; font-weight:400; }
     .msg-btns { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 2px; }
+    .msg-btns .btn { flex:1; white-space:nowrap; }
+    .msg-saved { font-size:13px; color:#9fd3a8; margin:2px 0 4px; }
+    .modal-box > .btn-row.msg-acts { flex-direction:column; align-items:stretch; gap:8px; }
+    .msg-row { display:flex; gap:8px; }
+    .msg-row .btn { flex:1; white-space:nowrap; }
+    #msg-modal #msg-text { min-height:200px; }
+    .msg-saved button { margin-left:6px; }
     #msg-text { width:100%; min-height:260px; font-size:15px; line-height:1.5; white-space:pre-wrap; }
     .msg-warn { color:#f5c451; font-size:14px; margin:4px 0; }
     .call-perm { margin-top:6px; font-size:14px; }
@@ -1376,6 +1383,17 @@
           </div>
         </div>
 
+        <div class="card block" id="kroom-card">
+          <div class="card-title">💬 문자 붙여 넣을 카톡방</div>
+          <div class="muted">확인·배차 문자 창의 [💬 카톡방으로]를 누르면 수집 앱이 카카오톡을 열고 이 방을 찾아 입력칸에 글을 넣습니다. 전송은 하지 않습니다(직접 누름). 수집 앱 1.17.0 이상과 접근성 '보낸 카톡 읽기'가 켜져 있어야 하며, 이 방을 채팅 목록 맨 위에 고정해 두면 잘 찾습니다. 이 기기에만 저장됩니다.</div>
+          <div id="kroom-now" class="muted" style="margin-top:6px;"></div>
+          <div class="btn-row" style="flex-wrap:wrap;">
+            <input type="text" id="kroom-input" class="input" placeholder="카톡방 이름" maxlength="40" style="flex:1;min-width:160px;" />
+            <button class="btn btn-sm btn-primary" onclick="saveKroom(false)">저장</button>
+            <button class="btn btn-sm" onclick="saveKroom(true)">기본값</button>
+          </div>
+        </div>
+
         <div class="card cloud-only block" id="senders-card">
           <div class="card-title">🚚 항상 등록할 보낸 사람 (배차)</div>
           <div class="muted">여기 있는 보낸 사람의 문자·채팅은 AI가 업무가 아니라고 봐도 항상 승인 대기에 🚚 배차로 올라옵니다. 이름(연락처에 저장된 이름 일부) 또는 전화번호로 넣으세요. 일반 문자는 번호로 들어오므로 번호도 함께 넣는 것이 좋습니다.</div>
@@ -1549,13 +1567,22 @@
       <div class="card-title" id="msg-title">✉️ 문자</div>
       <div class="muted" id="msg-to" style="font-size:14px;"></div>
       <div class="msg-warn" id="msg-warn"></div>
+      <div class="msg-saved" id="msg-saved" style="display:none;"></div>
       <label for="msg-text">글 (바로 고칠 수 있습니다)</label>
       <textarea id="msg-text" class="input" maxlength="2000"></textarea>
       <div class="muted" style="font-size:13px;">자동으로 보내지 않습니다. 받는 사람·내용을 확인하고 직접 보내 주세요.</div>
-      <div class="btn-row" style="margin-top:12px;">
-        <button class="btn" onclick="closeMsgModal()">닫기</button>
-        <button class="btn" id="msg-copy" onclick="msgCopy()">복사</button>
-        <button class="btn btn-primary" id="msg-sms" onclick="msgSms()">문자 앱으로</button>
+      <div class="muted" id="msg-kroom-name" style="font-size:12px;margin-top:4px;"></div>
+      <div class="btn-row msg-acts">
+        <div class="msg-row"><button class="btn btn-primary" id="msg-kroom" onclick="msgKakaoRoom()">💬 카톡방으로</button></div>
+        <div class="msg-row">
+          <button class="btn" id="msg-kakao" onclick="msgKakao()">카톡 공유</button>
+          <button class="btn" id="msg-sms" onclick="msgSms()">문자 앱으로</button>
+        </div>
+        <div class="msg-row">
+          <button class="btn" onclick="closeMsgModal()">닫기</button>
+          <button class="btn" id="msg-save" onclick="msgSave()">저장</button>
+          <button class="btn" id="msg-copy" onclick="msgCopy()">복사</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1714,6 +1741,7 @@
     let navBackPending = false;
     function switchScreen(name, fromPop) {
       if (name === "settings") renderVoiceSpeak();   // v1.20 읽어 주기 설정은 이 폰에만 저장
+      if (name === "settings") renderKroom();   // v1.29.1 카톡방 이름(이 기기)
       if (!fromPop) {
         const inSub = history.state && history.state.biseo === "sub";
         if (name !== "home" && !inSub) {
@@ -1769,11 +1797,11 @@
           ${p.sameDay && p.sameDay.length ? `<div class="same-day-warn">⚠ 같은 날 같은 거래처 업무: ${p.sameDay.map(t => `${t.vendor} · ${t.summary}${t.direct ? " (직접 등록)" : ""}`).join(" / ")}</div>` : ""}
           ${CLOUD() ? `<div class="cat-pick">종류 ${catPickSelect("pc-" + p.id, propCatValue(p), `setPropCat(${idArg(p.id)}, v)`)}</div>` : ""}
           <div id="p-orig-${p.id}" class="origin-box">${foldedOriginHtml(p.origin)}</div>
+          ${propHeadCat(p) === "출고" ? `<div class="msg-btns" id="pmsg-${p.id}"><button class="btn btn-sm" onclick="openConfirmMsg('p', ${idArg(p.id)})">✉️ 출고 발주 확인 문자</button></div>` : ""}
           <div class="btn-row">
             <button class="btn btn-sm" onclick="togglePOrigin(${idArg(p.id)})">원문</button>
             ${p.unsure && CLOUD() ? `<button class="btn btn-sm" onclick="reprocessProposal(${idArg(p.id)})">다시 처리</button>` : ""}
             ${approveButtons(p)}
-            ${propHeadCat(p) === "출고" ? `<button class="btn btn-sm" onclick="openConfirmMsg('p', ${idArg(p.id)})">✉️ 확인 문자</button>` : ""}
             <button class="btn btn-sm" onclick="openEditProposal(${idArg(p.id)})">수정</button>
             <button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button>
           </div>
@@ -3585,7 +3613,7 @@
       if (!ds.length) return "";
       return `<div class="drafts">${ds.map((d, i) => { const ed = draftEditGet(m.id, i), txt = ed != null ? ed : d.raw;
         return `<div class="draft-box" id="dr-${m.id}-${i}"><div class="draft-to">✉️ ${d.to}${ed != null ? `<span class="draft-edited">고침</span>` : ""}</div><div class="draft-text">${ed != null ? Store.esc(ed) : d.text}</div>`
-        + `<div class="btn-row"><button class="btn btn-sm" onclick="copyDraft('${m.id}', ${i})">복사</button><a class="btn btn-sm" href="sms:?body=${encodeURIComponent(txt)}" onclick="draftSmsCopy('${m.id}', ${i})">문자 앱으로</a><button class="btn btn-sm" onclick="editDraft('${m.id}', ${i})">수정</button></div></div>`; }).join("")}`
+        + `<div class="btn-row"><button class="btn btn-sm" onclick="copyDraft('${m.id}', ${i})">복사</button><a class="btn btn-sm" href="sms:?body=${encodeURIComponent(txt)}" onclick="draftSmsCopy('${m.id}', ${i})">문자 앱으로</a><button class="btn btn-sm" onclick="draftKakao('${m.id}', ${i})">카톡으로</button><button class="btn btn-sm" onclick="editDraft('${m.id}', ${i})">수정</button></div></div>`; }).join("")}`
         + `<div class="muted" style="font-size:13px;">초안만 만들었습니다. 받는 사람·내용을 확인하고 직접 보내 주세요.</div></div>`;
     }
     async function copyDraft(mid, i) {
@@ -3636,34 +3664,117 @@
       if (!shipTask(t) || t.done || t.status !== "정상") return "";
       return `<div class="msg-btns"><button class="btn btn-sm" onclick="openConfirmMsg('t', ${idArg(t.id)})">✉️ 확인 문자</button><button class="btn btn-sm" onclick="openDispatchMsg(${idArg(t.id)})">🚚 배차 문자</button></div>`;
     }
-    function openMsgModal(title, to, warn, text) {
+    // v1.29.1 문자 창 저장(이 기기 localStorage, 최근 50개, 2000자). key = p:제안 / t:업무 / d:배차(업무)
+    const MSG_EDIT_KEY = "biseo_msg_edits";
+    function msgEdits() { try { const o = JSON.parse(localStorage.getItem(MSG_EDIT_KEY) || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
+    function msgEditGet(k) { const v = k && msgEdits()[k]; return v && typeof v.t === "string" ? v : null; }
+    function msgEditSet(k, text) {
+      const o = msgEdits();
+      if (text == null) delete o[k]; else o[k] = { t: String(text).slice(0, 2000), at: Date.now() };
+      Object.keys(o).sort((a, b) => (o[b].at || 0) - (o[a].at || 0)).slice(50).forEach(x => delete o[x]);
+      try { localStorage.setItem(MSG_EDIT_KEY, JSON.stringify(o)); return true; } catch (e) { return false; }
+    }
+    let msgCur = null;   // { key, keys(읽기 순서), make() }
+    function msgSavedLine() {
+      const el = document.getElementById("msg-saved"); el.textContent = "";
+      const hit = msgCur && msgCur.keys.map(msgEditGet).find(Boolean);
+      if (!hit) { el.style.display = "none"; return; }
+      const d = new Date(hit.at), p = n => String(n).padStart(2, "0");
+      el.appendChild(document.createTextNode(`💾 저장한 글 (${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())})`));
+      const b = document.createElement("button"); b.className = "btn btn-sm"; b.textContent = "칸으로 다시 만들기";
+      b.addEventListener("click", () => { msgCur.keys.forEach(k => msgEditSet(k, null)); document.getElementById("msg-text").value = msgCur.make(); msgSavedLine(); showToast("칸 값으로 다시 만들었습니다"); });
+      el.appendChild(b); el.style.display = "";
+    }
+    function msgSave() {
+      if (!msgCur) return;
+      const v = document.getElementById("msg-text").value.replace(/\r/g, "");
+      if (!v.trim()) { showToast("빈 글은 저장할 수 없습니다"); return; }
+      if (!msgEditSet(msgCur.key, v)) { showToast("이 기기에 저장하지 못했습니다"); return; }
+      msgSavedLine(); showToast("저장했습니다(이 기기)");
+    }
+    async function shareKakao(text) {
+      if (navigator.share) {
+        try { await navigator.share({ text }); return; }
+        catch (e) { if (e && e.name === "AbortError") return; }
+      }
+      copyText(text, "복사했습니다. 카톡 방에 붙여넣으세요");
+    }
+    function msgKakao() { shareKakao(document.getElementById("msg-text").value); }
+    // v1.29.1 카톡방 자동 이동: 수집 앱 1.17.0(biseo://kakao-room)이 방을 찾아 입력칸에 붙여 넣음(전송 안 함). 안 되면 [카톡 공유]
+    const KROOM_KEY = "biseo_kakao_room", KROOM_DEFAULT = "차량 오더 / E.T.C", COLLECTOR_PKG = "kr.srtnc.biseo.collector";
+    function kroomName() { let v = ""; try { v = (localStorage.getItem(KROOM_KEY) || "").trim(); } catch (e) {} return v || KROOM_DEFAULT; }
+    function kroomUrl(text, room) {
+      const back = location.href.split("#")[0] + "#kroom-old";
+      return "intent://kakao-room#Intent;scheme=biseo;package=" + COLLECTOR_PKG
+        + ";S.text=" + encodeURIComponent(text) + ";S.room=" + encodeURIComponent(room)
+        + ";S.browser_fallback_url=" + encodeURIComponent(back) + ";end";
+    }
+    function msgKakaoRoom() {
+      const v = document.getElementById("msg-text").value.replace(/\r/g, "");
+      if (!v.trim()) { showToast("글이 비었습니다"); return; }
+      const room = kroomName();
+      try { navigator.clipboard.writeText(v).catch(() => {}); } catch (e) {}
+      if (!/Android/i.test(navigator.userAgent || "")) { showToast("휴대폰(안드로이드)에서만 카톡방으로 갑니다. 글은 복사했습니다"); return; }
+      showToast(`카톡 「${room}」 방으로 갑니다. 글은 복사해 두었습니다(전송은 직접)`);
+      location.href = kroomUrl(v.slice(0, 2000), room);
+    }
+    function kroomOld() {
+      if (location.hash !== "#kroom-old") return;
+      try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
+      showToast("수집 앱이 1.17.0보다 낮거나 없어 카톡방으로 못 갔습니다. 글은 복사돼 있으니 [카톡 공유]나 붙여넣기를 쓰세요");
+    }
+    window.addEventListener("hashchange", kroomOld);
+    setTimeout(kroomOld, 0);
+    function renderKroom() {
+      const now = document.getElementById("kroom-now"), inp = document.getElementById("kroom-input");
+      if (now) now.textContent = "지금 방: " + kroomName();
+      if (inp && document.activeElement !== inp) inp.value = kroomName();
+    }
+    function saveKroom(reset) {
+      const v = reset ? "" : document.getElementById("kroom-input").value.trim();
+      if (!reset && (!v || v.length > 40 || /[\u0000-\u001f]/.test(v))) { showToast("방 이름은 1~40자로 적어 주세요"); return; }
+      try { if (reset || v === KROOM_DEFAULT) localStorage.removeItem(KROOM_KEY); else localStorage.setItem(KROOM_KEY, v); } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return; }
+      renderKroom(); showToast("저장했습니다: " + kroomName());
+    }
+    function draftKakao(mid, i) {
+      const m = cloudChat.find(x => x.id === mid), d = m && (m.drafts || [])[i]; if (!d) return;
+      const ed = draftEditGet(mid, i); shareKakao(ed != null ? ed : d.raw);
+    }
+    function openMsgModal(title, to, warn, text, cur) {
+      msgCur = cur || null;
+      const saved = msgCur && msgCur.keys.map(msgEditGet).find(Boolean);
+      if (saved) text = saved.t;
       document.getElementById("msg-title").textContent = title;
       document.getElementById("msg-to").textContent = to ? "받는 곳: " + to : "";
       const w = document.getElementById("msg-warn"); w.textContent = warn || ""; w.style.display = warn ? "" : "none";
       document.getElementById("msg-text").value = text;
+      document.getElementById("msg-kroom-name").textContent = "붙여 넣을 방: " + kroomName() + " (설정에서 바꿈)";
+      msgSavedLine();
       document.getElementById("msg-modal").classList.add("open");
     }
-    function closeMsgModal() { document.getElementById("msg-modal").classList.remove("open"); }
+    function closeMsgModal() { document.getElementById("msg-modal").classList.remove("open"); msgCur = null; }
     function msgCopy() { copyText(document.getElementById("msg-text").value, "문자를 복사했습니다"); }
     function msgSms() {
       const v = document.getElementById("msg-text").value;
       try { navigator.clipboard.writeText(v).catch(() => {}); } catch (e) {}
-      showToast("글을 복사해 두었습니다. 문자 앱에 글이 안 보이면 붙여넣으세요");
+      showToast(v.length > 1000 ? "글이 길어 문자 앱에서 잘릴 수 있습니다. 복사해 두었으니 잘리면 붙여넣으세요" : "글을 복사해 두었습니다. 문자 앱에 글이 안 보이면 붙여넣으세요");
       location.href = "sms:?body=" + encodeURIComponent(v);
     }
     function openConfirmMsg(kind, id) {
-      let t, to;
+      let t, to, keys;
       if (kind === "p") {
         const p = pendingProposals.find(x => x.id === id); if (!p) return;
         t = { date: p.date, details: Object.assign({}, p.rawDetails || {}, { factory: propFacValue(p) }) };
         to = (p.rawDetails && p.rawDetails.company) || (p.raw && p.raw.vendor) || "";
+        keys = ["p:" + id];
       } else {
         const x = approvedTasks.find(y => y.id === id); if (!x) return;
         t = msgTask(x); to = (x.rawDetails && x.rawDetails.company) || x.rawVendor || "";
+        keys = ["t:" + id].concat(x.proposalId ? ["p:" + x.proposalId] : []);   // 승인 전 카드에서 저장한 글 이어 받음
       }
       const d = t.details || {};
       const miss = [!d.arrive && "도착일시", !d.dest && "납품장소", !d.product && "제품", !d.receiver && !d.phone && "인수자"].filter(Boolean);
-      openMsgModal("✉️ 출고 발주 확인", to ? to + " (발주처)" : "", miss.length ? `칸이 비어 "(확인 필요)"로 둔 것: ${miss.join(", ")}` : "", BiseoMsg.confirmText(t));
+      openMsgModal("✉️ 출고 발주 확인", to ? to + " (발주처)" : "", miss.length ? `칸이 비어 "(확인 필요)"로 둔 것: ${miss.join(", ")}` : "", BiseoMsg.confirmText(t), { key: keys[0], keys, make: () => BiseoMsg.confirmText(t) });
     }
     function openDispatchMsg(id) {
       const x = approvedTasks.find(y => y.id === id); if (!x) return;
@@ -3675,7 +3786,8 @@
       if (!k.factory) warn.push("출고 공장이 미확인이라 이 업무만 넣었습니다");
       if (full.length > grp.length) warn.push(`같은 묶음 ${full.length}건 중 ${grp.length}건만 넣었습니다. 나머지는 그 업무에서 다시 누르세요`);
       warn.push("상차시간은 최근 보낸 배차 문자 기준입니다. 차량(25톤·5톤축 등)은 직접 고쳐 주세요");
-      openMsgModal("🚚 배차 문자", "물류 배차", warn.join(" · "), BiseoMsg.dispatchText(grp, TODAY, orgData.factories || [], sentDispatch));
+      const make = () => BiseoMsg.dispatchText(grp, TODAY, orgData.factories || [], sentDispatch);
+      openMsgModal("🚚 배차 문자", "물류 배차", warn.join(" · "), make(), { key: "d:" + id, keys: ["d:" + id], make });
     }
     // v1.9.4 AI 답을 건별 칸으로(글은 이미 이스케이프됨 — 여기서 만드는 태그만 추가)
     function telLinks(t) {
