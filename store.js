@@ -204,6 +204,13 @@
     });
     out.settings = d.settings || null;
     out.callPerm = d.settings && d.settings.call_perm && typeof d.settings.call_perm === "object" ? d.settings.call_perm : null;   // v1.27 폰 권한
+    // v1.28 내일 출고 점검 설정·제품 재고·최근 점검(글은 모두 escape)
+    out.dayCheck = dayCheckCfg(d.settings && d.settings.day_check);
+    out.stocks = (d.stocks || []).filter(x => x && typeof x.product === "string").map(x => ({
+      id: x.id, product: esc(x.product), rawProduct: x.product, aliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string").map(esc),
+      rawAliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string"), factory: x.factory ? esc(x.factory) : "", rawFactory: x.factory || "",
+      tons: Number(x.tons), asOf: x.as_of ? kst(x.as_of) : null }));
+    out.dayChecks = (d.day_checks || []).map(cleanDayCheck).filter(Boolean);
     // v1.12 공장·회사 목록 (글은 escape)
     const orgList = a => (Array.isArray(a) ? a : []).filter(x => x && typeof x.name === "string" && x.name.trim())
       .map(x => ({ name: esc(x.name.trim()), rawName: x.name.trim(), alias: (Array.isArray(x.alias) ? x.alias : []).filter(y => typeof y === "string" && y.trim()).map(y => y.trim()) }));
@@ -250,18 +257,21 @@
     try {
       const since = new Date(Date.now() - 90 * 86400000).toISOString();
       const since10 = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
-      const [p, t, r, s, v, c, ch] = await Promise.all([
+      const [p, t, r, s, v, c, ch, st28, dc28] = await Promise.all([
         sb.from("proposals").select("*").is("hidden_at", null).order("created_at", { ascending: false }).limit(500),
         sb.from("tasks").select("*").is("hidden_at", null).order("task_date", { ascending: true }).limit(2000),
         sb.from("raw_messages").select("id,source,sender,room,body,sent_at,outgoing,points").is("hidden_at", null).gte("sent_at", since).order("sent_at", { ascending: false }).limit(500),
         sb.from("settings").select("*").maybeSingle(),
         sb.from("devices").select("id,name,kind,blocked,last_seen").order("created_at", { ascending: false }).limit(50),
         sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200),
-        sb.from("chat_messages").select("id,role,content,confirm,confirm_status,ai_provider,ai_fallback,created_at,drafts").is("hidden_at", null).order("created_at", { ascending: false }).limit(30)
+        sb.from("chat_messages").select("id,role,content,confirm,confirm_status,ai_provider,ai_fallback,created_at,drafts").is("hidden_at", null).order("created_at", { ascending: false }).limit(30),
+        sb.from("stocks").select("id,product,aliases,factory,tons,as_of").is("hidden_at", null).order("product").limit(30),   // v1.28 제품 재고
+        sb.from("day_checks").select("id,day,run_state,warn,head,body,weather,production,call_state,made_at").order("day", { ascending: false }).limit(3)   // v1.28 내일 점검
       ]);
       const err = p.error || t.error || r.error || s.error || v.error || c.error || ch.error;
       if (err) throw err;
-      const data = { proposals: p.data, tasks: t.data, raw_messages: r.data, settings: s.data, devices: v.data, cases: c.data, chat_messages: ch.data };
+      const data = { proposals: p.data, tasks: t.data, raw_messages: r.data, settings: s.data, devices: v.data, cases: c.data, chat_messages: ch.data,
+        stocks: st28.error ? [] : st28.data, day_checks: dc28.error ? [] : dc28.data };
       try { localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: user.id, at: Date.now(), data })); } catch (e) {}
       lastSync = new Date();
       applyData(data);
@@ -345,6 +355,30 @@
     return data;
   }
 
+  // v1.28 내일 출고 점검
+  function dayCheckCfg(v) {
+    const o = v && typeof v === "object" ? v : {};
+    return { on: o.on !== false, weather: o.weather !== false, prod: o.prod !== false,
+      time: typeof o.time === "string" && /^([01]\d|2[0-3]):[0-5][05]$/.test(o.time) ? o.time : "17:00",
+      pop: typeof o.pop === "number" && o.pop >= 30 && o.pop <= 90 ? Math.round(o.pop) : 60 };
+  }
+  function cleanDayCheck(c) {
+    if (!c || typeof c.day !== "string") return null;
+    const byTask = {};
+    const ws = c.weather && Array.isArray(c.weather.warns) ? c.weather.warns : [];
+    ws.forEach(w => {
+      if (!w || !Array.isArray(w.tasks)) return;
+      const lab = `☔ ${String(w.seg || "")} ${String(w.kind || "비")} ${Number(w.pop) ? Number(w.pop) + "%" : ""} · ${String(w.place || "")}`.replace(/\s+/g, " ").trim();
+      w.tasks.forEach(t => { if (t && typeof t.id === "string" && !byTask[t.id]) byTask[t.id] = esc(lab.slice(0, 40)); });
+    });
+    const stockStat = {};   // "제품|공장" → 계산 결과(재고 넣은 제품)
+    const pr = c.production && typeof c.production === "object" ? c.production : {};
+    const md = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "";
+    (Array.isArray(pr.shorts) ? pr.shorts : []).forEach(x => { if (x && typeof x.product === "string") stockStat[x.product + "|" + (x.factory || "")] = { short: true, text: esc(`${md(x.before)} 출고 전 ${Number(x.need)}톤 부족`) }; });
+    (Array.isArray(pr.ok) ? pr.ok : []).forEach(x => { if (x && typeof x.product === "string" && !stockStat[x.product + "|" + (x.factory || "")]) stockStat[x.product + "|" + (x.factory || "")] = { short: false, text: esc(`14일 충분(남는 양 ${Number(x.left)}톤)`) }; });
+    return { id: c.id, day: c.day, runState: c.run_state, warn: Number(c.warn) || 0, stockStat, head: esc(c.head || ""), lines: String(c.body || "").split("\n").slice(0, 30).map(x => esc(x.slice(0, 300))),
+      byTask, callState: c.call_state || null, madeAt: c.made_at ? kst(c.made_at) : null };
+  }
   // v1.9 방 이름 비교용(서버 normRoom과 같음): 앞뒤 공백, 끝 인원 수("4명"), 공백 여러 개, 대소문자 무시
   function normRoom(x) { return String(x == null ? "" : x).trim().replace(/\s*\d+\s*명$/, "").replace(/\s+/g, " ").trim().toLowerCase(); }
   function cleanSent(d) {
@@ -476,6 +510,17 @@
       return Array.isArray(j.results) ? j.results : [];
     },
     setTaskTime(id, time) { return rpc("set_task_time", { p_id: id, p_time: time || "" }); },   // v1.27 알림 시각(빈칸 = 지움)
+    setStock(id, product, aliases, factory, tons) { return rpc("set_stock", { p_id: id || null, p_product: product, p_aliases: aliases || [], p_factory: factory || null, p_tons: tons }); },   // v1.28 제품 재고
+    hideStock(id) { return rpc("hide_stock", { p_id: id }); },
+    async dayCheckNow() {   // v1.28 지금 점검(서버, 하루 10번)
+      if (!needOnline()) throw new Error("오프라인");
+      const { data } = await sb.auth.getSession();
+      const res = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/day-check", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session && data.session.access_token) }, body: "{}" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "점검하지 못했습니다");
+      scheduleReload();
+      return { kmaKey: j.kma_key === true, check: cleanDayCheck({ day: j.day, warn: j.warn, head: j.head, body: j.body, weather: j.weather, production: j.production, run_state: "완료" }) };
+    },
     async setTaskFactory(id, factory) {   // v1.25 승인 대기에서 고른 출고 공장: 지금 칸을 읽어 공장만 바꿔 저장(다른 칸 그대로)
       if (!needOnline()) throw new Error("오프라인");
       const { data: t, error: e1 } = await sb.from("tasks").select("details").eq("id", id).maybeSingle();
