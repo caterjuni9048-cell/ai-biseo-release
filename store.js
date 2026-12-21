@@ -303,7 +303,8 @@
       const name = carName(text.slice(aEnd, aStop), fWords);
       // v1.33 대배차: 이 차 뒤 ~ 다음 차 앞에 '빠지/취소/안 되'가 있으면 이 차는 빠짐(다음 차가 하차지·날짜 이어받음)
       const cancel = i + 1 < plates.length && CANCEL_RE.test(text.slice(aEnd, nextP));
-      return { plate: plateNorm(m[0]), phone: phs.length ? phoneFmt(phs[0][0]) : "", gu, dong, day, dowMark, night, time, factory: factoryHint(seg, org) || hint, date, name, cancel };
+      const tn = CAR_TONS_RE.exec(rest);   // v1.33.1 이 차에 실을 톤(표시용, '25톤카고' 같은 차 크기 빼고)
+      return { plate: plateNorm(m[0]), phone: phs.length ? phoneFmt(phs[0][0]) : "", gu, dong, day, dowMark, night, time, factory: factoryHint(seg, org) || hint, date, name, cancel, tons: tn ? tn[1] : "" };
     }).map((c, i, a) => {
       if (i && a[i - 1].cancel) { const p = a[i - 1]; if (!c.gu.length && !c.dong.length) { c.gu = p.gu; c.dong = p.dong; } if (!c.day) { c.day = p.day; c.dowMark = p.dowMark; } if (!c.factory) c.factory = p.factory; if (!c.time) c.time = p.time; c.night = c.night || p.night; }
       return c;
@@ -311,6 +312,7 @@
   }
   // v1.33 기사 이름·취소 말
   const CANCEL_RE = /빠지|빠짐|빠져|취소|안\s*되|안돼|못\s*가/;
+  const CAR_TONS_RE = /(\d{1,2}(?:\.\d)?)\s*톤(?!\s*(?:카고|윙|탑|트럭|차|추레라))/;
   const NAME_STOP = /^(카고|윙바디|윙|탑차|냉동|추레라|트레일러|기사님?|사장님?|차주|대배차로?|빠지고요?|입차|상차|하차|야상|당착|낼착|내일|오늘|오전|오후|저녁|새벽|아침|배차|차량|연락처|번호|대기|충남|충북|경남|경북|전남|전북|서울|경기|인천|강원|제주|부산|대구|광주|대전|울산|세종|이용|감사|부탁|확인)$/;
   function carName(s, fWords) {
     const ws = String(s || "").match(/(?<![가-힣])[가-힣]{2,4}(?![가-힣])/g) || [];
@@ -557,7 +559,12 @@
   function dispOf(x) {
     if (!x || typeof x !== "object" || !["완료", "재확인", "떼기"].includes(x.state)) return null;
     const s = k => typeof x[k] === "string" ? x[k].slice(0, 120) : "";
-    return { state: x.state, by: x.by === "준" ? "준" : "auto", plate: s("plate"), name: s("name"), phone: s("phone"), driver: s("driver"), place: s("place"), note: s("note"), msg_id: s("msg_id"), msg_at: s("msg_at"), set_at: s("set_at") };
+    const out = { state: x.state, by: x.by === "준" ? "준" : "auto", plate: s("plate"), name: s("name"), phone: s("phone"), driver: s("driver"), tons: s("tons"), place: s("place"), note: s("note"), msg_id: s("msg_id"), msg_at: s("msg_at"), set_at: s("set_at") };
+    // v1.33.1 차량 여러 대(최대 4). 옛 값 = 맨 위 칸 1대
+    const c1 = c => { const g = k => typeof c[k] === "string" ? c[k].slice(0, 60) : ""; return { plate: g("plate"), name: g("name"), phone: g("phone"), driver: g("driver"), tons: g("tons"), msg_id: g("msg_id"), msg_at: g("msg_at") }; };
+    out.cars = Array.isArray(x.cars) && x.cars.length ? x.cars.filter(c => c && typeof c === "object").slice(0, 4).map(c1)
+      : (out.plate || out.driver ? [c1(out)] : []);
+    return out;
   }
   const DET_KEYS = ["factory", "company", "product", "arrive", "dest", "receiver", "phone", "note"];
   function detRaw(x) {
