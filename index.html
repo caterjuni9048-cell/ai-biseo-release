@@ -898,7 +898,9 @@
     .split-row { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(99, 102, 241, .12); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 8px; }
     .split-row .split-txt { flex: 1 1 10em; min-width: 0; word-break: keep-all; }   /* v1.33.3 좁은 화면에서 글이 한 글자씩 세로로 쪼개지지 않게(버튼이 다음 줄로) */
     .split-row .btn { white-space: nowrap; flex-shrink: 0; }
-    .hd-tail { display: inline-block; }   /* v1.33.2 날짜·종류 고르기가 따로 떨어지지 않게(같이 다음 줄로) */
+    .hd-tail { display: inline-block; }
+    .dup-row { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(245, 158, 11, .16); word-break: keep-all; }   /* v1.34 같은 출고 의심 */
+    .dup-row .dup-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }   /* v1.33.2 날짜·종류 고르기가 따로 떨어지지 않게(같이 다음 줄로) */
     .disp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .disp-head > span { min-width: 0; }
     .disp-cars { margin-top: 4px; }
@@ -1597,7 +1599,7 @@
         <button class="btn" onclick="closeEditModal()">취소</button>
         <button class="btn btn-primary" id="edit-save-btn" onclick="confirmEditedItem('new')">수정 후 등록</button>
         <button class="btn btn-primary" id="edit-update-btn" style="display:none" onclick="confirmEditedItem('update')">수정해서 기존 업무 고치기</button>
-        <button class="btn btn-primary" id="edit-new-btn" style="display:none" onclick="confirmEditedItem('new')">수정해서 새 업무로 추가</button>
+        <button class="btn" id="edit-new-btn" style="display:none" onclick="confirmEditedItem('new')">수정해서 새 업무로 추가</button>
         <button class="btn btn-primary" id="edit-task-btn" style="display:none" onclick="confirmEditedItem('task')">저장</button>
       </div>
     </div>
@@ -1935,7 +1937,7 @@
     // v1.5: 묶음에 등록된 업무가 있으면 [승인] 대신 [기존 업무 고치기]·[새 업무로 추가] (그냥 덮어쓰기 없음)
     function approveButtons(p) {
       if (p.target) return `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'update')">기존 업무 고치기</button>`
-        + `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'new')">새 업무로 추가</button>`;
+        + `<button class="btn btn-sm" onclick="approveProposal(${idArg(p.id)}, 'new')">새 업무로 추가</button>`;   // v1.34 같은 건 새로 추가(중복) 줄이기: 고치기만 굵게
       return `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'new')">승인</button>`;
     }
     // v1.7.1: 등록할 때 종류 직접 고르기 (자동 = 지금처럼 AI·글자 추정)
@@ -2041,9 +2043,21 @@
       try { await Store.setCategory(taskId, cat); return true; }
       catch (e) { showToast("등록은 됐고 종류 저장은 실패했습니다. 목록에서 종류를 다시 바꿔 주세요"); return false; }
     }
+    // v1.34 등록된 업무를 가리키는 카드에서 [새 업무로 추가]는 4초 안에 한 번 더 눌러야 함(같은 업무가 2건 되는 것 막기)
+    const newTapAt = {};
+    function confirmNewTap(p) {
+      if (!p || !p.target) return true;
+      const k = p.id, now = Date.now();
+      if (newTapAt[k] && now - newTapAt[k] < 4000) { delete newTapAt[k]; return true; }
+      newTapAt[k] = now;
+      const s = String(p.target.summary || "").replace(/<[^>]*>/g, "").slice(0, 30);
+      showToast(`⚠ 이미 등록된 업무(${p.target.date} ${s})를 가리키는 카드입니다. 같은 건이면 [기존 업무 고치기]를, 정말 새로 추가하려면 4초 안에 한 번 더 누르세요`, { ms: 4000 });
+      return false;
+    }
     async function approveProposal(id, mode) {
       const p = pendingProposals.find(item => item.id === id);
       if (!p) return;
+      if (mode !== "update" && !confirmNewTap(p)) return;
       if (CLOUD()) {
         const m = p.target && mode === "update" ? "update" : "new";
         const cat = propCatValue(p);
@@ -2229,6 +2243,7 @@
           if (ctx.mode === "proposal") {
             const p = pendingProposals.find(item => item.id === ctx.id);
             const m = p && p.target && mode === "update" ? "update" : "new";
+            if (m === "new" && !confirmNewTap(p)) return;
             const ce = document.getElementById("edit-cat"), cat = ce ? ce.value : "자동";
             const taskId = await Store.approve(ctx.id, v, s, d, m, p && p.target ? p.target.id : null);
             delete propCatPick[ctx.id];
@@ -2791,6 +2806,39 @@
         + (many && CLOUD() && c.plate ? `<button class="btn btn-sm" type="button" onclick="removeDispCar(${idArg(t.id)}, ${idArg(c.plate)})">빼기</button>` : "") + `</div>`).join("");
       return `<div class="disp-ok">${head(many ? `배차 완료 ${cs.length}대` : "배차 완료")}<div class="disp-cars">${rows}</div></div>`;
     }
+    // v1.34 같은 출고 의심(자동으로 안 바꿈): 취소 후보 쪽 카드에 "⚠ 같은 출고로 보임 [이 업무 등록 취소] [같은 건 아님]"
+    function notDup() { try { const v = JSON.parse(localStorage.getItem("biseo_notdup") || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+    function dupKey(a, b) { return [a, b].sort().join("|"); }
+    function dupObj(t) { return Object.assign(msgTask(t), { origin: t.origin, createdAt: t.createdAt || "" }); }
+    function dupOf(t) {
+      if (!shipTask(t) || t.status !== "정상") return null;
+      const me = dupObj(t), nd = notDup();
+      for (const x of approvedTasks) {
+        if (x.id === t.id || !shipTask(x) || x.status !== "정상" || x.date !== t.date) continue;
+        const o = dupObj(x);
+        try { if (!BiseoMsg.sameShip(me, o) || nd.includes(dupKey(t.id, x.id))) continue; if (BiseoMsg.dupLoser(me, o).id === t.id) return x; } catch (e) {}
+      }
+      return null;
+    }
+    function taskDupRow(t) {
+      const o = dupOf(t); if (!o) return "";
+      const d = o.rawDetails || {}, what = [d.product, d.dest].filter(Boolean).join(" · ");
+      return `<div class="dup-row">⚠ 같은 출고로 보임: <b>${escText(what)}</b> <span class="muted">(${o.origin === "직접" ? "직접 등록" : "자동 등록"})</span>`
+        + (CLOUD() ? `<div class="dup-btns"><button class="btn btn-sm" type="button" onclick="cancelDup(${idArg(t.id)})">이 업무 등록 취소</button><button class="btn btn-sm" type="button" onclick="markNotDup(${idArg(t.id)}, ${idArg(o.id)})">같은 건 아님</button></div>` : "") + `</div>`;
+    }
+    // 등록 취소는 4초 안에 한 번 더 눌러야 취소(보관함 [되돌리기]로 되돌림). 원래 제안은 승인 대기로 안 되돌림(되돌리면 같은 카드가 또 생김)
+    const dupTapAt = {};
+    async function cancelDup(id) {
+      const now = Date.now();
+      if (!(dupTapAt[id] && now - dupTapAt[id] < 4000)) { dupTapAt[id] = now; showToast("이 업무를 등록 취소합니다(보관함에서 [되돌리기] 가능). 4초 안에 한 번 더 누르세요", { ms: 4000 }); return; }
+      delete dupTapAt[id];
+      try { await Store.cancelTask(id, false); showToast("같은 출고로 보여 이 업무를 등록 취소했습니다 (보관함에 취소선으로 남음)"); } catch (e) {}
+    }
+    function markNotDup(a, b) {
+      const v = notDup().filter(x => x !== dupKey(a, b)); v.push(dupKey(a, b));
+      try { localStorage.setItem("biseo_notdup", JSON.stringify(v.slice(-200))); } catch (e) {}
+      renderWorkList(); showToast("같은 건 아님으로 기억했습니다(이 폰)");
+    }
     // v1.33.2 제품 줄이 차 여러 대 분량이면 줄별 업무로 나누기(누를 때만, 자동 등록 업무는 서버가 다음 문자 때 자동으로)
     function taskSplitLines(t) {
       if (!shipTask(t) || t.status !== "정상" || t.tag) return [];
@@ -3009,7 +3057,7 @@
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div style="flex:1;">
             <div style="font-weight:800;">${t.done ? `<span class="wg-icon" title="${taskGK(t).group}">${WG_ICON[taskGK(t).group]}</span>` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="hd-tail"><span class="muted" style="font-weight:400;">· ${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</span></div>
-            ${taskFacRow(t)}${taskDateRow(t)}${taskDispRow(t)}${taskSplitRow(t)}${taskJobRow(t)}${taskBodyHtml(t)}${taskMsgBtns(t)}
+            ${taskDupRow(t)}${taskFacRow(t)}${taskDateRow(t)}${taskDispRow(t)}${taskSplitRow(t)}${taskJobRow(t)}${taskBodyHtml(t)}${taskMsgBtns(t)}
           </div>
           ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 고치기</button><button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
         </div>
@@ -3224,6 +3272,11 @@
       const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
       const f = x => formatDate(x.getFullYear(), x.getMonth(), x.getDate());
       return [f(mon), f(sun)];
+    }
+    // v1.34 등록 취소한 업무 되돌리기(보관함) → 다시 정상 업무
+    async function restoreTask(id) {
+      try { await Store.restoreTask(id); showToast("등록 취소를 되돌렸습니다 (업무에 다시 보임)"); }
+      catch (e) {}   // 안내는 rpc가 띄움(원래 카드가 승인 대기 등)
     }
     async function cancelTask(id) {
       const t = approvedTasks.find(item => item.id === id);
@@ -3594,7 +3647,7 @@
       });
 
       approvedTasks.filter(t => t.status === "취소됨").forEach(t => {
-        combined.push({ kind: "취소", icon: "🚫", date: t.date, vendor: t.vendor, text: `<span class="task-cancelled">${t.summary}</span> (등록 취소됨)`, canRestore: false, hk: "task", hid: t.id });
+        combined.push({ kind: "취소", icon: "🚫", date: t.date, vendor: t.vendor, text: `<span class="task-cancelled">${t.summary}</span> (등록 취소됨)`, canRestore: false, undoTask: t.id, hk: "task", hid: t.id });   // v1.34 [되돌리기]
       });
 
       rejectedItems.forEach(r => {
@@ -3638,7 +3691,7 @@
           <div class="card arch-item" style="padding:13px 16px; margin-bottom:10px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
               <strong>${archiveSelecting && entry.hid && CLOUD() ? `<input type="checkbox" class="arch-chk" data-k="${entry.hk}" data-id="${entry.hid}" ${archiveSel.has(entry.hk + ":" + entry.hid) ? "checked" : ""} onchange="toggleArchSel(this)" style="width:20px;height:20px;vertical-align:middle;margin-right:6px;">` : ""}${entry.icon} ${entry.kind} · ${entry.vendor}</strong>
-              <span style="display:flex;gap:6px;">${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${idArg(entry.rejectId)})">복구</button>` : ""}${entry.hid && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm del-btn arch-del" title="지우기" onclick="hideItems([{ k: '${entry.hk}', id: '${entry.hid}' }])">🗑</button>` : ""}</span>
+              <span style="display:flex;gap:6px;">${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${idArg(entry.rejectId)})">복구</button>` : ""}${entry.undoTask && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm" onclick="restoreTask(${idArg(entry.undoTask)})">되돌리기</button>` : ""}${entry.hid && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm del-btn arch-del" title="지우기" onclick="hideItems([{ k: '${entry.hk}', id: '${entry.hid}' }])">🗑</button>` : ""}</span>
             </div>
             <div style="margin-top:4px;">${entry.talk ? `<div class="muted">${entry.time}</div>` + ptsHtml(entry.points) + talkHtml(entry.text) : entry.text}</div>
           </div>

@@ -256,6 +256,8 @@
   }
   function factoryWords(org) { return new Set((org || []).flatMap(o => [o.rawName, ...(o.alias || [])]).filter(Boolean).map(String)); }
   /** 글 하나 → 차량들. body = 글, date = 글 날짜 'YYYY-MM-DD' */
+  // v1.34 붙여 쓴 지명 띄우기: "광진구중곡동" → "광진구 중곡동"(서버 dpSpacePlaces와 같음)
+  function spacePlaces(s) { return String(s || "").replace(/([가-힣]{1,4}(?:구|군|시))(?=[가-힣]{1,4}(?:동|읍|면|리)(?![가-힣]))/g, "$1 "); }
   function parseCars(body, date, org) {
     const text = String(body || "").replace(/\r/g, "");
     PLATE_RE.lastIndex = 0;   // v1.33 matchAll은 lastIndex를 이어받음(앞의 .test()가 남긴 위치부터 찾아 차량번호를 놓치던 문제)
@@ -277,7 +279,7 @@
       const rest = seg.replace(PLATE_RE, " ").replace(PHONE_RE, " ").replace(/(낼|내일|당일?|[일월화수목금토])\s*(요일)?\s*착/g, " $&");
       PHONE_RE.lastIndex = 0; const phs = [...seg.matchAll(PHONE_RE)];
       const arrowSide = (() => { const a = rest.split(/→|->|ㅡ>|=>/); return a.length > 1 ? a[a.length - 1] : rest; })();
-      const places = s => [...s.matchAll(/([가-힣]{1,5}(?:구|군|시|동|읍))(?![가-힣])/g)].map(x => x[1])
+      const places = s => [...spacePlaces(s).matchAll(/([가-힣]{1,5}(?:구|군|시|동|읍))(?![가-힣])/g)].map(x => x[1])
         .filter(w => !fWords.has(w) && !/^(충남|충북|경남|경북|전남|전북|서울|경기|인천|당진시|공주시|합덕읍|상차|하차|입차|배차|기사|차주)/.test(w) && !/[0-9]/.test(w) && w.length >= 2);
       let pl = places(arrowSide); if (!pl.length) pl = places(rest);
       const gu = pl.filter(w => /(구|군|시)$/.test(w)), dong = pl.filter(w => /(동|읍)$/.test(w));
@@ -350,7 +352,7 @@
     PLATE_RE.lastIndex = 0; if (PLATE_RE.test(text)) { PLATE_RE.lastIndex = 0; return []; }
     PLATE_RE.lastIndex = 0;
     const fWords = factoryWords(org);
-    const places = [...text.matchAll(/([가-힣]{1,5}(?:구|군|시|동|읍))(?![가-힣])/g)].map(x => x[1])
+    const places = [...spacePlaces(text).matchAll(/([가-힣]{1,5}(?:구|군|시|동|읍))(?![가-힣])/g)].map(x => x[1])
       .filter(w => !fWords.has(w) && !/^(충남|충북|경남|경북|전남|전북|서울|경기|인천|당진시|공주시|합덕읍|상차|하차|입차|배차|기사|차주)/.test(w) && w.length >= 2);
     const gu = places.filter(w => /(구|군|시)$/.test(w)), dong = places.filter(w => /(동|읍)$/.test(w));
     const dm = /(낼|내일|당일?|일|월|화|수|목|금|토)\s*(?:요일)?\s*착/.exec(text);
@@ -561,7 +563,7 @@
       hits.push({ product: it.product, dest: it.dest, arrive: it.arrive, from: "sent", at: it.at });
     });
     (tasks || []).forEach(x => {
-      if (x.id === t.id || x.done || x.status !== "정상") return;
+      if (x.id === t.id || x.status !== "정상") return;   // v1.34 완료 체크된 업무도 같은 건 후보(준이 체크해도 정보는 같음)
       const xd = x.details || {};
       if (String(xd.factory || "").trim() !== f || BRANDLESS.test(String(xd.product || "")) ) return;
       const xt = String(xd.product).split(/,\s*/).find(p => tonsOf(p) === tons); if (!xt) return;
@@ -579,7 +581,36 @@
     const arr = (hits.find(h => /\d{1,2}\s*\/\s*\d{1,2}/.test(h.arrive)) || {}).arrive || "";
     return Object.assign({}, best, { fill: { product: needP ? best.product.replace(/\s*\(\d+\s*(?:개|파레트|PLT)\)\s*$/i, "") : "", dest: needD ? dest : "", arrive: !d.arrive ? arr : "" } });
   }
-  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines };
+  // v1.34 같은 출고 의심: 같은 업무 날짜·공장(한쪽 미확인 허용)·톤·제품 이름 앞 2글자·하차지 구/동 낱말. 줄별로 나눈 형제는 제외
+  function shipNameKey(p) { return String(p || "").replace(/\([^)]*\)/g, " ").replace(/모르타르/g, "몰탈").replace(/\d.*$/, "").replace(/\s+/g, "").slice(0, 2); }
+  function destWords(s) {
+    return [...spacePlaces(String(s || "").replace(/\([^)]*\)/g, " ")).matchAll(/([가-힣]{1,5}(?:구|군|시|동|읍))(?![가-힣])/g)].map(x => x[1])
+      .filter(w => w.length >= 2 && !/^(서울|경기|인천|부산|대구|광주|대전|울산|세종)/.test(w));
+  }
+  function splitBase(c) { const t = String(c || ""), i = t.lastIndexOf(" (나눔: "); return i > 0 && t.endsWith(")") ? t.slice(0, i) : null; }   // 줄에 괄호가 있어도(24톤(16파레트))
+  function sameShip(a, b) {
+    if (!a || !b || a.id === b.id) return false;
+    for (const x of [a, b]) if (x.status !== "정상" || !x.isShip) return false;
+    if (!a.date || a.date !== b.date) return false;
+    const da = a.details || {}, db = b.details || {};
+    const fa = String(da.factory || "").trim(), fb = String(db.factory || "").trim();
+    if (fa && fb && fa !== fb) return false;
+    const ta = tonsOf(da.product), tb = tonsOf(db.product);
+    if (ta === null || ta !== tb) return false;
+    const na = shipNameKey(da.product); if (na.length < 2 || na !== shipNameKey(db.product)) return false;
+    const wa = destWords(da.dest), wb = destWords(db.dest);
+    if (!wa.length || !wa.some(w => wb.includes(w))) return false;
+    const ca = String(a.content || ""), cb = String(b.content || ""), ba = splitBase(ca), bb = splitBase(cb);
+    if ((ba !== null && (ba === cb || ba === bb)) || (bb !== null && bb === ca)) return false;   // 줄별 나눔 형제
+    return true;
+  }
+  // 둘 중 표시할 쪽(= 취소 후보): 직접 등록은 남김, 둘 다 같으면 나중에 만든 것
+  function dupLoser(a, b) {
+    if (a.origin === "직접" && b.origin !== "직접") return b;
+    if (b.origin === "직접" && a.origin !== "직접") return a;
+    return String(a.createdAt || "") > String(b.createdAt || "") ? a : b;
+  }
+  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines, spacePlaces, sameShip, dupLoser };
   // v1.12 업무 칸: 정해진 칸만, 글은 escape (raw = 고치기 창용 원래 값)
   // v1.33 업무 배차 칸: 모양 검사만(글은 화면에서 escape)
   function dispOf(x) {
@@ -716,7 +747,8 @@
       details: detEsc(t.details), rawDetails: detRaw(t.details), detailsDone: t.details != null,   // v1.12 칸 (null = 아직 안 나눔)
       memo: memoOf(t),   // v1.26 진행 메모: 업무가 나온 묶음에 등록 뒤 붙은 단계(업무는 안 바뀜)
       time: t.task_time ? String(t.task_time).slice(0, 5) : "", callState: t.call_state || null, callSeen: !!t.call_seen_at,   // v1.27 비서 전화
-      dispatch: dispOf(t.dispatch)   // v1.33 배차 완료(글은 화면에서 escape)
+      dispatch: dispOf(t.dispatch),   // v1.33 배차 완료(글은 화면에서 escape)
+      createdAt: t.created_at || ""   // v1.34 같은 출고 의심(나중 것에 표시)
     }));
     out.drivers = (Array.isArray(d.settings && d.settings.drivers) ? d.settings.drivers : []).filter(x => x && typeof x.name === "string").slice(0, 10)
       .map(x => ({ name: String(x.name).slice(0, 20), alias: Array.isArray(x.alias) ? x.alias.map(String).slice(0, 5) : [], plate: String(x.plate || "").slice(0, 20), phone: String(x.phone || "").slice(0, 20) }));
@@ -1019,6 +1051,7 @@
     reject(id) { return rpc("reject_proposal", { p_id: id }); },
     restore(id) { return rpc("restore_proposal", { p_id: id }); },
     cancelTask(id, restoreProposal) { return rpc("cancel_task", { p_id: id, p_restore_proposal: !!restoreProposal }); },
+    restoreTask(id) { return rpc("restore_task", { p_id: id }); },   // v1.34 등록 취소 되돌리기
     async setCategory(id, category) {   // v1.6: 업무 종류 손으로 바꾸기
       if (!needOnline()) throw new Error("오프라인");
       const { error } = await sb.from("tasks").update({ category, updated_at: new Date().toISOString() }).eq("id", id);
