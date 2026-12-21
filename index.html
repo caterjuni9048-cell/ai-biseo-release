@@ -895,7 +895,8 @@
     .pts-n { font-weight: 800; flex: none; } .relabel-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 2px; }
     .date-fix { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(250, 204, 21, .14); line-height: 1.6; }
     .date-fix .btn { margin-left: 4px; }
-    .split-row { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(99, 102, 241, .12); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .split-row { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(99, 102, 241, .12); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 8px; }
+    .split-row .split-txt { flex: 1 1 10em; min-width: 0; word-break: keep-all; }   /* v1.33.3 좁은 화면에서 글이 한 글자씩 세로로 쪼개지지 않게(버튼이 다음 줄로) */
     .split-row .btn { white-space: nowrap; flex-shrink: 0; }
     .hd-tail { display: inline-block; }   /* v1.33.2 날짜·종류 고르기가 따로 떨어지지 않게(같이 다음 줄로) */
     .disp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -2798,7 +2799,7 @@
     function taskSplitRow(t) {
       if (!CLOUD()) return "";
       const ls = taskSplitLines(t); if (!ls.length) return "";
-      return `<div class="split-row">✂️ 제품 줄 ${ls.length}개(차 ${ls.length}대 분량) <button class="btn btn-sm" type="button" onclick="splitShip(${idArg(t.id)})">줄별로 나누기 (${ls.length}건)</button></div>`;
+      return `<div class="split-row"><span class="split-txt">✂️ 제품 줄 ${ls.length}개(차 ${ls.length}대 분량)</span><button class="btn btn-sm" type="button" onclick="splitShip(${idArg(t.id)})">줄별로 나누기 (${ls.length}건)</button></div>`;
     }
     async function splitShip(id) {
       const t = approvedTasks.find(x => x.id === id); if (!t) return;
