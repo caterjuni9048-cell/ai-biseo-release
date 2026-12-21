@@ -963,6 +963,11 @@
     .draft-box { border:1px solid #4b5875; border-radius:10px; padding:8px 10px; margin-top:6px; }
     .draft-to { font-weight:800; font-size:14px; margin-bottom:4px; }
     .draft-text { white-space:pre-wrap; overflow-wrap:anywhere; font-size:15px; margin-bottom:6px; }
+    .draft-edit { width:100%; min-height:160px; font-size:15px; line-height:1.5; white-space:pre-wrap; margin-bottom:6px; }
+    .draft-edited { font-size:12px; color:#f5c451; margin-left:6px; font-weight:400; }
+    .msg-btns { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 2px; }
+    #msg-text { width:100%; min-height:260px; font-size:15px; line-height:1.5; white-space:pre-wrap; }
+    .msg-warn { color:#f5c451; font-size:14px; margin:4px 0; }
     .call-perm { margin-top:6px; font-size:14px; }
     .call-perm.warn { color:#ffd166; font-weight:700; }
     .voice-btn.mic-call { transform:scale(1.25); box-shadow:0 0 0 4px rgba(122,162,255,.5); }
@@ -1539,6 +1544,21 @@
       <div id="cat-list"></div>
     </div>
   </div>
+  <div id="msg-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-title" id="msg-title">✉️ 문자</div>
+      <div class="muted" id="msg-to" style="font-size:14px;"></div>
+      <div class="msg-warn" id="msg-warn"></div>
+      <label for="msg-text">글 (바로 고칠 수 있습니다)</label>
+      <textarea id="msg-text" class="input" maxlength="2000"></textarea>
+      <div class="muted" style="font-size:13px;">자동으로 보내지 않습니다. 받는 사람·내용을 확인하고 직접 보내 주세요.</div>
+      <div class="btn-row" style="margin-top:12px;">
+        <button class="btn" onclick="closeMsgModal()">닫기</button>
+        <button class="btn" id="msg-copy" onclick="msgCopy()">복사</button>
+        <button class="btn btn-primary" id="msg-sms" onclick="msgSms()">문자 앱으로</button>
+      </div>
+    </div>
+  </div>
   <div id="ds-edit-modal" class="modal-backdrop">
     <div class="modal-box">
       <div class="card-title">✏️ 하루 요약 고치기</div>
@@ -1753,6 +1773,7 @@
             <button class="btn btn-sm" onclick="togglePOrigin(${idArg(p.id)})">원문</button>
             ${p.unsure && CLOUD() ? `<button class="btn btn-sm" onclick="reprocessProposal(${idArg(p.id)})">다시 처리</button>` : ""}
             ${approveButtons(p)}
+            ${propHeadCat(p) === "출고" ? `<button class="btn btn-sm" onclick="openConfirmMsg('p', ${idArg(p.id)})">✉️ 확인 문자</button>` : ""}
             <button class="btn btn-sm" onclick="openEditProposal(${idArg(p.id)})">수정</button>
             <button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button>
           </div>
@@ -2749,7 +2770,7 @@
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div style="flex:1;">
             <div style="font-weight:800;">${t.done ? `<span class="wg-icon" title="${taskGK(t).group}">${WG_ICON[taskGK(t).group]}</span>` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="muted" style="font-weight:400;">· ${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</div>
-            ${taskFacRow(t)}${taskBodyHtml(t)}
+            ${taskFacRow(t)}${taskBodyHtml(t)}${taskMsgBtns(t)}
           </div>
           ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 고치기</button><button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
         </div>
@@ -3554,21 +3575,107 @@
       });
       if (chatPendingText !== null) html += `<div class="msg msg-user">${Store.esc(chatPendingText)}</div><div class="msg msg-ai">답을 만드는 중… (보통 5~20초)</div>`;
       box.innerHTML = html;
+      if (draftEditing && document.getElementById(`dr-${draftEditing.mid}-${draftEditing.i}`)) editDraft(draftEditing.mid, draftEditing.i, draftEditing.v);   // v1.29 동기화로 다시 그려도 고치던 글 유지
+      else draftEditing = null;
       if (atBottom || chatPendingText !== null) box.scrollTop = box.scrollHeight;
     }
     // v1.27 문자 초안: 받는 곳·본문(escape) + [복사] [문자 앱으로](본문만, 받는 사람은 직접 고름). 자동 발송 없음
     function draftsHtml(m) {
       const ds = m.drafts || [];
       if (!ds.length) return "";
-      return `<div class="drafts">${ds.map((d, i) => `<div class="draft-box" id="dr-${m.id}-${i}"><div class="draft-to">✉️ ${d.to}</div><div class="draft-text">${d.text}</div>`
-        + `<div class="btn-row"><button class="btn btn-sm" onclick="copyDraft('${m.id}', ${i})">복사</button><a class="btn btn-sm" href="sms:?body=${encodeURIComponent(d.raw)}">문자 앱으로</a></div></div>`).join("")}`
+      return `<div class="drafts">${ds.map((d, i) => { const ed = draftEditGet(m.id, i), txt = ed != null ? ed : d.raw;
+        return `<div class="draft-box" id="dr-${m.id}-${i}"><div class="draft-to">✉️ ${d.to}${ed != null ? `<span class="draft-edited">고침</span>` : ""}</div><div class="draft-text">${ed != null ? Store.esc(ed) : d.text}</div>`
+        + `<div class="btn-row"><button class="btn btn-sm" onclick="copyDraft('${m.id}', ${i})">복사</button><a class="btn btn-sm" href="sms:?body=${encodeURIComponent(txt)}" onclick="draftSmsCopy('${m.id}', ${i})">문자 앱으로</a><button class="btn btn-sm" onclick="editDraft('${m.id}', ${i})">수정</button></div></div>`; }).join("")}`
         + `<div class="muted" style="font-size:13px;">초안만 만들었습니다. 받는 사람·내용을 확인하고 직접 보내 주세요.</div></div>`;
     }
     async function copyDraft(mid, i) {
       const m = cloudChat.find(x => x.id === mid), d = m && (m.drafts || [])[i];
       if (!d) return;
-      try { await navigator.clipboard.writeText(d.raw); showToast("초안을 복사했습니다"); }
+      const ed = draftEditGet(mid, i);
+      try { await navigator.clipboard.writeText(ed != null ? ed : d.raw); showToast("초안을 복사했습니다"); }
       catch (e) { showToast("복사하지 못했습니다. 글을 길게 눌러 복사해 주세요"); }
+    }
+    // ---- v1.29 AI 초안 [수정]: 고친 글은 이 기기에만(localStorage, 최근 50개, 1000자). DB는 그대로 ----
+    const DRAFT_EDIT_KEY = "biseo_draft_edits";
+    function draftEdits() { try { const o = JSON.parse(localStorage.getItem(DRAFT_EDIT_KEY) || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } }
+    function draftEditGet(mid, i) { const v = draftEdits()[mid + ":" + i]; return v && typeof v.t === "string" ? v.t : null; }
+    function draftEditSet(mid, i, text) {
+      const o = draftEdits(), k = mid + ":" + i;
+      if (text == null) delete o[k]; else o[k] = { t: String(text).slice(0, 1000), at: Date.now() };
+      const keys = Object.keys(o).sort((a, b) => (o[b].at || 0) - (o[a].at || 0));
+      keys.slice(50).forEach(x => delete o[x]);   // 오래 고친 것부터 지움
+      try { localStorage.setItem(DRAFT_EDIT_KEY, JSON.stringify(o)); } catch (e) { showToast("이 기기에 저장하지 못했습니다"); }
+    }
+    let draftEditing = null;   // {mid, i, v} 고치는 중인 초안
+    function editDraft(mid, i, keep) {
+      const m = cloudChat.find(x => x.id === mid), d = m && (m.drafts || [])[i], box = document.getElementById(`dr-${mid}-${i}`);
+      if (!d || !box) return;
+      if (draftEditing && (draftEditing.mid !== mid || draftEditing.i !== i)) { draftEditing = null; renderCloudChat(); return editDraft(mid, i); }
+      const ed = draftEditGet(mid, i);
+      draftEditing = { mid, i, v: keep != null ? keep : (ed != null ? ed : d.raw) };
+      box.querySelector(".draft-text").style.display = "none";
+      box.querySelector(".btn-row").style.display = "none";
+      const ta = document.createElement("textarea"); ta.className = "input draft-edit"; ta.maxLength = 1000; ta.value = draftEditing.v; ta.addEventListener("input", () => { if (draftEditing) draftEditing.v = ta.value; });
+      const row = document.createElement("div"); row.className = "btn-row";
+      const mk = (label, fn, cls) => { const b = document.createElement("button"); b.className = "btn btn-sm" + (cls ? " " + cls : ""); b.textContent = label; b.addEventListener("click", fn); row.appendChild(b); };
+      mk("취소", () => { draftEditing = null; renderCloudChat(); });
+      if (ed != null) mk("원래 초안으로", () => { draftEditing = null; draftEditSet(mid, i, null); renderCloudChat(); showToast("원래 초안으로 되돌렸습니다"); });
+      mk("저장", () => { const v = ta.value.replace(/\r/g, ""); if (!v.trim()) { showToast("빈 글은 저장할 수 없습니다"); return; } draftEditing = null; draftEditSet(mid, i, v === d.raw ? null : v); renderCloudChat(); showToast("고친 초안을 이 기기에 저장했습니다"); }, "btn-primary");
+      box.appendChild(ta); box.appendChild(row); if (keep == null) ta.focus();
+    }
+    function draftSmsCopy(mid, i) {   // 문자 앱이 긴 글을 못 받아도 붙여넣을 수 있게 먼저 복사(이동은 막지 않음)
+      const m = cloudChat.find(x => x.id === mid), d = m && (m.drafts || [])[i]; if (!d) return;
+      const ed = draftEditGet(mid, i); try { navigator.clipboard.writeText(ed != null ? ed : d.raw).catch(() => {}); } catch (e) {}
+    }
+    // ---- v1.29 출고 발주 확인·배차 문자 (업무 칸 값으로 만듦, 수정 칸, 자동 발송 없음) ----
+    let sentDispatch = [];
+    const MSG_MAX = 6;
+    function shipTask(t) { return catKey(t.category || "기타") === "출고" && t.tag !== "배차"; }
+    function msgTask(t) { return { id: t.id, date: t.date, status: t.status, done: !!t.done, vendor: t.rawVendor || "", isShip: shipTask(t), details: t.rawDetails || {} }; }
+    function taskMsgBtns(t) {
+      if (!shipTask(t) || t.done || t.status !== "정상") return "";
+      return `<div class="msg-btns"><button class="btn btn-sm" onclick="openConfirmMsg('t', ${idArg(t.id)})">✉️ 확인 문자</button><button class="btn btn-sm" onclick="openDispatchMsg(${idArg(t.id)})">🚚 배차 문자</button></div>`;
+    }
+    function openMsgModal(title, to, warn, text) {
+      document.getElementById("msg-title").textContent = title;
+      document.getElementById("msg-to").textContent = to ? "받는 곳: " + to : "";
+      const w = document.getElementById("msg-warn"); w.textContent = warn || ""; w.style.display = warn ? "" : "none";
+      document.getElementById("msg-text").value = text;
+      document.getElementById("msg-modal").classList.add("open");
+    }
+    function closeMsgModal() { document.getElementById("msg-modal").classList.remove("open"); }
+    function msgCopy() { copyText(document.getElementById("msg-text").value, "문자를 복사했습니다"); }
+    function msgSms() {
+      const v = document.getElementById("msg-text").value;
+      try { navigator.clipboard.writeText(v).catch(() => {}); } catch (e) {}
+      showToast("글을 복사해 두었습니다. 문자 앱에 글이 안 보이면 붙여넣으세요");
+      location.href = "sms:?body=" + encodeURIComponent(v);
+    }
+    function openConfirmMsg(kind, id) {
+      let t, to;
+      if (kind === "p") {
+        const p = pendingProposals.find(x => x.id === id); if (!p) return;
+        t = { date: p.date, details: Object.assign({}, p.rawDetails || {}, { factory: propFacValue(p) }) };
+        to = (p.rawDetails && p.rawDetails.company) || (p.raw && p.raw.vendor) || "";
+      } else {
+        const x = approvedTasks.find(y => y.id === id); if (!x) return;
+        t = msgTask(x); to = (x.rawDetails && x.rawDetails.company) || x.rawVendor || "";
+      }
+      const d = t.details || {};
+      const miss = [!d.arrive && "도착일시", !d.dest && "납품장소", !d.product && "제품", !d.receiver && !d.phone && "인수자"].filter(Boolean);
+      openMsgModal("✉️ 출고 발주 확인", to ? to + " (발주처)" : "", miss.length ? `칸이 비어 "(확인 필요)"로 둔 것: ${miss.join(", ")}` : "", BiseoMsg.confirmText(t));
+    }
+    function openDispatchMsg(id) {
+      const x = approvedTasks.find(y => y.id === id); if (!x) return;
+      const all = approvedTasks.filter(shipTask).map(msgTask), me = msgTask(x);
+      const k = BiseoMsg.loadKey(me);
+      const full = k.factory ? all.filter(y => y.id === me.id || (!y.done && y.status === "정상" && (() => { const ky = BiseoMsg.loadKey(y); return ky.day === k.day && ky.factory === k.factory && ky.night === k.night; })())) : [me];
+      const grp = BiseoMsg.dispatchGroup(me, all);
+      const warn = [];
+      if (!k.factory) warn.push("출고 공장이 미확인이라 이 업무만 넣었습니다");
+      if (full.length > grp.length) warn.push(`같은 묶음 ${full.length}건 중 ${grp.length}건만 넣었습니다. 나머지는 그 업무에서 다시 누르세요`);
+      warn.push("상차시간은 최근 보낸 배차 문자 기준입니다. 차량(25톤·5톤축 등)은 직접 고쳐 주세요");
+      openMsgModal("🚚 배차 문자", "물류 배차", warn.join(" · "), BiseoMsg.dispatchText(grp, TODAY, orgData.factories || [], sentDispatch));
     }
     // v1.9.4 AI 답을 건별 칸으로(글은 이미 이스케이프됨 — 여기서 만드는 태그만 추가)
     function telLinks(t) {
@@ -4140,6 +4247,7 @@
       callPerm = d.callPerm || null;   // v1.27
       dayCheck = d.dayCheck || null; stocks = d.stocks || []; dayChecks = d.dayChecks || [];   // v1.28
       archiveLogs = d.archiveLogs;
+      sentDispatch = d.sentDispatch || [];   // v1.29
       if (d.settings) {
         const name = { claude: "Claude", gemini: "Gemini", gpt: "GPT" }[d.settings.ai_provider] || "Claude";
         document.querySelectorAll("input[name=aiSelect]").forEach(r => { r.checked = r.value === name; });

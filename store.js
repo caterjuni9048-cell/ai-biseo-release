@@ -83,6 +83,147 @@
   const CAT_SHOW = { 원료입고: "원료 입고", 액상입고: "액상 입고", 지대입고: "지대 입고" };
   function catShow(c) { return c ? (CAT_SHOW[c] || c) : "종류 미정"; }
   window.BiseoPerson = { personOf, pickSender, senderFromOrigin, pNames, catShow };
+  // ---- v1.29 출고 발주 확인·배차 문자 (AI 안 씀, 업무 칸 값만. 글자 그대로 = 화면엔 textarea.value로만) ----
+  const MSG_DOW = ["일", "월", "화", "수", "목", "금", "토"];
+  const SEOUL_GU = ["강남구", "강동구", "강북구", "관악구", "광진구", "구로구", "금천구", "노원구", "도봉구", "동대문구", "동작구", "마포구", "서대문구", "서초구", "성동구", "성북구", "송파구", "양천구", "영등포구", "용산구", "은평구", "종로구", "중랑구"];
+  const NEED = "(확인 필요)";
+  function ymd(y, m, d) { return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`; }
+  function dateObj(s) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || "")); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null; }
+  function addDays(s, n) { const d = dateObj(s); if (!d) return ""; d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function md(s) { const d = dateObj(s); return d ? `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${MSG_DOW[d.getUTCDay()]})` : ""; }
+  function dowOf(s) { const d = dateObj(s); return d ? MSG_DOW[d.getUTCDay()] : ""; }
+  /** 도착일시 칸 읽기 → {date:'YYYY-MM-DD'|'' , h:0~23|null, mi:0~59} (base = 업무 날짜) */
+  function parseArrive(arrive, base) {
+    const s = String(arrive || "");
+    const bd = dateObj(base);
+    let date = "";
+    const dm = /(\d{1,2})\s*\/\s*(\d{1,2})/.exec(s) || /(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(s);
+    if (dm && +dm[1] >= 1 && +dm[1] <= 12 && +dm[2] >= 1 && +dm[2] <= 31) {
+      const by = bd ? bd.getUTCFullYear() : new Date().getFullYear();
+      let best = "", gap = Infinity;
+      [by - 1, by, by + 1].forEach(y => { const c = ymd(y, +dm[1], +dm[2]); const cd = dateObj(c); if (!cd || cd.getUTCDate() !== +dm[2]) return; const g = bd ? Math.abs(cd - bd) : (y === by ? 0 : 1); if (g < gap) { gap = g; best = c; } });
+      date = best;
+    } else if (/^\d{4}-\d{2}-\d{2}$/.test(String(base || ""))) date = base;
+    const rest = dm ? s.replace(dm[0], " ") : s;
+    let h = null, mi = 0;
+    const hm = /(\d{1,2}):(\d{2})/.exec(rest);
+    const km = /(오전|오후|새벽|아침|낮|저녁|밤)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분|\s*(반))?/.exec(rest);
+    if (km) {
+      h = +km[2]; mi = km[3] ? +km[3] : km[4] ? 30 : 0;
+      const ap = km[1] || "";
+      if ((ap === "오후" || ap === "저녁" || ap === "밤") && h < 12) h += 12;
+      if ((ap === "오전" || ap === "새벽" || ap === "아침") && h === 12) h = 0;
+    } else if (hm) { h = +hm[1]; mi = +hm[2]; }
+    if (h !== null && (h > 23 || mi > 59)) { h = null; mi = 0; }
+    return { date, h, mi };
+  }
+  function hourText(h, mi) {
+    const t = h < 12 ? `오전 ${h}시` : h === 12 ? "낮 12시" : `오후 ${h - 12}시`;
+    return t + (mi ? ` ${mi}분` : "");
+  }
+  function placeText(dest) {
+    let s = String(dest || "").trim();
+    if (!s) return NEED;
+    const i = s.indexOf(", ");
+    if (i > 0 && /공사|현장|보수/.test(s.slice(i + 2))) s = s.slice(0, i).trim();
+    const first = s.split(/\s+/)[0];
+    if (SEOUL_GU.includes(first)) s = "서울 " + s;
+    return s;
+  }
+  function tonsOf(t) { const m = /(\d+(?:\.\d+)?)\s*톤/.exec(String(t || "")); return m ? +m[1] : null; }
+  function palletsOf(product, tons) {
+    if (!/몰탈/.test(String(product || "")) || tons === null) return null;
+    const k = tons / 1.5; return Math.abs(k - Math.round(k)) < 1e-9 && k > 0 ? Math.round(k) : null;
+  }
+  function invoiceTons(note) { const m = /송장\s*(?:표기)?\s*:?\s*(\d+(?:\.\d+)?)\s*톤/.exec(String(note || "")); return m ? +m[1] : null; }
+  function receiverText(d) {
+    const r = String(d.receiver || "").trim(), p = String(d.phone || "").trim();
+    if (!r && !p) return NEED;
+    const name = r ? (/님$/.test(r) ? r : r + "님") : "";
+    return [name, p].filter(Boolean).join(" ");
+  }
+  /** 공장 칸(예 "공주") → "빌드켐(공주)" 모양. org = [{rawName, alias:[...]}] */
+  function factoryLabel(f, org) {
+    f = String(f || "").trim(); if (!f) return { label: NEED, short: "", names: [] };
+    const o = (org || []).find(x => x && (x.rawName === f || (x.alias || []).includes(f)));
+    if (!o) return { label: f, short: f, names: [f] };
+    const a = (o.alias || [])[0];
+    return { label: a ? `${a}(${o.rawName})` : o.rawName, short: a || o.rawName, names: [o.rawName, ...(o.alias || [])] };
+  }
+  /** 보낸 문자들에서 "상차지 : X" 다음 "상차시간 : Y" 짝 (sent = [{body, at}] 최근 먼저) */
+  function loadTimeFor(names, sent) {
+    if (!names || !names.length) return "";
+    for (const m of sent || []) {
+      const lines = String(m.body || "").split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        const a = /^[\s*\-•]*상차지\s*:\s*(.+)$/.exec(lines[i]); if (!a) continue;
+        if (!names.some(n => n && a[1].includes(n))) continue;
+        for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) { const b = /^[\s*\-•]*상차시간\s*:\s*(.+)$/.exec(lines[j]); if (b) return b[1].trim(); }
+      }
+    }
+    return "";
+  }
+  /** 출고 발주 확인 글. t = {date, details} */
+  function confirmText(t) {
+    const d = t.details || {};
+    const a = parseArrive(d.arrive, t.date);
+    let when;
+    if (!d.arrive && !t.date) when = NEED;
+    else if (!a.date) when = String(d.arrive) + " 도착";
+    else when = `${md(a.date)} ${a.h === null ? NEED : hourText(a.h, a.mi)} 도착`;
+    const tons = tonsOf(d.product), inv = invoiceTons(d.note);
+    let prod = d.product ? String(d.product).trim() : NEED;
+    const lines = ["[출고 발주 확인]", "", `- 납품일시 : ${when}`, `- 납품장소 : ${placeText(d.dest)}`];
+    if (inv !== null) {
+      const k1 = palletsOf(d.product, tons), k2 = palletsOf(d.product, inv);
+      if (k1 !== null && !/파레트|PLT|빠렛/i.test(prod)) prod = prod.replace(/(\d+(?:\.\d+)?\s*톤)/, `$1(${k1}파레트)`);
+      lines.push(`- 제품 : ${prod}`, `- 송장 표기 : ${inv}톤${k2 !== null ? `(${k2}파레트)` : ""}`);
+    } else lines.push(`- 제품 : ${prod}`);
+    lines.push(`- 인수자 : ${receiverText(d)}`);
+    return lines.join("\n");
+  }
+  /** 배차 묶음 키: 상차일·공장·야상 */
+  function loadKey(t) {
+    const d = t.details || {};
+    const a = parseArrive(d.arrive, t.date);
+    const night = a.h !== null && a.h < 12;
+    const arr = a.date || t.date || "";
+    return { day: night ? addDays(arr, -1) : arr, factory: String(d.factory || "").trim(), night, arr, a };
+  }
+  /** 배차 글. ts = 같은 묶음 업무들, today = 'YYYY-MM-DD', org, sent */
+  function dispatchText(ts, today, org, sent) {
+    const k0 = loadKey(ts[0]);
+    const fl = factoryLabel(k0.factory, org);
+    const tag = k0.night ? "야상" : "";
+    const n = ts.length;
+    const ltime = loadTimeFor(fl.names, sent) || NEED;
+    const out = [`* ${md(k0.day) || NEED} ${fl.label} ${tag ? tag + " " : ""}${n}건`, "", `- 상차지 : ${fl.label}`, `- 상차시간 : ${ltime}`];
+    ts.forEach((t, i) => {
+      const d = t.details || {}, k = loadKey(t);
+      const tons = tonsOf(d.product), pal = palletsOf(d.product, tons), inv = invoiceTons(d.note);
+      const dd = dateObj(k.arr);
+      const when = !k.arr ? NEED : `${dd.getUTCDate()}일(${dowOf(k.arr)}) ${k.a.h === null ? NEED : hourText(k.a.h, k.a.mi)} 도착`;
+      out.push("", "-------------", "", `(${tag}${i + 1})`, `- 하차지 : ${placeText(d.dest)}`, `- 하차시간 : ${when}`, `- 제품 : ${d.product ? String(d.product).trim() : NEED}`,
+        `- 빠렛 : ${pal !== null ? `몰탈 ${pal}개(1.5톤씩)` : NEED}`);
+      if (inv !== null) out.push(`- 참조 : 송장 표기 ${inv}톤`);
+    });
+    const when = k0.day && k0.day === today ? "금일" : k0.day && k0.day === addDays(today, 1) ? "내일" : k0.day ? dowOf(k0.day) + "요일" : "";
+    out.push("", `# ${fl.short || NEED} ${when ? when + " " : ""}${tag ? tag + " " : ""}${n}건 배차 부탁드립니다.`);
+    return out.join("\n");
+  }
+  /** 누른 업무와 같은 묶음(상차일·공장·야상) 진행 중 출고 업무, 도착 시각→거래처 순, 최대 6건(누른 업무는 항상 포함) */
+  function dispatchGroup(t, all) {
+    const k = loadKey(t);
+    if (!k.factory) return [t];
+    const same = (all || []).filter(x => x.id !== t.id && !x.done && x.status === "정상" && x.isShip).filter(x => { const kx = loadKey(x); return kx.day === k.day && kx.factory === k.factory && kx.night === k.night; });
+    const list = [t, ...same];
+    const mins = x => { const a = loadKey(x).a; return a.h === null ? 9999 : a.h * 60 + a.mi; };
+    list.sort((a, b) => (loadKey(a).arr || "").localeCompare(loadKey(b).arr || "") || mins(a) - mins(b) || String(a.vendor || "").localeCompare(String(b.vendor || "")));
+    const top = list.slice(0, 6);
+    if (!top.includes(t)) { top.pop(); top.unshift(t); }
+    return top;
+  }
+  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, dispatchText, dispatchGroup };
   // v1.12 업무 칸: 정해진 칸만, 글은 escape (raw = 고치기 창용 원래 값)
   const DET_KEYS = ["factory", "company", "product", "arrive", "dest", "receiver", "phone", "note"];
   function detRaw(x) {
@@ -202,6 +343,8 @@
         : m.source === "kakao" ? (m.room ? m.room + " · " : "") + (m.sender || "") : (m.sender || "");
       return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), points: m.source === "call" ? cleanPts(m.points) : [], source: m.source, outgoing: !!m.outgoing, room: esc(m.room || m.sender || ""), roomKey: normRoom(m.room || "") };   // v1.9 roomKey = 비교용(화면에 안 씀)
     });
+    // v1.29 배차 문자 상차시간 기본값: 준이 보낸 문자 중 "상차지" 있는 것(최근 먼저, 글 그대로 = 화면엔 textarea.value로만)
+    out.sentDispatch = (d.raw_messages || []).filter(m => m.outgoing && typeof m.body === "string" && /상차지/.test(m.body)).slice(0, 30).map(m => ({ body: m.body }));
     out.settings = d.settings || null;
     out.callPerm = d.settings && d.settings.call_perm && typeof d.settings.call_perm === "object" ? d.settings.call_perm : null;   // v1.27 폰 권한
     // v1.28 내일 출고 점검 설정·제품 재고·최근 점검(글은 모두 escape)
