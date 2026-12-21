@@ -313,6 +313,32 @@
   // v1.33 기사 이름·취소 말
   const CANCEL_RE = /빠지|빠짐|빠져|취소|안\s*되|안돼|못\s*가/;
   const CAR_TONS_RE = /(\d{1,2}(?:\.\d)?)\s*톤(?!\s*(?:카고|윙|탑|트럭|차|추레라))/;
+  // v1.33.2 업무 하나에 붙일 차 대수(서버 dpCarsWanted와 같음): 제품 칸 '숫자+톤' 줄 수와 ceil(합계/27) 중 큰 값, 1~4
+  function carsWanted(product) {
+    const ts = [...String(product || "").matchAll(/(\d+(?:\.\d+)?)\s*톤(?!\s*(?:카고|윙|탑|트럭|차|추레라))/g)].map(x => +x[1]).filter(x => x > 0 && x < 500);
+    if (!ts.length) return 1;
+    return Math.min(4, Math.max(1, ts.length, Math.ceil(ts.reduce((a, b) => a + b, 0) / 27)));
+  }
+  // v1.33.2 출고 제품 칸 → 업무 나눌 줄(서버 dpShipLines와 같음). 톤 줄 2~4개이고 합계가 차 1대(27톤)를 넘을 때만, 아니면 []
+  const SHIP_TON_RE = /\d+(?:\.\d+)?\s*톤(?!\s*(?:카고|윙|탑|트럭|차|추레라))/;
+  function shipLines(product) {
+    const s = String(product || "").replace(/\r/g, "").trim();
+    if (!s || s.length > 400) return [];
+    const tok = s.split(/(\s*(?:,|\/|\+|·|\n|\s및\s)\s*)/);
+    const segs = [];
+    for (let i = 0; i < tok.length; i += 2) {
+      const t = tok[i] || "", sep = i ? tok[i - 1] : "";
+      if (!segs.length) segs.push(t);
+      else if (SHIP_TON_RE.test(t) && SHIP_TON_RE.test(segs[segs.length - 1])) segs.push(t);
+      else segs[segs.length - 1] += sep + t;   // 톤 없는 조각 = 앞 조각에(첫 조각이 톤 없으면 다음 조각과 합침)
+    }
+    const out = segs.map(x => x.replace(/[\s,/+·]+$/, "").trim()).filter(Boolean);
+    if (out.length < 2 || out.length > 4 || !out.every(x => SHIP_TON_RE.test(x))) return [];
+    const total = out.reduce((a, x) => a + parseFloat(SHIP_TON_RE.exec(x)[0]), 0);
+    if (!(total > 27)) return [];   // 차 1대에 다 실리면 안 나눔
+    const name = out[0].replace(/\d.*$/, "").replace(/[\s,/+·]+$/, "").trim();
+    return out.map(x => (/^\d/.test(x) && name ? `${name} ${x}` : x).slice(0, 200));
+  }
   const NAME_STOP = /^(카고|윙바디|윙|탑차|냉동|추레라|트레일러|기사님?|사장님?|차주|대배차로?|빠지고요?|입차|상차|하차|야상|당착|낼착|내일|오늘|오전|오후|저녁|새벽|아침|배차|차량|연락처|번호|대기|충남|충북|경남|경북|전남|전북|서울|경기|인천|강원|제주|부산|대구|광주|대전|울산|세종|이용|감사|부탁|확인)$/;
   function carName(s, fWords) {
     const ws = String(s || "").match(/(?<![가-힣])[가-힣]{2,4}(?![가-힣])/g) || [];
@@ -553,7 +579,7 @@
     const arr = (hits.find(h => /\d{1,2}\s*\/\s*\d{1,2}/.test(h.arrive)) || {}).arrive || "";
     return Object.assign({}, best, { fill: { product: needP ? best.product.replace(/\s*\(\d+\s*(?:개|파레트|PLT)\)\s*$/i, "") : "", dest: needD ? dest : "", arrive: !d.arrive ? arr : "" } });
   }
-  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix };
+  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines };
   // v1.12 업무 칸: 정해진 칸만, 글은 escape (raw = 고치기 창용 원래 값)
   // v1.33 업무 배차 칸: 모양 검사만(글은 화면에서 escape)
   function dispOf(x) {
@@ -1084,6 +1110,13 @@
       const { error } = await sb.rpc("set_task_dispatch", { p_id: id, p_disp: disp });
       if (error) throw new Error(friendly(error));
       scheduleReload();
+    },
+    async splitShip(id, product, lines) {   // v1.33.2 출고 업무 제품 줄별로 나누기 → 새 업무 id들
+      if (!needOnline()) throw new Error("오프라인");
+      const { data, error } = await sb.rpc("split_ship_task", { p_id: id, p_product: product, p_lines: lines });
+      if (error) throw new Error(friendly(error));
+      scheduleReload();
+      return data || [];
     },
     async saveDrivers(list) {   // v1.33 단골 기사(번호는 DB에만)
       if (!needOnline()) throw new Error("오프라인");

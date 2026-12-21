@@ -895,7 +895,23 @@
     .pts-n { font-weight: 800; flex: none; } .relabel-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 2px; }
     .date-fix { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(250, 204, 21, .14); line-height: 1.6; }
     .date-fix .btn { margin-left: 4px; }
-    .disp-car { margin: 2px 0 0 8px; }
+    .split-row { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(99, 102, 241, .12); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .split-row .btn { white-space: nowrap; flex-shrink: 0; }
+    .hd-tail { display: inline-block; }   /* v1.33.2 날짜·종류 고르기가 따로 떨어지지 않게(같이 다음 줄로) */
+    .disp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .disp-head > span { min-width: 0; }
+    .disp-cars { margin-top: 4px; }
+    .dc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 0; }
+    .dc-row + .dc-row { border-top: 1px dashed rgba(34, 197, 94, .35); }
+    .dc-info { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; }
+    .dc-info > span { white-space: nowrap; }
+    .dc-plate { font-weight: 700; min-width: 7.4em; }
+    .dc-name { min-width: 3.4em; }
+    .dc-tons { min-width: 2.6em; }
+    .disp-ok, .disp-warn { min-width: 0; }
+    .disp-head .btn, .disp-cars .btn { white-space: nowrap; flex-shrink: 0; }
+    .disp-cars .dc-plate { font-weight: 700; }
+    .disp-note { margin-top: 2px; word-break: keep-all; }
     .disp-ok { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(34, 197, 94, .14); line-height: 1.6; }
     .disp-warn { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(250, 204, 21, .18); line-height: 1.6; }
     .disp-ok .btn, .disp-warn .btn { margin-left: 4px; }
@@ -2763,14 +2779,33 @@
       const x = t.dispatch; if (!x || x.state === "떼기" || !shipTask(t)) return "";
       const btn = CLOUD() ? `<button class="btn btn-sm" type="button" onclick="unlinkDispatch(${idArg(t.id)})">떼기</button>` : "";
       const when = hm(x.msg_at), who = x.by === "준" ? "직접 붙임" : "전진물류";
-      if (x.state === "재확인") return `<div class="disp-warn">🚚 <b>배차 다시 확인</b> · ${escText(x.note || "배차 안 됨 문자")}${when ? ` (${escText(who)} ${when})` : ""} ${btn}</div>`;
-      const one = c => [c.plate || (c.driver ? `${c.driver} 차량번호 미확인` : "차량번호 미확인"), c.name && c.name !== c.driver ? c.name : (c.driver || ""), c.tons ? `${c.tons}톤` : "", c.phone].filter(Boolean).map(escText).join(" · ");
+      const whenTxt = when ? ` <span class="muted">(${escText(who)} ${when})</span>` : "";
+      // v1.33.2 머리줄(제목 왼쪽·[떼기] 오른쪽) + 차량 표(차량번호·기사·톤·전화·[빼기] 열 맞춤)
+      const head = (title) => `<div class="disp-head"><span>🚚 <b>${title}</b>${whenTxt}</span>${btn}</div>`;
+      if (x.state === "재확인") return `<div class="disp-warn">${head("배차 다시 확인")}<div class="disp-note">${escText(x.note || "배차 안 됨 문자")}</div></div>`;
       const cs = Array.isArray(x.cars) && x.cars.length ? x.cars : [x];
-      if (cs.length > 1) {   // v1.33.1 차량 여러 대: 줄마다 [빼기]
-        const lines = cs.map(c => `<div class="disp-car">· ${one(c)}${CLOUD() && c.plate ? ` <button class="btn btn-sm" type="button" onclick="removeDispCar(${idArg(t.id)}, ${idArg(c.plate)})">빼기</button>` : ""}</div>`).join("");
-        return `<div class="disp-ok">🚚 <b>배차 완료 ${cs.length}대</b>${when ? ` <span class="muted">(${escText(who)} ${when})</span>` : ""} ${btn}${lines}</div>`;
-      }
-      return `<div class="disp-ok">🚚 <b>배차 완료</b> · ${one(cs[0])}${when ? ` <span class="muted">(${escText(who)} ${when})</span>` : ""} ${btn}</div>`;
+      const many = cs.length > 1;
+      const cell = (v, cls = "") => `<span class="${cls}">${escText(v || "")}</span>`;
+      const rows = cs.map(c => `<div class="dc-row"><div class="dc-info">${cell(c.plate || (c.driver ? `${c.driver} (번호 미확인)` : "번호 미확인"), "dc-plate")}${cell(c.name && c.name !== c.driver ? c.name : (c.driver || ""), "dc-name")}${cell(c.tons ? `${c.tons}톤` : "", "dc-tons")}${cell(c.phone, "dc-phone")}</div>`
+        + (many && CLOUD() && c.plate ? `<button class="btn btn-sm" type="button" onclick="removeDispCar(${idArg(t.id)}, ${idArg(c.plate)})">빼기</button>` : "") + `</div>`).join("");
+      return `<div class="disp-ok">${head(many ? `배차 완료 ${cs.length}대` : "배차 완료")}<div class="disp-cars">${rows}</div></div>`;
+    }
+    // v1.33.2 제품 줄이 차 여러 대 분량이면 줄별 업무로 나누기(누를 때만, 자동 등록 업무는 서버가 다음 문자 때 자동으로)
+    function taskSplitLines(t) {
+      if (!shipTask(t) || t.status !== "정상" || t.tag) return [];
+      try { return BiseoMsg.shipLines((t.rawDetails || {}).product || ""); } catch (e) { return []; }
+    }
+    function taskSplitRow(t) {
+      if (!CLOUD()) return "";
+      const ls = taskSplitLines(t); if (!ls.length) return "";
+      return `<div class="split-row">✂️ 제품 줄 ${ls.length}개(차 ${ls.length}대 분량) <button class="btn btn-sm" type="button" onclick="splitShip(${idArg(t.id)})">줄별로 나누기 (${ls.length}건)</button></div>`;
+    }
+    async function splitShip(id) {
+      const t = approvedTasks.find(x => x.id === id); if (!t) return;
+      const product = (t.rawDetails || {}).product || "", ls = taskSplitLines(t);
+      if (!ls.length) { showToast("나눌 줄이 없습니다"); return; }
+      let ids; try { ids = await Store.splitShip(id, product, ls); } catch (e) { showToast("나누지 못했습니다: " + (e.message || e)); return; }
+      showToast(ids && ids.length ? `업무 ${ls.length}건으로 나눴습니다 (차 1대씩)` : "그사이 제품 칸이 바뀌어 나누지 않았습니다");
     }
     async function unlinkDispatch(id) {
       const t = approvedTasks.find(x => x.id === id); if (!t || !t.dispatch) return;
@@ -2972,8 +3007,8 @@
         <div class="todo-row" id="trow-${t.id}">
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div style="flex:1;">
-            <div style="font-weight:800;">${t.done ? `<span class="wg-icon" title="${taskGK(t).group}">${WG_ICON[taskGK(t).group]}</span>` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="muted" style="font-weight:400;">· ${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</div>
-            ${taskFacRow(t)}${taskDateRow(t)}${taskDispRow(t)}${taskJobRow(t)}${taskBodyHtml(t)}${taskMsgBtns(t)}
+            <div style="font-weight:800;">${t.done ? `<span class="wg-icon" title="${taskGK(t).group}">${WG_ICON[taskGK(t).group]}</span>` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="hd-tail"><span class="muted" style="font-weight:400;">· ${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</span></div>
+            ${taskFacRow(t)}${taskDateRow(t)}${taskDispRow(t)}${taskSplitRow(t)}${taskJobRow(t)}${taskBodyHtml(t)}${taskMsgBtns(t)}
           </div>
           ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 고치기</button><button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
         </div>
@@ -4117,12 +4152,14 @@
           const key = m.id + "|" + c.plate;
           if (used.has(key) || usedNear(c.plate, m.at) || hid.has(key)) return;
           const cands = live.filter(t => { const k = BiseoMsg.loadKey(t); return k.day && k.day >= addDaysW(m.date, -1) && k.day <= addDaysW(m.date, 3); })
-            .map(t => ({ t, s: BiseoMsg.carScore(c, t) })).filter(x => x.s > -99).sort((a, b) => b.s - a.s).slice(0, 6);
+            .map(t => ({ t, s: BiseoMsg.carScore(c, t) })).filter(x => x.s > -99)
+            .sort((a, b) => b.s - a.s || tonHitW(c, a.t) - tonHitW(c, b.t)).slice(0, 6);   // v1.33.2 같은 점수면 차 톤 = 제품 톤 먼저
           out.push({ key, m, c, cands });
         });
       });
       return out.slice(0, 8);
     }
+    function tonHitW(c, t) { const m = /(\d+(?:\.\d+)?)\s*톤/.exec(String(((t.details || {}).product) || "")); return c.tons && m && +m[1] === +c.tons ? 0 : 1; }
     function addDaysW(d, n) { const t = Date.parse(d + "T00:00:00Z"); if (!Number.isFinite(t)) return ""; return new Date(t + n * 86400000).toISOString().slice(0, 10); }
     function renderDispMatch() {
       const card = document.getElementById("dmatch-card"), box = document.getElementById("dmatch-list"); if (!card || !box) return;
@@ -4150,10 +4187,13 @@
       const t = approvedTasks.find(x => x.id === tid); if (!t) return;
       const prev = t.dispatch && t.dispatch.state !== "떼기" ? t.dispatch : null;
       const rec = { plate: it.c.plate, name: it.c.name || "", phone: it.c.phone || "", tons: it.c.tons || "", msg_id: it.m.id, msg_at: it.m.at };
-      const cars = [...((prev && prev.cars) || []).filter(c => c.plate && c.plate !== rec.plate), rec].slice(-4);   // v1.33.1 기존 차 유지하고 추가(같은 번호 교체, 4대)
+      // v1.33.1 기존 차 유지하고 추가(같은 번호 교체) / v1.33.2 업무 대수(제품 톤)까지만, 넘으면 오래된 차 바꿈
+      const want = BiseoMsg.carsWanted((t.rawDetails || {}).product || "");
+      const all = [...((prev && prev.cars) || []).filter(c => c.plate && c.plate !== rec.plate), rec];
+      const cars = all.slice(-want), dropped = all.slice(0, all.length - cars.length).map(c => c.plate);
       const disp = { state: "완료", ...rec, place: [...it.c.gu, ...it.c.dong].join(" "), cars };
       try { await Store.setDispatch(tid, disp); } catch (e) { showToast("붙이지 못했습니다: " + (e.message || e)); return; }
-      showToast(`배차 완료로 붙였습니다: ${it.c.plate}`, { label: "되돌리기", ms: 6000, run: async () => { try { await Store.setDispatch(tid, prev); showToast("되돌렸습니다"); } catch (e) { showToast("되돌리지 못했습니다"); } } });
+      showToast(`배차 완료로 붙였습니다: ${it.c.plate}${dropped.length ? ` (${want}대 업무라 ${dropped.join(", ")} 바꿈)` : ""}`, { label: "되돌리기", ms: 6000, run: async () => { try { await Store.setDispatch(tid, prev); showToast("되돌렸습니다"); } catch (e) { showToast("되돌리지 못했습니다"); } } });
     }
     function renderDispatchTodo() {
       const card = document.getElementById("dtodo-card"), box = document.getElementById("dtodo-list"); if (!card || !box) return;
