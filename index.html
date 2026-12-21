@@ -1936,7 +1936,19 @@
     // 1등 > 2등이고 근거 2건 이상일 때만. 누를 때만 골라짐(자동 선택·저장 안 함)
     function normCo(x) { return String(x || "").replace(/\([^)]*\)/g, "").replace(/\s+/g, "").trim(); }
     function prodTok(x) { const m = String(x || "").trim().match(/^[^\s\d(]{2,12}/); return m ? m[0] : ""; }
+    // v1.32.2 준 규칙(12/21): 메디콘·액상제·철근방청제는 당진 출고가 1순위 → 기록 점수보다 먼저 당진 추천(누를 때만 골라짐)
+    const DANGJIN_FIRST = ["메디콘", "액상", "방청"];   // 제품 목록은 준 보류 — 오면 여기에 추가
+    function facFirstRule(p) {
+      const rd = p.rawDetails || {}, txt = `${rd.product || ""} ${p.rawSummary || ""}`;
+      const hit = DANGJIN_FIRST.find(w => new RegExp(`(^|[^비무])${w}`).test(txt)); if (!hit) return null;   // '비액상'·'무방청' 같은 말은 안 셈
+      const fs = (orgData.factories || []).filter(x => String(x.rawName || "").includes("당진") || (x.alias || []).some(a => String(a).includes("당진")));
+      if (fs.length !== 1) return null;   // 당진 공장이 없거나 2곳 이상이면 고르지 않음(기존 기록 추천)
+      const f = fs[0];
+      const o = facOptions().find(x => x.name === f.rawName);
+      return { name: f.rawName, label: o ? o.label : f.rawName, why: `당진 우선 · ${hit}` };
+    }
     function facRecommend(p, skipId) {
+      const first = facFirstRule(p); if (first) return first;
       const today = Date.parse(TODAY + "T00:00:00");
       const hist = (approvedTasks || []).filter(t => t.id !== skipId && t.status === "정상" && t.rawDetails && t.rawDetails.factory
         && Math.abs(today - Date.parse(t.date + "T00:00:00")) <= 90 * 86400000);
