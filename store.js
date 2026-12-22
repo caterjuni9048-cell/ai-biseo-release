@@ -610,7 +610,25 @@
     if (b.origin === "직접" && a.origin !== "직접") return a;
     return String(a.createdAt || "") > String(b.createdAt || "") ? a : b;
   }
-  window.BiseoMsg = { parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines, spacePlaces, sameShip, dupLoser };
+  // v1.35 출고 3단계 확인(서버 shipSteps와 같음): 준이 누른 값 먼저, 없으면 근거(① 배차 칸 있음·완료, ② 배차 완료·완료). ③ = 완료 체크
+  function shipSteps(t) {
+    const d = t && t.dispatch && typeof t.dispatch === "object" ? t.dispatch : null;
+    const st = d ? String(d.state || "") : "";
+    const ev = [(!!st && st !== "떼기") || !!t.done, st === "완료" || !!t.done];
+    const ck = t && t.checks && typeof t.checks === "object" ? t.checks : {};
+    const on = [], auto = [];
+    ["1", "2"].forEach((k, i) => { const c = ck[k]; if (c && typeof c.on === "boolean") { on.push(c.on); auto.push(c.by === "auto"); } else { on.push(ev[i]); auto.push(ev[i]); } });
+    on.push(!!t.done); auto.push(false);
+    return { on, auto };
+  }
+  function isCheckShip(t) { return !!t && t.status === "정상" && (t.category === "출고" || (t.category === "배차" && tonsOf((t.details || {}).product) !== null)); }
+  window.BiseoMsg = { shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines, spacePlaces, sameShip, dupLoser };
+  // v1.35 출고 3단계 확인 칸(①②만, 모양 검사)
+  function checksOf(x) {
+    const o = {}; if (!x || typeof x !== "object") return o;
+    ["1", "2"].forEach(k => { const c = x[k]; if (c && typeof c === "object" && typeof c.on === "boolean") o[k] = { on: c.on, by: c.by === "auto" ? "auto" : "준", at: typeof c.at === "string" ? c.at.slice(0, 40) : "" }; });
+    return o;
+  }
   // v1.12 업무 칸: 정해진 칸만, 글은 escape (raw = 고치기 창용 원래 값)
   // v1.33 업무 배차 칸: 모양 검사만(글은 화면에서 escape)
   function dispOf(x) {
@@ -748,7 +766,8 @@
       memo: memoOf(t),   // v1.26 진행 메모: 업무가 나온 묶음에 등록 뒤 붙은 단계(업무는 안 바뀜)
       time: t.task_time ? String(t.task_time).slice(0, 5) : "", callState: t.call_state || null, callSeen: !!t.call_seen_at,   // v1.27 비서 전화
       dispatch: dispOf(t.dispatch),   // v1.33 배차 완료(글은 화면에서 escape)
-      createdAt: t.created_at || ""   // v1.34 같은 출고 의심(나중 것에 표시)
+      createdAt: t.created_at || "",   // v1.34 같은 출고 의심(나중 것에 표시)
+      checks: checksOf(t.checks)   // v1.35 출고 3단계 확인 ①②
     }));
     out.drivers = (Array.isArray(d.settings && d.settings.drivers) ? d.settings.drivers : []).filter(x => x && typeof x.name === "string").slice(0, 10)
       .map(x => ({ name: String(x.name).slice(0, 20), alias: Array.isArray(x.alias) ? x.alias.map(String).slice(0, 5) : [], plate: String(x.plate || "").slice(0, 20), phone: String(x.phone || "").slice(0, 20) }));
@@ -768,7 +787,8 @@
       id: x.id, product: esc(x.product), rawProduct: x.product, aliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string").map(esc),
       rawAliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string"), factory: x.factory ? esc(x.factory) : "", rawFactory: x.factory || "",
       tons: Number(x.tons), asOf: x.as_of ? kst(x.as_of) : null }));
-    out.dayChecks = (d.day_checks || []).map(cleanDayCheck).filter(Boolean);
+    out.dayChecks = (d.day_checks || []).filter(c => !(c && typeof c.slot === "string" && c.slot.startsWith("놓침"))).map(cleanDayCheck).filter(Boolean).slice(0, 5);   // v1.35 놓친 업무 전화 행은 점검 아님
+    out.missCall = missCallCfg(d.settings && d.settings.miss_call);   // v1.35
     // v1.12 공장·회사 목록 (글은 escape)
     const orgList = a => (Array.isArray(a) ? a : []).filter(x => x && typeof x.name === "string" && x.name.trim())
       .map(x => ({ name: esc(x.name.trim()), rawName: x.name.trim(), alias: (Array.isArray(x.alias) ? x.alias : []).filter(y => typeof y === "string" && y.trim()).map(y => y.trim()) }));
@@ -824,7 +844,7 @@
         sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200),
         sb.from("chat_messages").select("id,role,content,confirm,confirm_status,ai_provider,ai_fallback,created_at,drafts").is("hidden_at", null).order("created_at", { ascending: false }).limit(30),
         sb.from("stocks").select("id,product,aliases,factory,tons,as_of").is("hidden_at", null).order("product").limit(30),   // v1.28 제품 재고
-        sb.from("day_checks").select("id,day,slot,run_state,warn,head,body,weather,production,call_state,made_at").order("made_at", { ascending: false }).limit(5)   // v1.28 출고 점검(v1.28.1 가장 최근 먼저)
+        sb.from("day_checks").select("id,day,slot,run_state,warn,head,body,weather,production,call_state,made_at").order("made_at", { ascending: false }).limit(15)   // v1.28 출고 점검(v1.28.1 가장 최근 먼저)
       ]);
       const err = p.error || t.error || r.error || s.error || v.error || c.error || ch.error;
       if (err) throw err;
@@ -928,6 +948,14 @@
     return { on: o.on !== false, weather: o.weather !== false, prod: o.prod !== false,
       times: times.length ? times : ["08:00", "12:00"],
       pop: typeof o.pop === "number" && o.pop >= 30 && o.pop <= 90 ? Math.round(o.pop) : 60 };
+  }
+  // v1.35 놓친 새 업무 전화 설정(서버 missCallCfg·DB miss_call_ok와 같음)
+  const MISS_WAITS = [10, 20, 30, 60];
+  function missCallCfg(v) {
+    const o = v && typeof v === "object" ? v : {}, hm = x => typeof x === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(x);
+    let from = hm(o.from) ? o.from : "07:00", to = hm(o.to) ? o.to : "19:00";
+    if (from >= to) { from = "07:00"; to = "19:00"; }
+    return { on: o.on !== false, wait: MISS_WAITS.includes(o.wait) ? o.wait : 30, from, to };
   }
   function cleanDayCheck(c) {
     if (!c || typeof c.day !== "string") return null;
@@ -1052,6 +1080,11 @@
     restore(id) { return rpc("restore_proposal", { p_id: id }); },
     cancelTask(id, restoreProposal) { return rpc("cancel_task", { p_id: id, p_restore_proposal: !!restoreProposal }); },
     restoreTask(id) { return rpc("restore_task", { p_id: id }); },   // v1.34 등록 취소 되돌리기
+    setTaskCheck(id, step, on) { return rpc("set_task_check", { p_id: id, p_step: step, p_on: on, p_auto: false }); },   // v1.35 준이 누름
+    async autoTaskCheck(id, step) {   // v1.35 앱 근거(보낸 배차 문자)로 먼저 체크. 값 있으면 DB가 안 덮음, 실패는 조용히
+      if (!user || !navigator.onLine) return false;
+      try { const { data, error } = await sb.rpc("set_task_check", { p_id: id, p_step: step, p_on: true, p_auto: true }); if (!error && data === "ok") scheduleReload(); return !error; } catch (e) { return false; }
+    },
     async setCategory(id, category) {   // v1.6: 업무 종류 손으로 바꾸기
       if (!needOnline()) throw new Error("오프라인");
       const { error } = await sb.from("tasks").update({ category, updated_at: new Date().toISOString() }).eq("id", id);
@@ -1391,6 +1424,11 @@
       if (!user || !navigator.onLine) return;
       await sb.from("settings").upsert(Object.assign({ owner_id: user.id, updated_at: new Date().toISOString() }, patch));
     },
+    async markAppSeen() {   // v1.35 앱이 보임 = 새 업무 본 것(놓친 업무 전화 안 울림). 실패는 조용히
+      if (!user || !navigator.onLine) return false;
+      try { const { error } = await sb.rpc("mark_app_seen"); return !error; } catch (e) { return false; }
+    },
+    missCallCfg, MISS_WAITS,
     reload: loadAll
   };
   window.Store = Store;
