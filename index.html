@@ -1411,9 +1411,12 @@
           <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="voice-speak" checked onchange="saveVoiceSpeak()" /> AI 답을 소리로 읽어 주고, "저장/취소"를 말로 받기</label>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
             <span>빠르기</span><select id="vs-rate" class="input" style="width:auto;" onchange="saveVoicePick()"><option value="0.8">느리게</option><option value="0.9">보통</option><option value="1.05">빠르게</option></select>
-            <span>목소리</span><select id="vs-name" class="input" style="width:auto;max-width:220px;" onchange="saveVoicePick()"></select>
+            <span>느낌</span><select id="vs-pitch" class="input" style="width:auto;" onchange="saveVoicePick()"><option value="0.9">부드럽게</option><option value="1">보통</option><option value="1.1">밝게</option></select>
+            <span id="vs-name-box"><span>목소리</span> <select id="vs-name" class="input" style="width:auto;max-width:220px;" onchange="saveVoicePick()"></select></span>
             <button class="btn btn-sm" onclick="previewVoice()">▶ 미리 듣기</button>
           </div>
+          <div id="vs-one" class="muted" style="font-size:13px;margin-bottom:8px;display:none;">이 폰 브라우저는 한국어 목소리를 1개만 씁니다. 목소리를 바꾸려면 아래 [📱 폰 목소리 설정 열기]에서 엔진(삼성·구글)이나 목소리를 바꾸세요. 비서 전화 목소리는 '비서 전화' 카드의 [🗣 목소리 고르기]에서 따로 고릅니다.</div>
+          <div class="btn-row" style="margin-bottom:8px;"><button class="btn btn-sm" id="tts-settings-btn" onclick="openTtsSettings()">📱 폰 목소리 설정 열기</button></div>
           <div class="muted" style="font-size:14px;">AI 대화나 홈의 🎤를 누르고 말하면 받아써서 AI에게 보냅니다. 확인 카드는 읽어 준 뒤 "저장"이라고 말하면 등록, "취소"라고 하면 반영하지 않습니다. 못 알아들으면 카드는 화면에 남습니다. 녹음은 듣는 동안만 하고 저장하지 않습니다. 끄면 받아쓰기만 하고 읽기·말로 확인은 하지 않습니다.</div>
         </div>
 
@@ -3071,12 +3074,13 @@
     // ---- v1.35 벨소리 바꾸기(수집 앱 1.18.0 biseo://ring-sound) · 놓친 새 업무 전화 설정 · 앱 본 시각 ----
     function colIntent(host, oldTag) { return "intent://" + host + "#Intent;scheme=biseo;package=" + COLLECTOR_PKG + ";S.browser_fallback_url=" + encodeURIComponent(location.href.split("#")[0] + "#col-old-" + oldTag) + ";end"; }
     function openRingSound() { location.href = colIntent("ring-sound", "ring"); }
+    function openTtsSettings() { location.href = colIntent("tts-settings", "tts2"); }   // v1.35.2 폰 텍스트 음성 변환 설정(수집 앱 1.20.0)
     function openTtsVoice() { location.href = colIntent("tts-voice", "tts"); }   // v1.35.1 비서 전화 목소리(수집 앱 1.19.0)
     function colOld() {   // 수집 앱이 낮아 창을 못 열면 돌아옴
-      const m = location.hash.match(/^#col-old-(ring|tts)$/); if (!m) return;
+      const m = location.hash.match(/^#col-old-(ring|tts2|tts)$/); if (!m) return;
       if (linkFromPop()) return;
       takeLinkHash();
-      showToast(`수집 앱이 ${m[1] === "tts" ? "1.19.0" : "1.18.0"}보다 낮거나 없어 열지 못했습니다. 설정 > 수집 앱을 업데이트한 뒤 다시 누르세요`);
+      showToast(`수집 앱이 ${({ tts: "1.19.0", tts2: "1.20.0", ring: "1.18.0" })[m[1]]}보다 낮거나 없어 열지 못했습니다. 설정 > 수집 앱을 업데이트한 뒤 다시 누르세요`);
     }
     window.addEventListener("hashchange", colOld);
     setTimeout(colOld, 0);
@@ -4551,8 +4555,8 @@
           ok = await new Promise(res => {
             let fin = false; const end = v => { if (!fin) { fin = true; clearTimeout(tm); res(v); } };
             try { ss.cancel(); } catch (e) {}
-            const u = new SpeechSynthesisUtterance(p); u.lang = "ko-KR"; u.rate = voiceRate();   // v1.35.1 부드럽게: 기본 0.9
-            const v = pickVoice(); if (v) u.voice = v;
+            const u = new SpeechSynthesisUtterance(p); u.lang = "ko-KR"; u.rate = voiceRate(); u.pitch = voicePitch();   // v1.35.1 부드럽게: 기본 0.9 / v1.35.2 느낌
+            const v = pickVoice(); if (v) try { u.voice = v; } catch (e) {}
             u.onend = () => end(true); u.onerror = () => end(false);
             const tm = setTimeout(() => end(false), 4000 + p.length * 200);
             ss.speak(u);
@@ -4588,6 +4592,8 @@
     function clearVoiceHash() { if (location.hash === "#voice") takeLinkHash(); }
     // ---- v1.35.1 읽어 주기 빠르기·목소리(이 기기에만 저장) ----
     const VOICE_RATES = ["0.8", "0.9", "1.05"];
+    const VOICE_PITCHES = ["0.9", "1", "1.1"];
+    function voicePitch() { let r = null; try { r = localStorage.getItem("biseo.voicePitch"); } catch (e) {} return VOICE_PITCHES.includes(r) ? +r : 1; }
     function voiceRate() { let r = null; try { r = localStorage.getItem("biseo.voiceRate"); } catch (e) {} return VOICE_RATES.includes(r) ? +r : 0.9; }
     function koVoices() { try { return (window.speechSynthesis && speechSynthesis.getVoices() || []).filter(x => /^ko/i.test(x.lang)); } catch (e) { return []; } }
     function pickVoice() {
@@ -4599,7 +4605,10 @@
       const r = document.getElementById("vs-rate"), sel = document.getElementById("vs-name"); if (!r || !sel) return;
       r.value = String(voiceRate()).replace(/^1$/, "1.05");
       if (!VOICE_RATES.includes(r.value)) r.value = "0.9";
+      const p = document.getElementById("vs-pitch"); if (p) p.value = String(voicePitch());
       const vs = koVoices(), cur = pickVoice();
+      const one = vs.length <= 1, box = document.getElementById("vs-name-box"), note = document.getElementById("vs-one");   // v1.35.2 크롬 안드로이드 = 언어당 1개
+      if (box) box.style.display = one ? "none" : ""; if (note) note.style.display = one ? "" : "none";
       sel.innerHTML = "";
       if (!vs.length) { sel.add(new Option("폰 기본 목소리", "")); sel.disabled = true; return; }
       sel.disabled = false;
@@ -4607,16 +4616,16 @@
       if (cur) sel.value = cur.name;
     }
     function saveVoicePick() {
-      const r = document.getElementById("vs-rate").value, n = document.getElementById("vs-name").value;
-      try { if (VOICE_RATES.includes(r)) localStorage.setItem("biseo.voiceRate", r); if (n) localStorage.setItem("biseo.voiceName", n.slice(0, 200)); } catch (e) {}
+      const r = document.getElementById("vs-rate").value, n = document.getElementById("vs-name").value, pt = document.getElementById("vs-pitch").value;
+      try { if (VOICE_PITCHES.includes(pt)) localStorage.setItem("biseo.voicePitch", pt); if (VOICE_RATES.includes(r)) localStorage.setItem("biseo.voiceRate", r); if (n) localStorage.setItem("biseo.voiceName", n.slice(0, 200)); } catch (e) {}
       showToast("읽어 주기 목소리를 저장했습니다(이 기기)");
     }
     function previewVoice() {
       const ss = window.speechSynthesis; if (!ss) { showToast("이 브라우저는 읽기 기능이 없습니다"); return; }
       try { ss.cancel(); } catch (e) {}
       const u = new SpeechSynthesisUtterance("준님, 출고 점검입니다. 오늘 출고 두 건이 있습니다."); u.lang = "ko-KR";
-      u.rate = +document.getElementById("vs-rate").value || 0.9;
-      const n = document.getElementById("vs-name").value, v = koVoices().find(x => x.name === n); if (v) u.voice = v;
+      u.rate = +document.getElementById("vs-rate").value || 0.9; u.pitch = +document.getElementById("vs-pitch").value || 1;
+      const n = document.getElementById("vs-name").value, v = koVoices().find(x => x.name === n) || pickVoice(); if (v) try { u.voice = v; } catch (e) {}
       ss.speak(u);
     }
     try { if (window.speechSynthesis) speechSynthesis.addEventListener("voiceschanged", renderVoicePick); } catch (e) {}
