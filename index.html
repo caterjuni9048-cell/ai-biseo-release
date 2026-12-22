@@ -1035,7 +1035,7 @@
     .step-btn { border:1px solid rgba(255,255,255,.25); background:transparent; color:inherit; border-radius:14px; padding:5px 10px; font-size:14px; cursor:pointer; }
     .step-btn.on { background:#1f5f3a; border-color:#3fb37a; font-weight:700; }
     .step-auto { font-size:11px; opacity:.8; border:1px solid currentColor; border-radius:8px; padding:0 4px; margin-left:2px; }
-    .miss-box { margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,.12); }
+    .miss-box, .tv-box { margin-top:12px; padding-top:10px; border-top:1px solid rgba(255,255,255,.12); }
     .call-perm.warn { color:#ffd166; font-weight:700; }
     .voice-btn.mic-call { transform:scale(1.25); box-shadow:0 0 0 4px rgba(122,162,255,.5); }
     .det-head .det-sep { color:#8a94a8; font-weight:400; margin:0 4px; }
@@ -1393,6 +1393,12 @@
           <div id="call-perm" class="call-perm"></div>
           <div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" id="ring-sound-btn" onclick="openRingSound()">🔔 벨소리 바꾸기</button> <button class="btn btn-sm" id="tts-voice-btn" onclick="openTtsVoice()">🗣 목소리 고르기</button></div>
           <div class="muted" style="font-size:13px;">벨소리: 폰 벨소리 목록에서 골라 비서 전화 소리로 씁니다(수집 앱 1.18.0 이상, 고른 뒤 폰 상태에 이름이 보이기까지 최대 15분). 목소리: 비서 전화가 읽어 주는 목소리와 빠르기를 미리 들어 보고 고릅니다(수집 앱 1.19.0 이상). 앱 안 읽어 주기 목소리는 아래 '말로 저장' 카드에서 따로 고릅니다.</div>
+          <div class="tv-box" id="tv-box">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><b>🎙 비서 전화 목소리</b>
+              <select id="tv-voice" class="input" style="width:auto;"><option value="phone">폰 목소리(지금처럼)</option><option value="F1">여자 1</option><option value="F2">여자 2</option><option value="F3">여자 3</option><option value="F4">여자 4</option><option value="F5">여자 5</option></select>
+              <button class="btn btn-sm" onclick="saveTtsVoiceSel()">저장</button></div>
+            <div class="muted" style="font-size:13px;margin-top:4px;">여자 1~5는 무료 목소리(Supertonic 3)로 폰 안에서 만듭니다. 처음 한 번 폰에서 [🗣 목소리 고르기] → [⬇ 목소리 파일 받기](약 400MB, 와이파이 권장)를 눌러야 들립니다. 파일이 없거나 4초 안에 못 만들면 폰 목소리로 읽습니다. 수집 앱 1.21.0 이상. 목소리: Supertonic 3 (Supertone, OpenRAIL-M 무료) — 사람을 속이거나 해치는 데 쓰면 안 되는 등 사용 제한이 있습니다. <a href="https://huggingface.co/supertone-oss-archive/supertonic-3/blob/aafc6e32416a594460b32413efc49d7fe4ce6d46/LICENSE" target="_blank" rel="noopener">라이선스 보기</a></div>
+          </div>
           <div class="miss-box">
             <label class="switch-row" style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="mc-on" /> 놓친 새 업무 전화: 새 업무가 생긴 뒤 앱을 안 열면 전화</label>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;">
@@ -3337,6 +3343,14 @@
     }
     window.addEventListener("hashchange", colOld);
     setTimeout(colOld, 0);
+    // v1.38 비서 전화 여자 목소리(계정 설정 tts_voice → 수집 앱이 /rings로 받음)
+    let ttsVoice = "phone", tvForm = "";
+    function renderTtsVoice() { const el = document.getElementById("tv-voice"); if (!el || tvForm === ttsVoice) return; tvForm = ttsVoice; el.value = ttsVoice; }
+    async function saveTtsVoiceSel() {
+      const v = document.getElementById("tv-voice").value; if (!/^(phone|F[1-5])$/.test(v)) return;
+      try { await Store.saveSettingsChecked({ tts_voice: v }); ttsVoice = v; tvForm = v; showToast(v === "phone" ? "비서 전화를 폰 목소리로 읽습니다" : `저장했습니다: 비서 전화 = 여자 ${v.slice(1)}(폰에서 목소리 파일을 받아야 들립니다)`); }
+      catch (e) { showToast("저장하지 못했습니다: " + (e.message || e)); }
+    }
     let missCall = null, mcFormCfg = "";
     function renderMissCall() {
       const w = document.getElementById("mc-wait"), f = document.getElementById("mc-from"), t = document.getElementById("mc-to"); if (!w) return;
@@ -5284,6 +5298,7 @@
       callPerm = d.callPerm || null;   // v1.27
       dayCheck = d.dayCheck || null; stocks = d.stocks || []; dayChecks = d.dayChecks || [];   // v1.28
       missCall = d.missCall || null;   // v1.35
+      ttsVoice = d.ttsVoice || "phone"; renderTtsVoice();   // v1.38
       archiveLogs = d.archiveLogs;
       sentDispatch = d.sentDispatch || [];   // v1.29
       carMsgs = d.carMsgs || []; contacts = d.contacts || []; propCars = d.propCars || {}; carMatch = null;   // v1.30
