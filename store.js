@@ -622,7 +622,7 @@
     return { on, auto };
   }
   function isCheckShip(t) { return !!t && t.status === "정상" && (t.category === "출고" || (t.category === "배차" && tonsOf((t.details || {}).product) !== null)); }
-  window.BiseoMsg = { shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines, spacePlaces, sameShip, dupLoser };
+  window.BiseoMsg = { contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines, spacePlaces, sameShip, dupLoser };
   // v1.35 출고 3단계 확인 칸(①②만, 모양 검사)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
@@ -724,6 +724,8 @@
     // v1.30 배차 문자 받는 번호 후보: 보낸 이름 "이름 (01012345678)" 모양(통화) → 최근 먼저, 휴대폰 번호만
     const seenNum = new Set(); out.contacts = [];
     (d.raw_messages || []).forEach(m => { const mm = /^(.{1,40}?)\s*\((01[016789]\d{7,8})\)\s*$/.exec(String(m.sender || "").replace(/[\u2066-\u2069]/g, "").trim()); if (mm && !seenNum.has(mm[2]) && out.contacts.length < 50) { seenNum.add(mm[2]); out.contacts.push({ name: mm[1].trim(), num: mm[2] }); } });
+    // v1.37 연락 정리: 카드 ↔ 원래 연락(승인 대기 이동·회사 찾기). 화면에 쓸 글은 escape
+    out.propOrigins = props.filter(p => Array.isArray(p.origin_ids) && p.origin_ids.length).map(p => ({ id: String(p.id), status: p.status, vendor: String(p.vendor || ""), ids: p.origin_ids.map(String) }));
     out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(p => ({
       room: roomOf(p), srcName: src(p.source)[0], srcIcon: src(p.source)[1], ...(pi => ({ person: pi.person, sentByMe: pi.out }))(personInfo(p)),
       id: p.id, channel: p.tag === "배차" ? "배차" : src(p.source)[0], icon: p.tag === "배차" ? "🚚" : src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
@@ -830,6 +832,15 @@
     window.setCloudData && window.setCloudData(out);
   }
 
+  // v1.37 연락 정리 사람 열쇠: 카톡 단톡방 = "카톡방|방 이름", 1:1 카톡·문자·통화 = 이름(번호 꼬리 뗌, 같은 사람끼리 묶임), 이름 없으면 번호(숫자만)
+  function contactKey(source, sender, room) {
+    const raw = String(sender || "").replace(/[\u2066-\u2069]/g, "").trim();
+    if (source === "kakao" && String(room || "").trim()) return ("카톡방|" + String(room).replace(/\s+/g, " ").trim()).slice(0, 80);
+    const name = raw.replace(/\s*\(?\+?\d[\d\s-]{6,}\)?\s*$/, "").replace(/\s+/g, " ").trim();
+    if (name) return name.slice(0, 80);
+    const num = raw.replace(/\D/g, "");
+    return (num || "미확인").slice(0, 80);
+  }
   async function loadAll() {
     if (!sb || !user) return;
     try {
@@ -1367,6 +1378,35 @@
       scheduleReload();
       return { body: esc(j.body || ""), points: cleanPts(j.points), hasOrig: j.has_orig === true, mode: String(j.mode || "") };
     },
+    // v1.37 연락 정리: 하루 연락(day_timeline) + 손 정리(contact_notes)
+    async contactDay(d) {
+      if (!sb || !user) throw new Error("로그인 필요");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new Error("날짜 형식");
+      const [tl, cn, al] = await Promise.all([
+        this.dayTimeline(d),
+        sb.from("contact_notes").select("id,kind,day,name,channel,at_time,memo,done,hidden,hidden_at").eq("day", d).in("kind", ["day", "manual"]).limit(300),
+        sb.from("contact_notes").select("id,key,name,vendor").eq("kind", "alias").is("hidden_at", null).limit(500)
+      ]);
+      if (cn.error) throw cn.error; if (al.error) throw al.error;
+      const days = {}, manuals = [];
+      (cn.data || []).forEach(r => {
+        if (r.kind === "day") days[r.name] = { id: r.id, done: !!r.done, hidden: !!r.hidden, memo: String(r.memo || "") };
+        else if (!r.hidden_at) manuals.push({ id: r.id, name: String(r.name), channel: String(r.channel), time: String(r.at_time), memo: String(r.memo || "") });
+      });
+      const aliases = {}; (al.data || []).forEach(r => { aliases[String(r.key)] = { id: r.id, name: String(r.name), vendor: String(r.vendor || "") }; });
+      return { tl, days, manuals: manuals.sort((a, b) => a.time.localeCompare(b.time)), aliases };
+    },
+    async contactPut(obj) {
+      if (!needOnline()) throw new Error("오프라인");
+      const { data, error } = await sb.rpc("contact_note_put", { p: obj });
+      if (error) throw new Error(friendly(error));
+      return data;
+    },
+    async contactHide(id, hide) {
+      if (!needOnline()) throw new Error("오프라인");
+      const { error } = await sb.rpc("contact_note_hide", { p_id: id, p_hide: !!hide });
+      if (error) throw new Error(friendly(error));
+    },
     async dayTimeline(d) {
       if (!sb || !user) throw new Error("로그인 필요");
       if (!navigator.onLine) throw new Error("오프라인");
@@ -1382,6 +1422,7 @@
         return {
           id: x.id, source: x.source, ch: src(x.source)[0], icon: src(x.source)[1], time: kst(x.sent_at).time, ms: Date.parse(x.sent_at) || 0,
           who: esc(who), conv: x.source + "|" + (x.outgoing ? "o" : "i") + "|" + convId, outgoing: !!x.outgoing,
+          pkey: contactKey(x.source, raw, x.room), peer: esc(peer),   // v1.37 연락 정리 사람 열쇠(글로만)
           dur: esc(x.dur || ""), line: esc(x.line || ""), lineAi: !!x.line_ai, biz: x.biz === true ? true : x.biz === false ? false : null,
           state: STATES.includes(x.state) ? x.state : "기록", body: esc(x.body || ""),
           points: cleanPts(x.points), hasOrig: x.has_orig === true   // v1.17 통화 건별 요약·처음 글 있음
