@@ -1353,8 +1353,8 @@
           <div class="card-title">📞 비서 전화 (알림 시각에 전화처럼 울림)</div>
           <div class="muted" style="font-size:14px;">AI 대화에서 "내일 아침 7시 반에 ○○ 알려 줘"라고 하거나 업무 [✏️ 고치기]에서 알림 시각을 넣으면, 그 시각에 수집 앱이 전화처럼 울립니다. [받기]를 누르면 내용을 읽어 주고, 문자 초안이 필요한 일은 AI 대화에 초안을 만들어 둡니다(보내기는 직접). 수집 앱 1.16.0 이상이 필요합니다.</div>
           <div id="call-perm" class="call-perm"></div>
-          <div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" id="ring-sound-btn" onclick="openRingSound()">🔔 벨소리 바꾸기</button></div>
-          <div class="muted" style="font-size:13px;">폰 벨소리 목록에서 골라 비서 전화 소리로 씁니다(수집 앱 1.18.0 이상, 고른 뒤 폰 상태에 이름이 보이기까지 최대 15분).</div>
+          <div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" id="ring-sound-btn" onclick="openRingSound()">🔔 벨소리 바꾸기</button> <button class="btn btn-sm" id="tts-voice-btn" onclick="openTtsVoice()">🗣 목소리 고르기</button></div>
+          <div class="muted" style="font-size:13px;">벨소리: 폰 벨소리 목록에서 골라 비서 전화 소리로 씁니다(수집 앱 1.18.0 이상, 고른 뒤 폰 상태에 이름이 보이기까지 최대 15분). 목소리: 비서 전화가 읽어 주는 목소리와 빠르기를 미리 들어 보고 고릅니다(수집 앱 1.19.0 이상). 앱 안 읽어 주기 목소리는 아래 '말로 저장' 카드에서 따로 고릅니다.</div>
           <div class="miss-box">
             <label class="switch-row" style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="mc-on" /> 놓친 새 업무 전화: 새 업무가 생긴 뒤 앱을 안 열면 전화</label>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;">
@@ -1409,6 +1409,11 @@
         <div class="card cloud-only block" id="voice-card">
           <div class="card-title">🎤 말로 저장 (운전 중)</div>
           <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="voice-speak" checked onchange="saveVoiceSpeak()" /> AI 답을 소리로 읽어 주고, "저장/취소"를 말로 받기</label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
+            <span>빠르기</span><select id="vs-rate" class="input" style="width:auto;" onchange="saveVoicePick()"><option value="0.8">느리게</option><option value="0.9">보통</option><option value="1.05">빠르게</option></select>
+            <span>목소리</span><select id="vs-name" class="input" style="width:auto;max-width:220px;" onchange="saveVoicePick()"></select>
+            <button class="btn btn-sm" onclick="previewVoice()">▶ 미리 듣기</button>
+          </div>
           <div class="muted" style="font-size:14px;">AI 대화나 홈의 🎤를 누르고 말하면 받아써서 AI에게 보냅니다. 확인 카드는 읽어 준 뒤 "저장"이라고 말하면 등록, "취소"라고 하면 반영하지 않습니다. 못 알아들으면 카드는 화면에 남습니다. 녹음은 듣는 동안만 하고 저장하지 않습니다. 끄면 받아쓰기만 하고 읽기·말로 확인은 하지 않습니다.</div>
         </div>
 
@@ -1825,6 +1830,24 @@
       return s ? s.id.replace("screen-", "") : "home";
     }
     let navBackPending = false;
+    // v1.35.1 알림 링크 주소 꼬리(#call= 등)는 화면 넘기기 전에 지움. 뒤로 가기·홈이 만든 hashchange(popstate 뒤 1초)는 링크로 안 봄
+    //   제미나이 조건: 1초 일괄 무시 대신 "이미 쓴 링크"(이 탭 sessionStorage, 30개)이면서 popstate 바로 뒤일 때만 무시 → 뒤로 가기 직후 온 새 알림은 그대로 열림
+    let popAt = 0;
+    function usedLinks() { try { const a = JSON.parse(sessionStorage.getItem("biseo_used_links") || "[]"); return Array.isArray(a) ? a.filter(x => typeof x === "string") : []; } catch (e) { return []; } }
+    function takeLinkHash() {
+      const h = location.hash; if (!h) return;
+      try { const a = usedLinks().filter(x => x !== h); a.push(h.slice(0, 120)); sessionStorage.setItem("biseo_used_links", JSON.stringify(a.slice(-30))); } catch (e) {}
+      try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
+    }
+    //   주소 꼬리(#…)를 새로 붙이는 이동도 popstate가 먼저 옴 → 기록 되돌아감(traverse)인지 Navigation API로 가림. 없는 브라우저는 "이미 쓴 링크"로 가림
+    let travAt = 0, fragAt = 0;
+    try { if (window.navigation) navigation.addEventListener("navigate", e => { const t = Date.now(); if (e.navigationType === "traverse") travAt = t; else if (e.hashChange && /^#./.test(new URL(e.destination.url).hash)) fragAt = t; }); } catch (e) {}
+    function linkFromPop() {
+      const now = Date.now(); if (now - popAt >= 1000) return false;
+      const back = (window.navigation && (travAt || fragAt)) ? (now - travAt < 1000 && travAt >= fragAt) : usedLinks().includes(location.hash.slice(0, 120));
+      if (back) { takeLinkHash(); return true; }
+      return false;
+    }
     function switchScreen(name, fromPop) {
       if (name === "settings") renderVoiceSpeak();   // v1.20 읽어 주기 설정은 이 폰에만 저장
       if (name === "settings") { renderKroom(); renderDtoSetting(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
@@ -2641,7 +2664,7 @@
       finally { dsBusy = false; renderDaySum(); }
     }
     function openDaySumFromLink() {   // 저녁 알림을 누르면 #daysum → 업무 탭·타임라인·오늘·요약
-      try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
+      takeLinkHash();
       switchScreen("work");
       setWorkPeriod("timeline");
       toggleDaySum(true);
@@ -2649,7 +2672,7 @@
     // ---- v1.21 알림 누르면 그 건: #p=<카드 id> / #pending ----
     const LINK_RE = /^#(p=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|pending)$/i;
     let linkPending = LINK_RE.test(location.hash) ? location.hash : null, cloudReady = false;
-    window.addEventListener("hashchange", () => { if (LINK_RE.test(location.hash)) { linkPending = location.hash; if (CLOUD() && cloudReady) setTimeout(handleLink, 0); } });
+    window.addEventListener("hashchange", () => { if (LINK_RE.test(location.hash)) { if (linkFromPop()) return; linkPending = location.hash; if (CLOUD() && cloudReady) setTimeout(handleLink, 0); } });
     let linkHi = null;   // 자료를 다시 받아 목록을 다시 그려도 반짝임·원문 펼침 유지(3.5초)
     function linkFlash(el, orig) {
       if (!el) return false;
@@ -2667,10 +2690,11 @@
     // ---- v1.27 비서 전화 [대화 이어 하기]: #call=<AI 대화 말풍선 id> ----
     const CALL_RE = /^#call=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
     let callLinkPending = CALL_RE.test(location.hash) ? location.hash : null, callLinkTry = 0;
-    window.addEventListener("hashchange", () => { if (CALL_RE.test(location.hash)) { callLinkPending = location.hash; callLinkTry = 0; if (CLOUD() && cloudReady) setTimeout(handleCallLink, 0); } });
+    window.addEventListener("hashchange", () => { if (CALL_RE.test(location.hash)) { if (linkFromPop()) return; callLinkPending = location.hash; callLinkTry = 0; if (CLOUD() && cloudReady) setTimeout(handleCallLink, 0); } });
     function handleCallLink() {
       const h = callLinkPending; if (!h) return;
       const id = h.match(CALL_RE)[1].toLowerCase();
+      if (location.hash === h) takeLinkHash();   // v1.35.1 화면 넘기기(기록 남김) 전에 지움: 안 지우면 🏠 홈·뒤로 가기 때 이전 기록의 #call=이 다시 읽혀 AI 대화로 감
       switchScreen("ai"); setAiSub("chat");
       const m = cloudChat.find(x => String(x.id).toLowerCase() === id);
       if (!m) {   // 아직 초안을 만드는 중이면 조금 뒤 다시 읽음(5번까지)
@@ -2678,7 +2702,6 @@
         callLinkPending = null; showToast("비서 전화 내용을 찾지 못했습니다"); return;
       }
       callLinkPending = null;
-      try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
       setTimeout(() => { linkFlash(document.getElementById("cm-" + m.id)); const mb = document.getElementById("chat-mic-btn"); if (mb) { mb.classList.add("mic-call"); setTimeout(() => mb.classList.remove("mic-call"), 15000); } }, 50);
       showToast("🎤 버튼을 눌러 말로 이어서 시키세요(예: 배차 문자에 기사 번호 넣어 줘)");
     }
@@ -2690,7 +2713,7 @@
     function handleLink() {
       const h = linkPending; linkPending = null;
       if (!h) return;
-      try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
+      takeLinkHash();
       switchScreen("work");
       if (workPeriod === "timeline") setWorkPeriod("today");
       if (h.toLowerCase() === "#pending") { showPendingTop(); return; }
@@ -2716,7 +2739,7 @@
       showPendingTop();
     }
     let dsLinkPending = location.hash === "#daysum";
-    window.addEventListener("hashchange", () => { if (location.hash === "#daysum") { if (CLOUD()) openDaySumFromLink(); else dsLinkPending = true; } });
+    window.addEventListener("hashchange", () => { if (location.hash === "#daysum") { if (linkFromPop()) return; if (CLOUD()) openDaySumFromLink(); else dsLinkPending = true; } });
     // ---- v1.16 저녁 하루 정리 시각 ----
     function renderEve(st) {
       const sel = document.getElementById("eve-time"); if (!sel) return;
@@ -3046,7 +3069,17 @@
       try { await Store.hideStock(id); showToast("재고를 뺐습니다(숨김)"); if (stockEditId === id) cancelStockEdit(); } catch (e) {}
     }
     // ---- v1.35 벨소리 바꾸기(수집 앱 1.18.0 biseo://ring-sound) · 놓친 새 업무 전화 설정 · 앱 본 시각 ----
-    function openRingSound() { location.href = "intent://ring-sound#Intent;scheme=biseo;package=" + COLLECTOR_PKG + ";end"; }
+    function colIntent(host, oldTag) { return "intent://" + host + "#Intent;scheme=biseo;package=" + COLLECTOR_PKG + ";S.browser_fallback_url=" + encodeURIComponent(location.href.split("#")[0] + "#col-old-" + oldTag) + ";end"; }
+    function openRingSound() { location.href = colIntent("ring-sound", "ring"); }
+    function openTtsVoice() { location.href = colIntent("tts-voice", "tts"); }   // v1.35.1 비서 전화 목소리(수집 앱 1.19.0)
+    function colOld() {   // 수집 앱이 낮아 창을 못 열면 돌아옴
+      const m = location.hash.match(/^#col-old-(ring|tts)$/); if (!m) return;
+      if (linkFromPop()) return;
+      takeLinkHash();
+      showToast(`수집 앱이 ${m[1] === "tts" ? "1.19.0" : "1.18.0"}보다 낮거나 없어 열지 못했습니다. 설정 > 수집 앱을 업데이트한 뒤 다시 누르세요`);
+    }
+    window.addEventListener("hashchange", colOld);
+    setTimeout(colOld, 0);
     let missCall = null, mcFormCfg = "";
     function renderMissCall() {
       const w = document.getElementById("mc-wait"), f = document.getElementById("mc-from"), t = document.getElementById("mc-to"); if (!w) return;
@@ -4090,7 +4123,8 @@
     }
     function kroomOld() {
       if (location.hash !== "#kroom-old") return;
-      try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
+      if (linkFromPop()) return;
+      takeLinkHash();
       showToast("수집 앱이 1.17.0보다 낮거나 없어 카톡방으로 못 갔습니다. 글은 복사돼 있으니 [카톡 공유]나 붙여넣기를 쓰세요");
     }
     window.addEventListener("hashchange", kroomOld);
@@ -4517,12 +4551,13 @@
           ok = await new Promise(res => {
             let fin = false; const end = v => { if (!fin) { fin = true; clearTimeout(tm); res(v); } };
             try { ss.cancel(); } catch (e) {}
-            const u = new SpeechSynthesisUtterance(p); u.lang = "ko-KR"; u.rate = 1.05;
-            const v = (ss.getVoices() || []).find(x => /^ko/i.test(x.lang)); if (v) u.voice = v;
+            const u = new SpeechSynthesisUtterance(p); u.lang = "ko-KR"; u.rate = voiceRate();   // v1.35.1 부드럽게: 기본 0.9
+            const v = pickVoice(); if (v) u.voice = v;
             u.onend = () => end(true); u.onerror = () => end(false);
             const tm = setTimeout(() => end(false), 4000 + p.length * 200);
             ss.speak(u);
           }) && ok;
+          await new Promise(r => setTimeout(r, 250));   // v1.35.1 문장 사이 쉼
         }
         return ok;
       },
@@ -4548,10 +4583,45 @@
     function setVoiceLevel(x) { const el = document.getElementById("voice-lv"); if (el) el.style.width = Math.round(x * 100) + "%"; }
     let voiceSess = null;
     let voiceLinkPending = location.hash === "#voice";
-    window.addEventListener("hashchange", () => { if (location.hash === "#voice") { if (CLOUD()) { clearVoiceHash(); voiceStart(true); } else voiceLinkPending = true; } });
-    function clearVoiceHash() { if (location.hash === "#voice") { try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {} } }
+    if (voiceLinkPending) takeLinkHash();   // v1.35.1 처음 열림: 바로 지움(voiceStart 앞 검사에서 멈춰도 안 남게)
+    window.addEventListener("hashchange", () => { if (location.hash === "#voice") { if (linkFromPop()) return; clearVoiceHash(); if (CLOUD()) { clearVoiceHash(); voiceStart(true); } else voiceLinkPending = true; } });
+    function clearVoiceHash() { if (location.hash === "#voice") takeLinkHash(); }
+    // ---- v1.35.1 읽어 주기 빠르기·목소리(이 기기에만 저장) ----
+    const VOICE_RATES = ["0.8", "0.9", "1.05"];
+    function voiceRate() { let r = null; try { r = localStorage.getItem("biseo.voiceRate"); } catch (e) {} return VOICE_RATES.includes(r) ? +r : 0.9; }
+    function koVoices() { try { return (window.speechSynthesis && speechSynthesis.getVoices() || []).filter(x => /^ko/i.test(x.lang)); } catch (e) { return []; } }
+    function pickVoice() {
+      const vs = koVoices(); if (!vs.length) return null;
+      let n = null; try { n = localStorage.getItem("biseo.voiceName"); } catch (e) {}
+      return vs.find(x => x.name === n) || vs.find(x => /google|natural|neural|online/i.test(x.name)) || vs[0];
+    }
+    function renderVoicePick() {
+      const r = document.getElementById("vs-rate"), sel = document.getElementById("vs-name"); if (!r || !sel) return;
+      r.value = String(voiceRate()).replace(/^1$/, "1.05");
+      if (!VOICE_RATES.includes(r.value)) r.value = "0.9";
+      const vs = koVoices(), cur = pickVoice();
+      sel.innerHTML = "";
+      if (!vs.length) { sel.add(new Option("폰 기본 목소리", "")); sel.disabled = true; return; }
+      sel.disabled = false;
+      vs.forEach((v, i) => sel.add(new Option(`목소리 ${i + 1}${v.localService ? "" : " · 인터넷"}`, v.name)));
+      if (cur) sel.value = cur.name;
+    }
+    function saveVoicePick() {
+      const r = document.getElementById("vs-rate").value, n = document.getElementById("vs-name").value;
+      try { if (VOICE_RATES.includes(r)) localStorage.setItem("biseo.voiceRate", r); if (n) localStorage.setItem("biseo.voiceName", n.slice(0, 200)); } catch (e) {}
+      showToast("읽어 주기 목소리를 저장했습니다(이 기기)");
+    }
+    function previewVoice() {
+      const ss = window.speechSynthesis; if (!ss) { showToast("이 브라우저는 읽기 기능이 없습니다"); return; }
+      try { ss.cancel(); } catch (e) {}
+      const u = new SpeechSynthesisUtterance("준님, 출고 점검입니다. 오늘 출고 두 건이 있습니다."); u.lang = "ko-KR";
+      u.rate = +document.getElementById("vs-rate").value || 0.9;
+      const n = document.getElementById("vs-name").value, v = koVoices().find(x => x.name === n); if (v) u.voice = v;
+      ss.speak(u);
+    }
+    try { if (window.speechSynthesis) speechSynthesis.addEventListener("voiceschanged", renderVoicePick); } catch (e) {}
     function voiceSpeakOn() { try { return localStorage.getItem("biseo.voiceSpeak") !== "0"; } catch (e) { return true; } }
-    function renderVoiceSpeak() { const el = document.getElementById("voice-speak"); if (el) el.checked = voiceSpeakOn(); }
+    function renderVoiceSpeak() { const el = document.getElementById("voice-speak"); if (el) el.checked = voiceSpeakOn(); renderVoicePick(); }
     function saveVoiceSpeak() {
       const on = document.getElementById("voice-speak").checked;
       try { localStorage.setItem("biseo.voiceSpeak", on ? "1" : "0"); } catch (e) {}
@@ -5066,6 +5136,7 @@
       }).observe(el, { attributes: true, attributeFilter: ["class"] });
     });
     window.addEventListener("popstate", () => {
+      popAt = Date.now();   // v1.35.1 바로 뒤 hashchange는 기록 되돌아감
       if (modalBack) { modalBack = false; if (modalStack.length) modalPush(); return; }   // 기록 정리 중 다른 창이 열렸으면 다시 남김
       if (modalStack.length) {   // 뒤로 가기 = 맨 위 창만 닫기
         const id = modalStack[modalStack.length - 1]; modalPop = true;
