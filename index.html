@@ -363,6 +363,15 @@
     .ct-line > summary::-webkit-details-marker { display: none; }
     .ct-manual { color: var(--text, inherit); }
     .ct-btns { margin-top: 6px; flex-wrap: wrap; }
+    .ct-sec { margin-top: 6px; }
+    .ct-sec-h { font-weight: 600; font-size: 14px; margin: 4px 0 2px; }
+    .ct-note-box { margin-top: 8px; }
+    .ct-note { width: 100%; box-sizing: border-box; font-size: 14px; }
+    .ct-note-st { font-size: 13px; margin-left: 6px; }
+    .ct-unknown { border-style: dashed; }
+    .ct-un { display: block; }
+    .ct-pick { display: flex; gap: 6px; margin: 4px 0; }
+    .ct-pick-in { flex: 1; min-width: 0; }
     .ct-more { display: block; margin: 8px 0; }
     .tl-row { border-top: 1px solid var(--border, #e5e7eb); padding: 8px 0; }
     .tl-row > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 52px 24px 1fr auto; gap: 4px 6px; align-items: center; }
@@ -2425,6 +2434,8 @@
 
     function setWorkPeriod(period) {   // v1.9.6 누르면 실제 오늘 기준: 오늘 / 이번 주 / 이번 달 (v1.14 타임라인)
       workPeriod = period;
+      if (workPeriod === "contacts" && period !== "contacts" && ctDirty.size && !confirm("저장 안 한 '내 정리' 글이 있습니다. 버리고 나갈까요?")) return;   // v1.37.1
+      if (workPeriod === "contacts" && period !== "contacts") ctDirty.clear();
       const tl = period === "timeline", ct = period === "contacts";   // v1.37 연락 정리
       document.getElementById("timeline-box").style.display = tl ? "" : "none";
       document.getElementById("contacts-box").style.display = ct ? "" : "none";
@@ -2451,76 +2462,125 @@
       ctTapAt[k] = now; showToast(msg + " (4초 안)", { ms: 4000 }); return false;
     }
     const CT_CH = { "통화": "📞", "문자": "💬", "카톡": "💛", "만남": "🤝", "기타": "📝" };
-    function moveContacts(n) { ctDate = n === 0 ? todayStr() : tlShift(ctDate || todayStr(), n); loadContacts(); }
-    async function loadContacts() {
+    let ctDirty = new Set();   // v1.37.1 '내 정리'를 쓰는 중인 카드(새 데이터로 다시 그리지 않음)
+    window.addEventListener("beforeunload", e => { if (ctDirty.size) { e.preventDefault(); e.returnValue = ""; } });
+    function moveContacts(n) {
+      if (ctDirty.size && !confirm("저장 안 한 '내 정리' 글이 있습니다. 버리고 다른 날로 갈까요?")) return;
+      ctDirty.clear();
+      ctDate = n === 0 ? todayStr() : tlShift(ctDate || todayStr(), n); loadContacts();
+    }
+    async function loadContacts(auto) {
+      if (auto && (ctDirty.size || (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("ct-note")))) return;   // 쓰는 중엔 안 새로 그림
       const d = ctDate || todayStr();
       document.getElementById("ct-date").textContent = `${d.slice(5, 7)}/${d.slice(8, 10)}(${"일월화수목금토"[new Date(d + "T00:00:00").getDay()]})`;
       document.getElementById("ct-today-btn").style.display = d === todayStr() ? "none" : "";
       const listEl = document.getElementById("ct-list"), sumEl = document.getElementById("ct-sum");
       if (!CLOUD()) { ctData = null; sumEl.textContent = ""; listEl.innerHTML = `<div class="muted">로그인하면 하루 연락이 사람별로 보입니다</div>`; return; }
       const seq = ++ctSeq;
-      listEl.innerHTML = `<div class="muted">불러오는 중…</div>`;
+      if (!auto) listEl.innerHTML = `<div class="muted">불러오는 중…</div>`;
       try { const r = await Store.contactDay(d); if (seq !== ctSeq) return; ctData = r; }
       catch (e) { if (seq !== ctSeq) return; ctData = null; sumEl.textContent = ""; listEl.innerHTML = `<div class="muted">불러오지 못했습니다 (인터넷 연결 확인)</div>`; return; }
+      ctDirty.clear();
       renderContacts();
     }
-    // 사람 묶음: 열쇠 → 별칭 이름(사슬 없음) → 같은 이름끼리 합침. 회사 = 별칭 회사 → 걸린 카드 거래처 최다 → 설정 회사 이름·별칭 포함
+    // v1.37.1 비교 열쇠: 공백·문장부호 없앤 소문자(띄어쓰기만 다른 같은 사람을 하나로)
+    function ctNorm(s) { return String(s || "").normalize("NFC").replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase(); }
+    // 호칭만 있거나 너무 짧은 이름은 합치지 않음(다른 사람이 한 카드로 묶이는 것 막기)
+    const CT_TITLE = /^(사장|대표|부장|차장|과장|대리|주임|실장|팀장|이사|상무|전무|소장|기사|반장|사원|선생|고객|담당|담당자|본부장|님|씨)+(님)?$/;
+    function ctMergeKey(name) { const k = ctNorm(name); return k.length >= 3 && !CT_TITLE.test(k) ? k : "raw:" + String(name || ""); }
+    const CT_SRC = { call: ["📞", "통화"], sms: ["💬", "문자"], kakao: ["💛", "카톡"] };
+    // 사람 묶음: 열쇠 → 별칭 이름(사슬 없음) → 비교 열쇠가 같으면 합침. 카톡 1:1 방(방 이름 = 그날 사람)도 합침. 보낸 문자 받는 사람 미확인 = 따로
     function contactGroups(data) {
       const its = data.tl.items, al = data.aliases || {};
       const byId = {}; (propOrigins || []).forEach(p => p.ids.forEach(id => { (byId[id] = byId[id] || []).push(p); }));
       const comps = (orgData && orgData.companies) || [];
+      const nameOf = i => { const a = al[i.pkey]; if (a) return a.name; if (i.pkey.startsWith("msg|")) return null; return i.pkey.startsWith("카톡방|") ? i.pkey.slice(4) : i.pkey; };
+      const people = new Set();
+      its.forEach(i => { const n = nameOf(i); if (n && (al[i.pkey] || !i.pkey.startsWith("카톡방|"))) people.add(ctMergeKey(n)); });
+      (data.manuals || []).forEach(m => people.add(ctMergeKey(m.name)));
       const gs = {};
-      const G = name => (gs[name] = gs[name] || { name, keys: new Set(), items: [], manuals: [], vendorAlias: "" });
+      const G = (k, name) => (gs[k] = gs[k] || { k, names: [], keys: new Set(), items: [], manuals: [], vendorAlias: "", aliasName: "", room: false, unknown: false });
       its.forEach(i => {
-        const a = al[i.pkey], name = a ? a.name : (i.pkey.startsWith("카톡방|") ? "💛 " + i.pkey.slice(4) : i.pkey);
-        const g = G(name); g.keys.add(i.pkey); g.items.push(i); if (a && a.vendor) g.vendorAlias = a.vendor;
+        const n = nameOf(i);
+        if (n === null) { const g = G("?msg", "📤 받는 사람 미확인"); g.unknown = true; g.items.push(i); return; }
+        const isRoom = i.pkey.startsWith("카톡방|") && !al[i.pkey], nk = ctMergeKey(n);
+        const k = isRoom && !people.has(nk) ? "room:" + nk : nk;
+        const g = G(k); g.names.push(n); g.keys.add(i.pkey); g.items.push(i);
+        if (isRoom && !people.has(nk)) g.room = true;
+        const a = al[i.pkey]; if (a) { g.aliasName = g.aliasName || a.name; if (a.vendor) g.vendorAlias = a.vendor; }
       });
-      (data.manuals || []).forEach(m => G(m.name).manuals.push(m));
+      (data.manuals || []).forEach(m => { const g = G(ctMergeKey(m.name)); g.names.push(m.name); g.manuals.push(m); });
+      // day 행: 보일 이름 그대로 → 없을 때만, 비교 열쇠가 같은 행이 딱 1개면 그것(둘 이상이면 안 고름 = 섞지 않음)
+      const days = data.days || {}, dayByNorm = {}; Object.keys(days).forEach(n => { const k = ctMergeKey(n); (dayByNorm[k] = dayByNorm[k] || []).push(n); });
       return Object.values(gs).map(g => {
+        let name;
+        if (g.unknown) name = "📤 받는 사람 미확인";
+        else if (g.aliasName) name = g.aliasName;
+        else { const ns = [...new Set(g.names)]; name = ns.filter(x => /\s/.test(x)).sort((a, b) => b.length - a.length)[0] || ns.sort((a, b) => b.length - a.length)[0] || "미확인"; }
+        if (g.room) name = "💛 " + name;
         const props = []; g.items.forEach(i => (byId[i.id] || []).forEach(p => { if (!props.includes(p)) props.push(p); }));
         const pend = props.filter(p => p.status === "제안됨" || p.status === "미확인");
         const vc = {}; props.forEach(p => { const v = p.vendor.trim(); if (v && v !== "미확인") vc[v] = (vc[v] || 0) + 1; });
         const vTop = Object.keys(vc).sort((a, b) => vc[b] - vc[a])[0] || "";
-        const vOrg = (comps.find(c => [c.rawName, ...(c.alias || [])].some(x => x && x.length >= 2 && g.name.includes(x))) || {}).rawName || "";
-        const vendor = g.vendorAlias || vTop || vOrg;
-        const day = (data.days || {})[g.name] || { done: false, hidden: false, memo: "" };
+        const nk = ctNorm(name), mk = ctMergeKey(name.replace(/^💛 /, ""));
+        const vOrg = g.unknown ? "" : ((comps.find(c => [c.rawName, ...(c.alias || [])].some(x => x && ctNorm(x).length >= 2 && nk.includes(ctNorm(x)))) || {}).rawName || "");
+        const vendor = g.vendorAlias || vOrg || (g.unknown ? "" : vTop);   // 이름에 든 회사가 걸린 카드 거래처보다 먼저
+        const dayName = days[name] ? name : ((dayByNorm[mk] || []).length === 1 ? dayByNorm[mk][0] : name);
+        const day = days[dayName] || { done: false, hidden: false, memo: "" };
         const cnt = s => g.items.filter(i => i.source === s).length;
         const times = [...g.items.map(i => i.time), ...g.manuals.map(m => m.time)].sort();
-        const off = !g.manuals.length && !pend.length && tlGroups(g.items).every(x => x.hideable);
-        return Object.assign(g, { vendor, pend, day, call: cnt("call"), sms: cnt("sms"), kakao: cnt("kakao"), first: times[0] || "", last: times[times.length - 1] || "", off });
-      }).sort((a, b) => (b.pend.length > 0) - (a.pend.length > 0) || Number(a.day.done) - Number(b.day.done) || b.last.localeCompare(a.last) || a.name.localeCompare(b.name));
+        const off = !g.unknown && !g.manuals.length && !pend.length && tlGroups(g.items).every(x => x.hideable);
+        return Object.assign(g, { name, dayName, vendor, pend, day, call: cnt("call"), sms: cnt("sms"), kakao: cnt("kakao"), first: times[0] || "", last: times[times.length - 1] || "", off });
+      }).sort((a, b) => (b.unknown - a.unknown) || (b.pend.length > 0) - (a.pend.length > 0) || Number(a.day.done) - Number(b.day.done) || b.last.localeCompare(a.last) || a.name.localeCompare(b.name));
+    }
+    function ctLineHtml(x, idx) {
+      const f = x.first, line = x.lines.slice(0, 2).join(" · ") || "(내용 없음)";
+      const un = f.pkey && f.pkey.startsWith("msg|") && ctData.aliases[f.pkey] ? ` <button class="btn btn-sm" onclick="event.preventDefault(); ctUnassign('${f.pkey.slice(4)}')">지정 취소</button>` : "";
+      return `<details class="ct-line"><summary><span class="tl-time">${f.time}</span> ${f.outgoing ? "보냄" : "받음"}${x.items.length > 1 ? ` (${x.items.length})` : ""} · ${line}${un}</summary><div class="tl-body">${x.items.map(i => talkHtml(i.body)).join("")}</div></details>`;
     }
     function renderContacts() {
       const listEl = document.getElementById("ct-list"), sumEl = document.getElementById("ct-sum");
       if (!ctData) return;
       const all = contactGroups(ctData), vis = all.filter(g => !g.day.hidden), main = vis.filter(g => !g.off), offs = vis.filter(g => g.off), hid = all.filter(g => g.day.hidden);
       const its = ctData.tl.items, n = s => its.filter(i => i.source === s).length;
-      sumEl.innerHTML = `사람 ${vis.length} · 📞 ${n("call")} · 💬 ${n("sms")} · 💛 ${n("kakao")}${ctData.manuals.length ? ` · ✍ 직접 ${ctData.manuals.length}` : ""}<br>⏳ 승인 대기 ${vis.reduce((a, g) => a + g.pend.length, 0)} · ✔ 정리 끝 ${vis.filter(g => g.day.done).length}/${vis.length}`
+      const ppl = vis.filter(g => !g.unknown);
+      sumEl.innerHTML = `사람 ${ppl.length} · 📞 ${n("call")} · 💬 ${n("sms")} · 💛 ${n("kakao")}${ctData.manuals.length ? ` · ✍ 직접 ${ctData.manuals.length}` : ""}<br>⏳ 승인 대기 ${vis.reduce((a, g) => a + g.pend.length, 0)} · ✔ 정리 끝 ${ppl.filter(g => g.day.done).length}/${ppl.length}`
         + (ctData.tl.more ? `<br>⚠ 하루 400건까지만 보입니다` : "");
+      // 사람 지정 목록: 그날 사람 + 최근 연락 이름 + 별칭 이름
+      const names = [...new Set([...ppl.filter(g => !g.room).map(g => g.name), ...(contacts || []).map(c => c.name), ...Object.values(ctData.aliases || {}).map(a => a.name)].filter(Boolean))].slice(0, 200);
       const card = (g, idx) => {
-        const lines = tlGroups(g.items).map(x => {
-          const f = x.first, line = x.lines.slice(0, 2).join(" · ") || "(내용 없음)";
-          return { t: f.time, h: `<details class="ct-line"><summary><span class="tl-time">${f.time}</span> ${f.icon} ${f.outgoing ? "보냄" : "받음"}${x.items.length > 1 ? ` (${x.items.length})` : ""} · ${line}</summary><div class="tl-body">${x.items.map(i => talkHtml(i.body)).join("")}</div></details>` };
+        if (g.unknown) {
+          const rows = g.items.map(i => `<div class="ct-line ct-un"><span class="tl-time">${i.time}</span> 보냄 · ${i.line || escText(String(i.body).slice(0, 40))}
+            <span class="ct-pick"><input class="input ct-pick-in" id="ct-pick-${i.id}" list="ct-names" maxlength="40" placeholder="받는 사람"><button class="btn btn-sm btn-primary" onclick="ctAssign('${i.id}')">사람 지정</button></span>
+            <details><summary class="muted">원문</summary><div class="tl-body">${talkHtml(i.body)}</div></details></div>`).join("");
+          return `<div class="ct-card ct-unknown" data-ct="${idx}"><div class="ct-head"><b>📤 받는 사람 미확인</b> <span class="muted">보낸 문자 ${g.items.length}</span></div>
+            <div class="muted" style="font-size:13px;">폰이 보낸 문자의 받는 사람을 못 읽었습니다. 문자마다 받는 사람을 고르면 그 사람 카드로 옮깁니다(원래 기록은 안 바뀜).</div>${rows}</div>`;
+        }
+        const sec = [];
+        ["call", "sms", "kakao"].forEach(s => {
+          const it = g.items.filter(i => i.source === s); if (!it.length) return;
+          sec.push(`<div class="ct-sec"><div class="ct-sec-h">${CT_SRC[s][0]} ${CT_SRC[s][1]} ${it.length}</div>${tlGroups(it).map(x => ctLineHtml(x, idx)).join("")}</div>`);
         });
-        g.manuals.forEach(m => lines.push({ t: m.time, h: `<div class="ct-line ct-manual"><span class="tl-time">${m.time}</span> ✍ ${CT_CH[m.channel] || ""} ${escText(m.channel)}${m.memo ? " · " + escText(m.memo) : ""} <button class="btn btn-sm" onclick="editManualContact('${m.id}')">고치기</button> <button class="btn btn-sm" onclick="hideManualContact('${m.id}')">지우기(숨김)</button></div>` }));
-        lines.sort((a, b) => a.t.localeCompare(b.t));
+        if (g.manuals.length) sec.push(`<div class="ct-sec"><div class="ct-sec-h">✍ 직접 ${g.manuals.length}</div>${g.manuals.map(m => `<div class="ct-line ct-manual"><span class="tl-time">${m.time}</span> ${CT_CH[m.channel] || ""} ${escText(m.channel)}${m.memo ? " · " + escText(m.memo) : ""} <button class="btn btn-sm" onclick="editManualContact('${m.id}')">고치기</button> <button class="btn btn-sm" onclick="hideManualContact('${m.id}')">지우기(숨김)</button></div>`).join("")}</div>`);
         const nm = escText(g.name), vd = g.vendor ? escText(g.vendor) + " · " : "";
         const counts = [g.call ? `📞 ${g.call}` : "", g.sms ? `💬 ${g.sms}` : "", g.kakao ? `💛 ${g.kakao}` : "", g.manuals.length ? `✍ ${g.manuals.length}` : ""].filter(Boolean).join(" · ");
         return `<div class="ct-card${g.day.done ? " done" : ""}" data-ct="${idx}">
           <div class="ct-head"><b>${g.day.done ? "✔ " : ""}${vd}${nm}</b> <span class="muted">${counts}${g.first ? ` · ${g.first}${g.last !== g.first ? "~" + g.last : ""}` : ""}</span>
             ${g.pend.length ? `<button class="btn btn-sm ct-pend" onclick="ctGoPending(${idx})">⏳ 승인 대기 ${g.pend.length}</button>` : ""}</div>
-          ${g.day.memo ? `<div class="ct-memo">📝 ${escText(g.day.memo)}</div>` : ""}
-          <div class="ct-lines">${lines.map(x => x.h).join("")}</div>
+          <div class="ct-lines">${sec.join("")}</div>
+          <div class="ct-note-box"><div class="ct-sec-h">📝 내 정리</div>
+            <textarea class="input ct-note" id="ct-note-${idx}" maxlength="500" rows="2" placeholder="직접 확인하고 정리한 내용(저장을 눌러야 저장)" oninput="ctNoteDirty(${idx})">${escText(g.day.memo || "")}</textarea>
+            <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="ctNoteSave(${idx})">저장</button><button class="btn btn-sm" onclick="ctNoteAi(${idx})">AI 요약 가져오기</button><span class="muted ct-note-st" id="ct-note-st-${idx}"></span></div></div>
           <div class="btn-row ct-btns">
             <button class="btn btn-sm${g.day.done ? " btn-primary" : ""}" onclick="ctToggleDone(${idx})">${g.day.done ? "✔ 정리 끝(취소)" : "✔ 정리 끝"}</button>
-            <button class="btn btn-sm" onclick="ctMemo(${idx})">📝 메모</button>
             ${g.keys.size ? `<button class="btn btn-sm" onclick="ctRename(${idx})">✏️ 사람 고치기</button>` : ""}
             <button class="btn btn-sm" onclick="ctHide(${idx}, ${g.day.hidden ? "false" : "true"})">${g.day.hidden ? "다시 보이기" : "숨기기"}</button>
           </div></div>`;
       };
       window.__ctAll = all;
       const idxOf = g => all.indexOf(g);
-      let h = main.length ? main.map(g => card(g, idxOf(g))).join("") : `<div class="muted">${vis.length ? "업무 연락이 없습니다" : "이날 연락이 없습니다"}</div>`;
+      let h = `<datalist id="ct-names">${names.map(x => `<option value="${escText(x)}"></option>`).join("")}</datalist>`;
+      h += main.length ? main.map(g => card(g, idxOf(g))).join("") : `<div class="muted">${vis.length ? "업무 연락이 없습니다" : "이날 연락이 없습니다"}</div>`;
       if (offs.length) h += `<button class="btn btn-sm ct-more" onclick="ctShowOff = !ctShowOff; renderContacts()">${ctShowOff ? "업무 아닌 연락 접기" : `업무 아닌 연락 ${offs.length}명 보기`}</button>` + (ctShowOff ? offs.map(g => card(g, idxOf(g))).join("") : "");
       if (hid.length) h += `<button class="btn btn-sm ct-more" onclick="ctShowHidden = !ctShowHidden; renderContacts()">${ctShowHidden ? "숨긴 사람 접기" : `숨긴 사람 ${hid.length}명 보기`}</button>` + (ctShowHidden ? hid.map(g => card(g, idxOf(g))).join("") : "");
       const open = new Set([...listEl.querySelectorAll("details.ct-line[open]")].map(x => x.textContent.slice(0, 40)));
@@ -2528,17 +2588,39 @@
       listEl.querySelectorAll("details.ct-line").forEach(x => { if (open.has(x.textContent.slice(0, 40))) x.open = true; });
     }
     async function ctSaveDay(g, patch) {
-      try { await Store.contactPut(Object.assign({ kind: "day", day: ctDate || todayStr(), name: g.name }, patch)); await loadContacts(); return true; }
+      try { await Store.contactPut(Object.assign({ kind: "day", day: ctDate || todayStr(), name: g.dayName || g.name }, patch)); await loadContacts(); return true; }
       catch (e) { showToast("저장 실패: " + e.message); return false; }
     }
     function ctG(i) { return (window.__ctAll || [])[i]; }
-    async function ctToggleDone(i) { const g = ctG(i); if (g && await ctSaveDay(g, { done: !g.day.done })) showToast(g.day.done ? "정리 끝을 취소했습니다" : "정리 끝으로 표시했습니다"); }
+    async function ctToggleDone(i) { const g = ctG(i); if (!g) return; const was = g.day.done; if (await ctSaveDay(g, { done: !was })) showToast(was ? "정리 끝을 취소했습니다" : "정리 끝으로 표시했습니다"); }
     async function ctHide(i, hide) { const g = ctG(i); if (g && await ctSaveDay(g, { hidden: !!hide })) showToast(hide ? "숨겼습니다(지우지 않음, '숨긴 사람 보기'에서 되돌림)" : "다시 보입니다"); }
-    async function ctMemo(i) {
-      const g = ctG(i); if (!g) return;
-      const v = prompt(`${g.name} 메모(500자까지, 비우면 지움)`, g.day.memo || ""); if (v === null) return;
-      if (v.length > 500) { showToast("메모는 500자까지입니다"); return; }
-      if (await ctSaveDay(g, { memo: v.trim() })) showToast("메모를 저장했습니다");
+    function ctNoteDirty(i) { ctDirty.add(i); const s = document.getElementById("ct-note-st-" + i); if (s) s.textContent = "저장 안 됨"; }
+    async function ctNoteSave(i) {
+      const g = ctG(i), el = document.getElementById("ct-note-" + i); if (!g || !el) return;
+      const v = el.value.trim(); if (v.length > 500) { showToast("내 정리는 500자까지입니다"); return; }
+      ctDirty.delete(i);
+      if (await ctSaveDay(g, { memo: v })) showToast(v ? "내 정리를 저장했습니다" : "내 정리를 비웠습니다");
+      else ctDirty.add(i);
+    }
+    function ctNoteAi(i) {   // AI 한 줄 요약을 글 상자에 넣기만(저장 안 함)
+      const g = ctG(i), el = document.getElementById("ct-note-" + i); if (!g || !el) return;
+      const lines = tlGroups(g.items).map(x => `${x.first.time} ${CT_SRC[x.first.source] ? CT_SRC[x.first.source][1] : ""} ${x.first.outgoing ? "보냄" : "받음"}: ${unesc(x.lines.slice(0, 2).join(" · ") || "(내용 없음)")}`);
+      if (!lines.length) { showToast("가져올 요약이 없습니다"); return; }
+      const add = lines.join("\n"), cur = el.value.trim();
+      let v = (cur ? cur + "\n" : "") + add, cut = false; if (v.length > 500) { v = v.slice(0, 500); cut = true; }
+      el.value = v; ctNoteDirty(i); el.focus();
+      showToast(cut ? "AI 요약을 넣었습니다(500자에서 잘림). 고친 뒤 [저장]을 누르세요" : "AI 요약을 넣었습니다. 고친 뒤 [저장]을 누르세요");
+    }
+    async function ctAssign(id) {   // 보낸 문자 받는 사람 지정 = 별칭(msg|id → 이름)
+      const el = document.getElementById("ct-pick-" + id); if (!el) return;
+      const name = el.value.replace(/\s+/g, " ").trim(); if (!name || name.length > 40) { showToast("받는 사람 이름을 1~40자로 적거나 고르세요"); return; }
+      try { await Store.contactPut({ kind: "alias", key: "msg|" + id, name, vendor: "" }); showToast(`'${name}' 카드로 옮겼습니다`); await loadContacts(); }
+      catch (e) { showToast("저장 실패: " + e.message); }
+    }
+    async function ctUnassign(id) {
+      const a = ctData && ctData.aliases["msg|" + id]; if (!a) return;
+      try { await Store.contactHide(a.id, true); showToast("지정을 취소했습니다(받는 사람 미확인으로 돌아감)"); await loadContacts(); }
+      catch (e) { showToast("실패: " + e.message); }
     }
     async function ctRename(i) {
       const g = ctG(i); if (!g || !g.keys.size) return;
@@ -5238,7 +5320,7 @@
       }
       renderPending(); renderCalendar(); renderWorkList(); renderArchive(); renderHome();
       if (workPeriod === "timeline" && document.getElementById("timeline-box").style.display !== "none") loadTimeline();   // v1.14 새 메시지 반영
-      if (workPeriod === "contacts" && document.getElementById("contacts-box").style.display !== "none") loadContacts();   // v1.37
+      if (workPeriod === "contacts" && document.getElementById("contacts-box").style.display !== "none") loadContacts(true);   // v1.37
       const em = Store.user && Store.user.email;
       document.getElementById("account-text").textContent = em ? "로그인: " + em : "로그인 정보 없음 (오프라인)";
       document.getElementById("logout-row").style.display = "flex";

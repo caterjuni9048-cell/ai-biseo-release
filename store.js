@@ -833,8 +833,11 @@
   }
 
   // v1.37 연락 정리 사람 열쇠: 카톡 단톡방 = "카톡방|방 이름", 1:1 카톡·문자·통화 = 이름(번호 꼬리 뗌, 같은 사람끼리 묶임), 이름 없으면 번호(숫자만)
-  function contactKey(source, sender, room) {
+  // v1.37.1 보낸 문자는 폰이 받는 사람을 못 읽고 화면 글자('메시지', '12월 21일 월요일', '모두 보기')를 넣음 → 사람 아님
+  const SENT_JUNK = /^(메시지|모두\s*보기|대화|새\s*메시지|오늘|어제|\d{1,2}월\s*\d{1,2}일(\s*\(?.요일\)?)?|\d{4}[.\-/]\s*\d{1,2}[.\-/]\s*\d{1,2}\.?(\s*\(?.\)?)?)?$/;
+  function contactKey(source, sender, room, outgoing, id) {
     const raw = String(sender || "").replace(/[\u2066-\u2069]/g, "").trim();
+    if (source === "sms" && outgoing && id && SENT_JUNK.test(raw)) return "msg|" + String(id).slice(0, 60);
     if (source === "kakao" && String(room || "").trim()) return ("카톡방|" + String(room).replace(/\s+/g, " ").trim()).slice(0, 80);
     const name = raw.replace(/\s*\(?\+?\d[\d\s-]{6,}\)?\s*$/, "").replace(/\s+/g, " ").trim();
     if (name) return name.slice(0, 80);
@@ -1422,7 +1425,7 @@
         return {
           id: x.id, source: x.source, ch: src(x.source)[0], icon: src(x.source)[1], time: kst(x.sent_at).time, ms: Date.parse(x.sent_at) || 0,
           who: esc(who), conv: x.source + "|" + (x.outgoing ? "o" : "i") + "|" + convId, outgoing: !!x.outgoing,
-          pkey: contactKey(x.source, raw, x.room), peer: esc(peer),   // v1.37 연락 정리 사람 열쇠(글로만)
+          pkey: contactKey(x.source, raw, x.room, x.outgoing, x.id), peer: esc(peer),   // v1.37 연락 정리 사람 열쇠(글로만)
           dur: esc(x.dur || ""), line: esc(x.line || ""), lineAi: !!x.line_ai, biz: x.biz === true ? true : x.biz === false ? false : null,
           state: STATES.includes(x.state) ? x.state : "기록", body: esc(x.body || ""),
           points: cleanPts(x.points), hasOrig: x.has_orig === true   // v1.17 통화 건별 요약·처음 글 있음
