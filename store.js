@@ -204,6 +204,11 @@
     const hasDate = !!d.arrive && /(\d{1,2})\s*\/\s*(\d{1,2})|\d{1,2}\s*월\s*\d{1,2}\s*일/.test(String(d.arrive));
     let day = base, arr = base;
     if (night) { if (how === "time" || hasDate) day = addDays(base, -1); else arr = addDays(base, 1); }
+    // v1.54 월요일 아침 도착인데 업무(출고) 날짜가 금·토면 그날 상차(사이가 주말뿐일 때만)
+    if (night && hasDate && t.date && t.date < day && t.date >= addDays(arr, -3)) {
+      let gap = true; for (let x = addDays(t.date, 1); x < arr; x = addDays(x, 1)) if (!/[토일]/.test(dowOf(x))) gap = false;
+      if (gap) day = t.date;
+    }
     return { day, factory: String(d.factory || "").trim(), night, mode, how, arr, a };
   }
   /** 배차 글. ts = 같은 묶음 업무들, today = 'YYYY-MM-DD', org, sent */
@@ -696,7 +701,80 @@
     const a = /([가-힣][가-힣0-9]*(?:로|길))\s*(\d+(?:-\d+)?)(?!\d*\s*(?:길|로|층|호))/.exec(s) || /([가-힣]+동)\s*(\d+-\d+)/.exec(s);
     return a ? a[1] + a[2] : "";
   }
-  window.BiseoMsg = { dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines, spacePlaces, sameShip, dupLoser };
+  // ---- v1.54 공장 출고 문자(준 형식: 상차일·공장·야상/당착이 같은 건 한 통, 인수자·전화·발주처는 안 넣음) ----
+  const LID = [["백색", /백색|흰색|하양|하얀/], ["황색", /황색|노랑|노란/], ["청색", /청색|파랑|파란/], ["회색", /회색/], ["녹색", /녹색|연두|초록/], ["적색", /적색|빨강|빨간|레드/]];
+  const LID_NO = { "3383": "청색", "500": "청색", "300": "회색", "200": "녹색", "100": "적색" };
+  function lidColor(s) {   // 말통 뚜껑색(공장 이름). 글의 색과 번호의 색이 다르거나 둘 다 없으면 ""
+    const w = LID.filter(x => x[1].test(s)).map(x => x[0]);
+    const n = [...String(s).matchAll(/#\s*(\d{3,4}|동양)/g)].map(m => (m[1] === "동양" ? "황색" : LID_NO[m[1]])).filter(Boolean);
+    const all = [...new Set([...w, ...n, ...(!w.length && !n.length && /프라이머|(?:PM|-P\d*)(?![A-Za-z])/.test(s) ? ["백색"] : [])])];
+    return all.length === 1 ? all[0] : "";
+  }
+  function facItems(product) {   // 제품 칸 → 제품 하나씩(괄호 안·숫자 쉼표는 안 나눔)
+    const out = []; let b = "", dep = 0; const a = [...String(product || "").replace(/\r/g, "")];
+    a.forEach((c, i) => {
+      if (c === "(") dep++; else if (c === ")") dep = Math.max(0, dep - 1);
+      if (!dep && (c === "\n" || c === "+" || (c === "," && !/\d/.test(a[i + 1] || "")) || (c === "/" && /\s/.test(a[i - 1] || "")))) { out.push(b); b = ""; } else b += c;
+    });
+    return [...out, b].map(x => x.trim()).filter(Boolean);
+  }
+  /** 제품 하나 → { line: "리파인(벽) 18톤(12p)", foot: "# … 출고입니다.", need: [확인할 것] } */
+  function facItem(raw) {
+    const s = String(raw).trim(), need = [];
+    const q = /(\d+(?:\.\d+)?)\s*(톤|말|세트)/.exec(s);
+    let nm = (q ? s.replace(q[0], " ") : s).replace(/\(\s*벽체용?\s*\)|벽체용/g, "(벽)").replace(/\(\s*바닥용?\s*\)|바닥용/g, "(바)");
+    nm = nm.replace(/\([^()]*(?:파레트|빠렛|PLT|톤)[^()]*\)/gi, " ").replace(/([A-Za-z])-(?=[A-Za-z0-9])/g, "$1").replace(/메디콘\s*몰탈/g, "메디콘").replace(/(^|\s)W\s+몰탈/g, "$1W몰탈");
+    if (!q) return { line: `- ${s} (수량 확인 필요)`, foot: `# ${s} (수량 확인 필요) 출고입니다.`, need: ["수량"] };
+    const n = +q[1];
+    if (q[2] === "세트") { nm = nm.replace(/\s+/g, " ").trim(); return { line: `- ${nm} ${n}세트`, foot: `# ${nm} ${n}세트 출고입니다.`, need }; }
+    if (q[2] === "말") {
+      const col = lidColor(s) || "뚜껑색 확인 필요"; if (!lidColor(s)) need.push("뚜껑색");
+      nm = nm.replace(/\([^()]*(?:뚜껑|색|#|무지|라벨)[^()]*\)/g, " ").replace(/[가-힣]+\s*뚜껑|(?:백|황|청|회|녹|적)색|무지|무라벨|라벨\s*[Xx]/g, " ").replace(/\s+/g, " ").trim();
+      return { line: `- ${nm} ${n}말(${col})`, foot: `# ${nm} ${n}말(${col}) ${/무지|무라벨|라벨지?\s*(?:부착\s*)?[Xx]/.test(s) ? "라벨지 부착 X" : "라벨지 부착 부탁드립니다 ."}`, need };
+    }
+    nm = nm.replace(/\s+/g, " ").replace(/\s+\(/g, "(").trim();
+    // 한 빠렛: 충진형 1.6톤(20kg 80포) / 퍼티·바탕조정재 1.2톤(20kg 60포) / 몰탈 1.5톤(25kg 60포). 모르는 제품은 안 셈
+    const u = /충진형/.test(s) ? [20, 80] : /퍼티|PUTTY|바탕조정/i.test(s) ? [20, 60] : /몰탈|모르타르|메디콘|벽체|바닥|\((?:벽|바)\)|리파인|세라핀|리코씰|WJ-?M30|NED|UHC|ARS-?M|HSD|HI-?DURA|JJCON/i.test(s) ? [25, 60] : null;
+    const bags = u ? n * 1000 / u[0] : 0, k = Math.round(bags);
+    if (!u || Math.abs(bags - k) > 1e-6) { need.push("빠렛 수"); return { line: `- ${nm} ${n}톤(빠렛 확인 필요)`, foot: `# ${nm} - ${n}톤 출고입니다.`, need }; }
+    const p = Math.floor(k / u[1]), r = k % u[1], whole = Math.abs(n * 10 - Math.round(n * 10)) < 1e-9;
+    const ton = whole || !p ? `${n}톤` : `${+(p * u[0] * u[1] / 1000).toFixed(2)}톤+${r}포`;
+    return { line: `- ${nm} ${ton}(${[p && p + "p", r && r + "포"].filter(Boolean).join("+")})`, foot: `# ${nm} ${[p && p + "파레트", r && r + "포"].filter(Boolean).join("+")} - ${ton} 출고입니다.`, need };
+  }
+  const DO_SHORT = [["서울특별시", "서울"], ["서울시", "서울"], ["경기도", "경기"], ["강원특별자치도", "강원"], ["강원도", "강원"], ["충청남도", "충남"], ["충청북도", "충북"], ["전라남도", "전남"], ["전북특별자치도", "전북"], ["전라북도", "전북"], ["경상남도", "경남"], ["경상북도", "경북"], ["제주특별자치도", "제주"], ["제주도", "제주"], ["세종특별자치시", "세종"]];
+  /** 주소 줄이기: 도 이름 짧게, 도로명 뒤 번지 뺌, 끝에 (동). 동을 모르면 "(동 확인)" */
+  function facPlace(dest) {
+    let s = placeText(dest); if (s === NEED) return { text: NEED, need: ["도착지"] };
+    const d = DO_SHORT.find(x => s.startsWith(x[0])); if (d) s = d[1] + s.slice(d[0].length);
+    s = s.replace(/^(부산|대구|인천|광주|대전|울산)(?:광역)?시/, "$1");
+    const dm = /(?:^|[\s(,])([가-힣]{1,5}?)\d*동(?=주민센터|행정복지|[\s\d),]|$)/.exec(s), dong = dm ? dm[1] + "동" : "";
+    const r = /^([^(]*?(?:로|길))\s*\d+(?:-\d+)?(?!\d)(?![가-힣\d]*길)/.exec(s);
+    if (r) return { text: `${r[1].trim()}(${dong || "동 확인"})`, need: dong ? [] : ["동 이름"] };
+    const l = /^([^(]*?[가-힣]+\d*(?:동|리))(?=[\s\d(]|$)/.exec(s);
+    return l ? { text: l[1].trim(), need: [] } : { text: s, need: [] };
+  }
+  /** 공장 출고 글. ts = 같은 묶음 업무들(dispatchGroup) → { text, need: [확인할 것] } */
+  function factoryText(ts, force) {
+    force = force || ts[0].modePick;
+    const k0 = loadKey(ts[0], force), mw = k0.mode || "(야상/당착 확인)", n = ts.length, need = new Set(), foot = [];
+    const out = [`* ${md(k0.day) || NEED} ${mw} ${n}건`];
+    ts.forEach((t, i) => {
+      const d = t.details || {}, k = loadKey(t, force), items = facItems(d.product).map(facItem), pl = facPlace(d.dest);
+      if (!items.length) need.add("제품");
+      items.forEach(x => { x.need.forEach(y => need.add(y)); foot.push(x.foot); }); pl.need.forEach(y => need.add(y));
+      const half = k.a.h === null && (/(오전|오후)/.exec(String(d.arrive || "")) || [])[1];
+      const at = k.a.h !== null ? hourText(k.a.h, k.a.mi) : half || NEED; if (at === NEED) need.add("도착 시각");
+      const dd = dateObj(k.arr), day = k.arr && k.arr !== k.day ? `${dd.getUTCDate()}일(${dowOf(k.arr)}) ` : "";
+      out.push("", `(${mw}${i + 1})`, ...(items.length ? items.map(x => x.line) : [`- ${NEED}`]), `=> ${pl.text} / ${day}${at} 도착`);
+    });
+    // # 줄은 (벽)/(바)를 안 붙임. 같은 이름이 벽·바닥 둘 다 있을 때만 남김
+    const bare = x => x.replace(/\((?:벽|바)\)/g, ""), kinds = {};
+    foot.forEach(x => { const m = /^# (.*?)\((벽|바)\)/.exec(x); if (m) (kinds[m[1]] = kinds[m[1]] || new Set()).add(m[2]); });
+    const foots = foot.map(x => { const m = /^# (.*?)\((벽|바)\)/.exec(x); return m && kinds[m[1]].size > 1 ? x : bare(x); });
+    out.push("", ...foots, "", `@ ${mw} ${n}건 송장 팩스로 보냈습니다.`, "@ 차량 수배 요청하였습니다.");
+    return { text: out.join("\n"), need: [...need] };
+  }
+  window.BiseoMsg = { factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines, spacePlaces, sameShip, dupLoser };
   // v1.35 출고 3단계 확인 칸(①②만, 모양 검사)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
