@@ -764,6 +764,7 @@
     };
     out.approvedTasks = (d.tasks || []).map(t => ({
       id: t.id, vendor: esc(t.vendor || ""), summary: esc(t.content), date: day(t.task_date), done: t.done, status: t.status,
+      cancelKind: t.cancel_kind === "출고" ? "출고" : "", cancelReason: esc(t.cancel_reason || ""),   // v1.40 출고 취소
       proposalId: t.proposal_id, rawVendor: t.vendor || "", rawContent: t.content || "", rawCategory: t.category || "기타", auto: !!t.auto,   // v1.9.6 고치기 창용 원래 값
       origin: t.origin || (t.proposal_id ? "자동" : "직접"), source: t.source || "direct", category: t.category || "기타", tag: t.tag === "배차" ? "배차" : null,   // v1.5 / v1.7.2 tag
       details: detEsc(t.details), rawDetails: detRaw(t.details), detailsDone: t.details != null,   // v1.12 칸 (null = 아직 안 나눔)
@@ -1104,6 +1105,7 @@
     },
     cancelTask(id, restoreProposal) { return rpc("cancel_task", { p_id: id, p_restore_proposal: !!restoreProposal }); },
     restoreTask(id) { return rpc("restore_task", { p_id: id }); },   // v1.34 등록 취소 되돌리기
+    shipCancelTask(id, reason) { return rpc("ship_cancel_task", { p_id: id, p_reason: reason || null }); },   // v1.40 출고 취소(사유 100자)
     setTaskCheck(id, step, on) { return rpc("set_task_check", { p_id: id, p_step: step, p_on: on, p_auto: false }); },   // v1.35 준이 누름
     async autoTaskCheck(id, step) {   // v1.35 앱 근거(보낸 배차 문자)로 먼저 체크. 값 있으면 DB가 안 덮음, 실패는 조용히
       if (!user || !navigator.onLine) return false;
@@ -1347,6 +1349,16 @@
       for (let i = 0; i < list.length; i += 500) n += (await rpc("set_hidden", { p_kind: kind, p_ids: list.slice(i, i + 500), p_hide: !!hide })) || 0;
       scheduleReload();
       return n;
+    },
+    // v1.40 수집 표시(문자·카톡·통화): 종류별 마지막으로 받은 시각(읽기만)
+    async lastBySource() {
+      if (!sb || !user) return null;
+      const out = {};
+      await Promise.all(["sms", "kakao", "call"].map(async k => {
+        const { data } = await sb.from("raw_messages").select("sent_at").eq("source", k).order("sent_at", { ascending: false }).limit(1);
+        out[k] = data && data[0] ? Date.parse(data[0].sent_at) || 0 : 0;
+      }));
+      return out;
     },
     async hiddenCounts() { return (await rpc("hidden_counts", {})) || {}; },
     // v1.14 하루 타임라인: 읽기만(다시 불러오기를 부르지 않음). 글은 모두 escape

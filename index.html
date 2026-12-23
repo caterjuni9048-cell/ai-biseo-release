@@ -444,6 +444,7 @@
       color: var(--danger);
       font-weight: 800;
     }
+    .dot-old { color: var(--subtext); font-weight: 800; }   /* v1.40 하루 넘게 안 들어옴(멈춤 아님, 연락이 없을 수도) */
 
     .btn {
       border: 1px solid var(--border);
@@ -969,6 +970,10 @@
     .ai-para { margin: 4px 0 8px; line-height: 1.55; }
     /* v1.39 비서 전화 글(밝은 바탕 기준, 폰 어두운 화면은 폰이 뒤집음) */
     .cc { line-height: 1.6; }
+    .shipcx-box { margin-top: 14px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 10px; }   /* v1.40 출고 취소 */
+    .shipcx-box summary { font-weight: 800; cursor: pointer; }
+    .shipcx-row { padding: 8px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+    .btn-ship-cx { color: #b91c1c; }
     .ct-routed { display:inline-block; font-size:13px; font-weight:700; padding:2px 8px; border-radius:8px; background:#ede9fe; color:#5b21b6; }
     .cc-title { font-weight: 800; font-size: 16px; margin-bottom: 6px; }
     .cc-sec { font-weight: 800; margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid #d1d5db; }
@@ -1119,7 +1124,7 @@
       <section id="screen-home" class="screen active">
         <div class="section-header">
           <div class="section-title"><span id="home-date">오늘</span> <span class="sample-tag ds">예시 데이터</span> <span class="cloud-pill" id="cloud-pill">예시 모드</span></div>
-          <div class="mini-status"><span class="dot-ok">●문자</span> <span class="dot-ok">●카톡</span> <span class="dot-stop">●통화</span></div>
+          <div class="mini-status"><span class="dot-old" data-src="sms">●문자</span> <span class="dot-old" data-src="kakao">●카톡</span> <span class="dot-old" data-src="call">●통화</span></div>
         </div>
         <div class="tile-grid">
           <button class="tile" onclick="switchScreen('work')"><img src="icons/A_approve.png" alt=""><span class="tile-label">승인 대기</span><span class="tile-sub" id="home-pending">0건</span></button>
@@ -1162,9 +1167,9 @@
         <div class="section-header">
           <div class="section-title">오늘 업무 <span class="sample-tag ds">예시 데이터</span></div>
           <div class="mini-status">
-            <span class="dot-ok">●문자</span>
-            <span class="dot-ok">●카톡</span>
-            <span class="dot-stop">●통화</span>
+            <span class="dot-old" data-src="sms">●문자</span>
+            <span class="dot-old" data-src="kakao">●카톡</span>
+            <span class="dot-old" data-src="call">●통화</span>
           </div>
         </div>
 
@@ -1341,6 +1346,7 @@
           <button class="chip-btn" data-arch="완료" onclick="setArchiveFilter('완료')">완료</button>
           <button class="chip-btn" data-arch="거절" onclick="setArchiveFilter('거절')">거절</button>
           <button class="chip-btn" data-arch="연락정리" onclick="setArchiveFilter('연락정리')">📒 연락 정리로</button>
+          <button class="chip-btn" data-arch="출고취소" onclick="setArchiveFilter('출고취소')">🚫 출고 취소</button>
         </div>
         <!-- v1.8.1 내가 보낸: 카톡 / 문자 / AI 정리 요약 -->
         <div class="filter-row" id="sent-sub" style="display:none;">
@@ -2591,7 +2597,8 @@
     function ctLineHtml(x, idx) {
       const f = x.first, line = x.lines.slice(0, 2).join(" · ") || "(내용 없음)";
       const un = f.pkey && f.pkey.startsWith("msg|") && ctData.aliases[f.pkey] ? ` <button class="btn btn-sm" onclick="event.preventDefault(); ctUnassign('${f.pkey.slice(4)}')">지정 취소</button>` : "";
-      return `<details class="ct-line"><summary><span class="tl-time">${f.time}</span> ${f.outgoing ? "보냄" : "받음"}${x.items.length > 1 ? ` (${x.items.length})` : ""} · ${line}${un}</summary><div class="tl-body">${x.items.map(i => talkHtml(i.body)).join("")}</div></details>`;
+      const del = CLOUD() ? `<div class="btn-row"><button class="btn btn-sm ct-del-line" data-ids="${x.items.map(i => i.id).join(",")}" onclick="ctDelLine(this)">🗑 이 연락만 지우기</button></div>` : "";   // v1.40
+      return `<details class="ct-line"><summary><span class="tl-time">${f.time}</span> ${f.outgoing ? "보냄" : "받음"}${x.items.length > 1 ? ` (${x.items.length})` : ""} · ${line}${un}</summary><div class="tl-body">${x.items.map(i => talkHtml(i.body)).join("")}${del}</div></details>`;
     }
     function renderContacts() {
       const listEl = document.getElementById("ct-list"), sumEl = document.getElementById("ct-sum");
@@ -2606,10 +2613,10 @@
       const card = (g, idx) => {
         if (g.unknown) {
           const rows = g.items.map(i => `<div class="ct-line ct-un"><span class="tl-time">${i.time}</span> 보냄 · ${i.line || escText(String(i.body).slice(0, 40))}
-            <span class="ct-pick"><input class="input ct-pick-in" id="ct-pick-${i.id}" list="ct-names" maxlength="40" placeholder="받는 사람"><button class="btn btn-sm btn-primary" onclick="ctAssign('${i.id}')">사람 지정</button></span>
+            <span class="ct-pick"><input class="input ct-pick-in" id="ct-pick-${i.id}" list="ct-names" maxlength="40" placeholder="받는 사람"><button class="btn btn-sm btn-primary" onclick="ctAssign('${i.id}')">사람 지정</button><button class="btn btn-sm ct-del-un" data-ids="${i.id}" onclick="ctDelLine(this)">🗑 지우기</button></span>
             <details><summary class="muted">원문</summary><div class="tl-body">${talkHtml(i.body)}</div></details></div>`).join("");
           return `<div class="ct-card ct-unknown" data-ct="${idx}"><div class="ct-head"><b>📤 받는 사람 미확인</b> <span class="muted">보낸 문자 ${g.items.length}</span></div>
-            <div class="muted" style="font-size:13px;">폰이 보낸 문자의 받는 사람을 못 읽었습니다. 문자마다 받는 사람을 고르면 그 사람 카드로 옮깁니다(원래 기록은 안 바뀜).</div>${rows}</div>`;
+            <div class="muted" style="font-size:13px;">폰이 보낸 문자의 받는 사람을 못 읽었습니다. 문자마다 받는 사람을 고르면 그 사람 카드로 옮깁니다(원래 기록은 안 바뀜). 필요 없으면 [🗑 지우기](목록에서 빠짐, 설정 '지운 항목'에서 되살림).</div>${rows}</div>`;
         }
         const sec = [];
         ["call", "sms", "kakao"].forEach(s => {
@@ -2630,7 +2637,8 @@
           <div class="btn-row ct-btns">
             <button class="btn btn-sm${g.day.done ? " btn-primary" : ""}" onclick="ctToggleDone(${idx})">${g.day.done ? "✔ 정리 끝(취소)" : "✔ 정리 끝"}</button>
             ${g.keys.size ? `<button class="btn btn-sm" onclick="ctRename(${idx})">✏️ 사람 고치기</button>` : ""}
-            <button class="btn btn-sm" onclick="ctHide(${idx}, ${g.day.hidden ? "false" : "true"})">${g.day.hidden ? "다시 보이기" : "숨기기"}</button>
+            <button class="btn btn-sm" onclick="ctHide(${idx}, ${g.day.hidden ? "false" : "true"})">${g.day.hidden ? "다시 펼치기" : "접어 두기"}</button>
+            <button class="btn btn-sm ct-del" onclick="ctDelPerson(${idx})">🗑 지우기</button>
           </div></div>`;
       };
       window.__ctAll = all;
@@ -2638,7 +2646,7 @@
       let h = `<datalist id="ct-names">${names.map(x => `<option value="${escText(x)}"></option>`).join("")}</datalist>`;
       h += main.length ? main.map(g => card(g, idxOf(g))).join("") : `<div class="muted">${vis.length ? "업무 연락이 없습니다" : "이날 연락이 없습니다"}</div>`;
       if (offs.length) h += `<button class="btn btn-sm ct-more" onclick="ctShowOff = !ctShowOff; renderContacts()">${ctShowOff ? "업무 아닌 연락 접기" : `업무 아닌 연락 ${offs.length}명 보기`}</button>` + (ctShowOff ? offs.map(g => card(g, idxOf(g))).join("") : "");
-      if (hid.length) h += `<button class="btn btn-sm ct-more" onclick="ctShowHidden = !ctShowHidden; renderContacts()">${ctShowHidden ? "숨긴 사람 접기" : `숨긴 사람 ${hid.length}명 보기`}</button>` + (ctShowHidden ? hid.map(g => card(g, idxOf(g))).join("") : "");
+      if (hid.length) h += `<button class="btn btn-sm ct-more" onclick="ctShowHidden = !ctShowHidden; renderContacts()">${ctShowHidden ? "접어 둔 사람 닫기" : `접어 둔 사람 ${hid.length}명 보기`}</button>` + (ctShowHidden ? hid.map(g => card(g, idxOf(g))).join("") : "");
       const open = new Set([...listEl.querySelectorAll("details.ct-line[open]")].map(x => x.textContent.slice(0, 40)));
       listEl.innerHTML = h;
       listEl.querySelectorAll("details.ct-line").forEach(x => { if (open.has(x.textContent.slice(0, 40))) x.open = true; });
@@ -2649,7 +2657,46 @@
     }
     function ctG(i) { return (window.__ctAll || [])[i]; }
     async function ctToggleDone(i) { const g = ctG(i); if (!g) return; const was = g.day.done; if (await ctSaveDay(g, { done: !was })) showToast(was ? "정리 끝을 취소했습니다" : "정리 끝으로 표시했습니다"); }
-    async function ctHide(i, hide) { const g = ctG(i); if (g && await ctSaveDay(g, { hidden: !!hide })) showToast(hide ? "숨겼습니다(지우지 않음, '숨긴 사람 보기'에서 되돌림)" : "다시 보입니다"); }
+    async function ctHide(i, hide) { const g = ctG(i); if (g && await ctSaveDay(g, { hidden: !!hide })) showToast(hide ? "접어 뒀습니다(지우지 않음, 아래 '접어 둔 사람 보기'에서 다시 펼침)" : "다시 보입니다"); }
+    // ---- v1.40 연락 정리 지우기 = 숨기기(진짜 삭제 아님). 메시지 hidden_at + 그날 직접 기록 숨김. 사람 묶음 정리 끝·메모·별칭은 안 건드림 ----
+    const ctDelBusy = new Set();
+    function ctPendOf(ids) {   // 이 연락들에 걸린 승인 대기 카드(제안됨·미확인)
+      const set = new Set(ids); return (propOrigins || []).filter(p => (p.status === "제안됨" || p.status === "미확인") && p.ids.some(id => set.has(id)));
+    }
+    async function ctDelRun(key, ids, manualIds, label) {
+      if (ctDelBusy.has(key)) return;
+      ctDelBusy.add(key);
+      const hidM = [];
+      try {
+        if (ids.length) await Store.setHidden("msg", ids, true);
+        for (const id of manualIds) { await Store.contactHide(id, true); hidM.push(id); }
+      } catch (e) {
+        showToast("지우기 실패: " + (e.message || "인터넷 연결 확인")); ctDelBusy.delete(key);
+        try { if (ids.length) await Store.setHidden("msg", ids, false); for (const id of hidM) await Store.contactHide(id, false); } catch (e2) {}
+        await loadContacts(); return;
+      }
+      ctDelBusy.delete(key);
+      showToast(`${label} 지웠습니다(설정 '지운 항목'에서 되살림)`, { label: "되돌리기", ms: 5000, run: async () => {
+        try { if (ids.length) await Store.setHidden("msg", ids, false); for (const id of manualIds) await Store.contactHide(id, false); showToast("되돌렸습니다"); } catch (e) { showToast("되돌리기 실패: " + e.message); }
+        await loadContacts();
+      } });
+      await loadContacts();
+    }
+    function ctDelPerson(i) {
+      const g = ctG(i); if (!g) return;
+      if (g.pend.length) { showToast(`승인 대기 ${g.pend.length}건이 걸려 있어 못 지웁니다. 먼저 승인·거절·[📒 연락 정리로]를 해 주세요`); return; }
+      const ids = g.items.map(x => x.id), mids = g.manuals.map(m => m.id);
+      if (!ids.length && !mids.length) return;
+      if (!confirmTwice("ctdel-" + g.k, `한 번 더 누르면 ${g.name.replace(/^💛 /, "")}의 이날 연락 ${ids.length + mids.length}건을 지웁니다(목록·보관함에서 빠짐, 되살릴 수 있음)`)) return;
+      ctDelRun("p:" + g.k, ids, mids, `${g.name.replace(/^💛 /, "")} 연락 ${ids.length + mids.length}건`);
+    }
+    function ctDelLine(btn) {
+      const ids = String(btn.dataset.ids || "").split(",").filter(Boolean); if (!ids.length) return;
+      const pd = ctPendOf(ids);
+      if (pd.length) { showToast(`이 연락에 승인 대기 ${pd.length}건이 걸려 있어 못 지웁니다. 먼저 승인·거절·[📒 연락 정리로]를 해 주세요`); return; }
+      if (!confirmTwice("ctdl-" + ids[0], `한 번 더 누르면 이 연락 ${ids.length}건을 지웁니다(되살릴 수 있음)`)) return;
+      ctDelRun("l:" + ids[0], ids, [], `연락 ${ids.length}건`);
+    }
     function ctNoteDirty(i) { ctDirty.add(i); const s = document.getElementById("ct-note-st-" + i); if (s) s.textContent = "저장 안 됨"; }
     async function ctNoteSave(i) {
       const g = ctG(i), el = document.getElementById("ct-note-" + i); if (!g || !el) return;
@@ -3491,6 +3538,7 @@
         list = approvedTasks.filter(t => t.date.startsWith(prefix));
       }
 
+      const shipCx = list.filter(t => t.status === "취소됨" && t.cancelKind === "출고");   // v1.40 출고 취소(맨 아래 접힌 줄)
       list = list.filter(t => t.status !== "취소됨");
       // v1.6: 출처(카톡·통화·문자·직접)·종류(출고·생산·기타) 칩
       syncWorkChips();
@@ -3498,7 +3546,7 @@
       list = list.filter(t => (!workSrc.length || workSrc.includes(t.source || "direct"))
         && (!workCat.length || workCat.includes(catKey(t.category || "기타")) || (workCat.includes("배차") && isDispatch(t.tag, t.rawContent || t.summary))));   // v1.19 배차 칩 = 종류 배차 + 배차 표시
       if (list.length === 0) {
-        listEl.innerHTML = `<div class="muted" style="padding:16px 0; text-align:center;">${all ? "고른 칩에 맞는 업무가 없습니다." : "등록된 업무가 없습니다."}</div>`;
+        listEl.innerHTML = `<div class="muted" style="padding:16px 0; text-align:center;">${all ? "고른 칩에 맞는 업무가 없습니다." : "등록된 업무가 없습니다."}</div>` + shipCxHtml(shipCx);
         return;
       }
 
@@ -3511,14 +3559,14 @@
             <div style="font-weight:800;">${t.done ? `<span class="wg-icon" title="${taskGK(t).group}">${WG_ICON[taskGK(t).group]}</span>` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="hd-tail"><span class="muted" style="font-weight:400;">· ${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</span></div>
             ${taskStepRow(t)}${taskDupRow(t)}${taskFacRow(t)}${taskDateRow(t)}${taskDispRow(t)}${taskSplitRow(t)}${taskJobRow(t)}${taskBodyHtml(t)}${taskMsgBtns(t)}
           </div>
-          ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 고치기</button><button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
+          ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 고치기</button>${canShipCancel(t) ? `<button class="btn btn-sm btn-ship-cx" onclick="shipCancel(${idArg(t.id)})">🚫 출고 취소</button>` : ""}<button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
         </div>
       `;
       // v1.17 생산 → 출고 → 입고 → 배차 → 기타 묶음, 묶음 안은 (입고 종류) → 날짜 → 도착일시 → 거래처
       const sorted = sortWork(open, taskGK);
       const groups = WGROUPS.map(g => [g, sorted.filter(t => taskGK(t).group === g)]).filter(g => g[1].length);
       listEl.innerHTML = groups.map(([g, ts]) => groupTitle(g, ts.length) + facTitles(g, ts, row)).join("") +
-        (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + sortWork(closed, taskGK).map(row).join("") : "");
+        (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + sortWork(closed, taskGK).map(row).join("") : "") + shipCxHtml(shipCx);
       reapplyLinkHi();   // v1.21
     }
 
@@ -3725,9 +3773,29 @@
       const f = x => formatDate(x.getFullYear(), x.getMonth(), x.getDate());
       return [f(mon), f(sun)];
     }
+    // ---- v1.40 출고 취소: 실제 출고가 취소됨(잘못 등록한 것 아님). status '취소됨' + cancel_kind '출고' → 점검 전화·배차·캘린더에서 빠짐 ----
+    function canShipCancel(t) { return t.status === "정상" && !t.done && (["출고", "배차"].includes(t.rawCategory) || t.tag === "배차"); }
+    const shipCxBusy = new Set();
+    async function shipCancel(id) {
+      const t = approvedTasks.find(x => x.id === id); if (!t || !canShipCancel(t) || shipCxBusy.has(id)) return;
+      const r = prompt(`이 출고를 '출고 취소'로 바꿉니다.\n${unesc(t.vendor)} · ${t.date}\n\n취소 사유(없어도 됨, 100자까지). [취소]를 누르면 아무것도 안 바뀝니다.`, "");
+      if (r === null) return;
+      const reason = r.replace(/\s+/g, " ").trim();
+      if (reason.length > 100) { showToast("사유는 100자까지입니다"); return; }
+      const sentDisp = !!t.dispatch || !!(window.BiseoMsg && BiseoMsg.shipSteps(t).on[0]);   // ① 배차 신청 됨(준 체크·자동) 또는 배차 칸 있음
+      shipCxBusy.add(id);
+      try { await Store.shipCancelTask(id, reason); }
+      catch (e) { shipCxBusy.delete(id); return; }   // 안내는 rpc가 띄움
+      shipCxBusy.delete(id);
+      showToast(`출고 취소했습니다(업무 탭 맨 아래·보관함에 남음)${sentDisp ? ". 배차를 이미 신청했으면 물류회사에 배차 취소 연락을 했는지 확인하세요" : ""}`, { label: "되돌리기", ms: sentDisp ? 8000 : 5000, run: () => restoreTask(id, true) });
+    }
+    function shipCxHtml(ts) {
+      if (!ts || !ts.length) return "";
+      return `<details class="shipcx-box"><summary>🚫 출고 취소 ${ts.length}건</summary>${ts.map(t => `<div class="shipcx-row"><span class="task-cancelled">${t.vendor} · ${t.date} · ${t.summary.slice(0, 60)}</span>${t.cancelReason ? `<div class="muted">사유: ${t.cancelReason}</div>` : ""}${CLOUD() ? `<button class="btn btn-sm" onclick="restoreTask(${idArg(t.id)}, true)">되돌리기</button>` : ""}</div>`).join("")}</details>`;
+    }
     // v1.34 등록 취소한 업무 되돌리기(보관함) → 다시 정상 업무
-    async function restoreTask(id) {
-      try { await Store.restoreTask(id); showToast("등록 취소를 되돌렸습니다 (업무에 다시 보임)"); }
+    async function restoreTask(id, ship) {
+      try { await Store.restoreTask(id); showToast(ship ? "출고 취소를 되돌렸습니다 (업무에 다시 보임)" : "등록 취소를 되돌렸습니다 (업무에 다시 보임)"); }
       catch (e) {}   // 안내는 rpc가 띄움(원래 카드가 승인 대기 등)
     }
     async function cancelTask(id) {
@@ -4111,7 +4179,8 @@
       });
 
       approvedTasks.filter(t => t.status === "취소됨").forEach(t => {
-        combined.push({ kind: "취소", icon: "🚫", date: t.date, vendor: t.vendor, text: `<span class="task-cancelled">${t.summary}</span> (등록 취소됨)`, canRestore: false, undoTask: t.id, hk: "task", hid: t.id });   // v1.34 [되돌리기]
+        const ship = t.cancelKind === "출고";   // v1.40 출고 취소
+        combined.push({ kind: ship ? "출고취소" : "취소", icon: "🚫", date: t.date, vendor: t.vendor, text: `<span class="task-cancelled">${t.summary}</span> ${ship ? `(출고 취소${t.cancelReason ? " · " + t.cancelReason : ""})` : "(등록 취소됨)"}`, canRestore: false, undoTask: t.id, undoShip: ship, hk: "task", hid: t.id });   // v1.34 [되돌리기]
       });
 
       rejectedItems.forEach(r => {
@@ -4155,7 +4224,7 @@
           <div class="card arch-item" style="padding:13px 16px; margin-bottom:10px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
               <strong>${archiveSelecting && entry.hid && CLOUD() ? `<input type="checkbox" class="arch-chk" data-k="${entry.hk}" data-id="${entry.hid}" ${archiveSel.has(entry.hk + ":" + entry.hid) ? "checked" : ""} onchange="toggleArchSel(this)" style="width:20px;height:20px;vertical-align:middle;margin-right:6px;">` : ""}${entry.icon} ${entry.kind} · ${entry.vendor}</strong>
-              <span style="display:flex;gap:6px;">${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${idArg(entry.rejectId)})">복구</button>` : ""}${entry.undoTask && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm" onclick="restoreTask(${idArg(entry.undoTask)})">되돌리기</button>` : ""}${entry.hid && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm del-btn arch-del" title="지우기" onclick="hideItems([{ k: '${entry.hk}', id: '${entry.hid}' }])">🗑</button>` : ""}</span>
+              <span style="display:flex;gap:6px;">${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${idArg(entry.rejectId)})">복구</button>` : ""}${entry.undoTask && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm" onclick="restoreTask(${idArg(entry.undoTask)}${entry.undoShip ? ", true" : ""})">되돌리기</button>` : ""}${entry.hid && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm del-btn arch-del" title="지우기" onclick="hideItems([{ k: '${entry.hk}', id: '${entry.hid}' }])">🗑</button>` : ""}</span>
             </div>
             <div style="margin-top:4px;">${entry.talk ? `<div class="muted">${entry.time}</div>` + ptsHtml(entry.points) + talkHtml(entry.text) : entry.text}</div>
           </div>
@@ -4273,7 +4342,7 @@
       let t = document.getElementById("toast");
       if (!t) { t = document.createElement("div"); t.id = "toast"; t.style.cssText = "position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111827;color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;z-index:99;max-width:90%;display:flex;gap:14px;align-items:center"; document.body.appendChild(t); }
       t.textContent = msg; t.style.display = "flex";
-      if (action) {   // v1.5: 되돌리기 같은 버튼
+      if (action && action.label && action.run) {   // v1.5: 되돌리기 같은 버튼 (v1.40: 시간만 준 알림엔 빈 버튼 안 붙임)
         const b = document.createElement("button");
         b.id = "toast-action"; b.textContent = action.label;
         b.style.cssText = "background:#60a5fa;color:#0b1220;border:0;border-radius:8px;padding:6px 12px;font-weight:800;cursor:pointer";
@@ -5412,6 +5481,20 @@
       catch (e) { showToast("복사가 막혔습니다. 길게 눌러 직접 복사하세요"); }
     }
 
+    // v1.40 위 '문자·카톡·통화' 점: 하루 안에 들어왔으면 초록, 아니면 회색(멈춤이라 단정하지 않음). 예전엔 고정 글이라 통화가 늘 빨강이었음
+    let srcDotsAt = 0;
+    async function srcDotsTick() {
+      if (!CLOUD() || Date.now() - srcDotsAt < 5 * 60000) return;
+      srcDotsAt = Date.now();
+      let last = null; try { last = await Store.lastBySource(); } catch (e) { return; }
+      if (!last) return;
+      const NM = { sms: "문자", kakao: "카톡", call: "통화" };
+      document.querySelectorAll("[data-src]").forEach(el => {
+        const k = el.dataset.src, t = last[k] || 0, fresh = t && Date.now() - t < 24 * 3600000;
+        el.className = fresh ? "dot-ok" : "dot-old";
+        el.title = t ? `${NM[k]} 마지막 수집 ${new Date(t).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}${fresh ? "" : " (하루 넘게 없음)"}` : `${NM[k]} 수집 기록 없음`;
+      });
+    }
     function setCloudData(d) {
       document.body.classList.add("cloud");
       pendingProposals = d.pendingProposals;
@@ -5448,6 +5531,7 @@
       if (linkPending) setTimeout(handleLink, 0);   // v1.21 알림에서 열림
       if (voiceLinkPending) { voiceLinkPending = false; setTimeout(() => voiceStart(true), 300); }   // v1.20 "업무 말로 저장" 바로가기
       renderCollectors(d.collectors || []);
+      srcDotsTick();   // v1.40 문자·카톡·통화 표시 = 실제 마지막 수집 시각
       if (d.chat) { cloudChat = d.chat; renderCloudChat(); }
       if (d.integratedByDate) {
         integratedByDate = d.integratedByDate;
