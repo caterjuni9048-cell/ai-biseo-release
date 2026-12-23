@@ -55,6 +55,7 @@
       font-size: 17px;
       line-height: 1.5;
       min-height: 100vh;
+      word-break: keep-all; overflow-wrap: break-word;   /* v1.43.2 모든 글: 낱말 중간에서 줄이 갈라지지 않게(아주 긴 주소만 나눔) */
     }
 
     .update-banner {
@@ -108,7 +109,7 @@
     .msg-meta { font-size: 13px; color: var(--muted, #6b7280); margin-top: 6px; }
     .confirm-row { padding: 8px 0; border-bottom: 1px solid #e5e7eb; }
     .confirm-row:last-child { border-bottom: none; }
-    .cloud-pill { font-size: 13px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #e5e7eb; color: #374151; }
+    .cloud-pill { display: inline-block; white-space: nowrap; font-size: 13px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #e5e7eb; color: #374151; }
     .cloud-pill.ok { background: var(--success-soft); color: var(--success); }
     .cloud-pill.err { background: var(--danger-soft); color: var(--danger); }
     #login-overlay { position: fixed; inset: 0; background: var(--bg); z-index: 200; display: none; align-items: center; justify-content: center; padding: 20px; }
@@ -172,6 +173,7 @@
       font-size: 19px;
       line-height: 1;
     }
+    .bottom-nav .nav-icon { height: 28px; display: flex; align-items: center; justify-content: center; }
 
     /* 폴드 펼친 화면(700px+): 왼쪽 좁은 메뉴 + 2단 배치 */
     @media (min-width: 700px) {
@@ -387,6 +389,11 @@
     .ct-note { width: 100%; box-sizing: border-box; font-size: 14px; }
     .ct-note-st { font-size: 13px; margin-left: 6px; }
     .ct-unknown { border-style: dashed; }
+    .ct-room { border: 2px solid var(--primary); }
+    .ct-note-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px dashed var(--border, #e5e7eb); }
+    .ct-note-row .tl-time { flex: 0 0 44px; line-height: 1.5; }
+    .ct-note-tx { flex: 1; min-width: 0; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .ct-note-row .btn { flex-shrink: 0; }
     .ct-un { display: block; }
     .ct-pick { display: flex; gap: 6px; margin: 4px 0; }
     .ct-pick-in { flex: 1; min-width: 0; }
@@ -396,7 +403,7 @@
     .tl-row > summary::-webkit-details-marker { display: none; }
     .tl-time { font-weight: 800; font-size: 15px; color: var(--text); }
     .tl-who { font-size: 14px; font-weight: 700; color: var(--subtext); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tl-line { grid-column: 2 / 5; font-size: 16px; color: var(--text); line-height: 1.45; word-break: break-word; }
+    .tl-line { grid-column: 2 / 5; font-size: 16px; color: var(--text); line-height: 1.45; overflow-wrap: anywhere; }
     .tl-line.fallback { color: var(--subtext); }
     .ds-box { border: 1px solid var(--border, #e5e7eb); border-radius: 14px; padding: 12px; margin: 4px 0 12px; background: rgba(99,102,241,0.05); }
     .ds-head { font-weight: 800; font-size: 17px; margin: 6px 0; }
@@ -405,6 +412,7 @@
     .ds-grp { padding: 6px 0; border-top: 1px dashed var(--border, #e5e7eb); }
     .ds-who { font-weight: 800; }
     .ds-line { font-size: 15px; margin-left: 8px; }
+    .ds-line.dot { padding-left: .9em; text-indent: -.9em; }   /* 둘째 줄도 글 시작에 맞춤 */
     .ds-stale { margin: 8px 0; font-size: 14px; color: #92400e; }
     .ds-meta { font-size: 13px; color: var(--subtext); margin-top: 8px; }
     /* v1.18 하루 요약 고치기 · 카드 제목 */
@@ -582,7 +590,17 @@
     .cal-oneday .sub { font-size: 15px; color: var(--subtext); margin-top: 4px; }
     .today-badge { display: inline-block; background: var(--primary); color: #fff; border-radius: 8px; padding: 1px 8px; font-size: 14px; margin-left: 6px; vertical-align: middle; }
     .cal-today-btn { margin-left: 6px; }
-    .task-btns { display: flex; flex-direction: column; gap: 6px; }
+    .task-btns { display: flex; flex-direction: column; gap: 6px; width: 116px; flex-shrink: 0; }
+    .task-btns .btn { white-space: nowrap; padding-left: 4px; padding-right: 4px; }
+    .todo-main { flex: 1; min-width: 0; }
+    @media (max-width: 519px), (min-width: 700px) and (max-width: 1099px) {   /* 접은 폰·펼친 폴드(2단이라 좁음): 단추를 아래 한 줄로 → 업무 상자가 화면 폭을 다 씀 */
+      .todo-row { flex-wrap: wrap; }
+      .todo-main { flex: 1 1 calc(100% - 36px); }
+      .task-btns { flex-direction: row; width: 100%; padding-left: 36px; }
+      .task-btns .btn { flex: 1 1 auto; min-width: 0; }
+    }
+    @media (max-width: 379px) { .task-btns .btn { font-size: 13px; } }
+    .proposal-item .btn-row .btn { white-space: nowrap; flex: 1 1 auto; }
     .task-edit-btn { border: 2px solid #2563eb; color: #1d4ed8; font-weight: 800; }
     #edit-summary { min-height: 64px; resize: vertical; font-family: inherit; }
 
@@ -913,7 +931,7 @@
       margin: 12px 0 6px;
     }
     /* === v0.9: 홈 대시보드 + A스타일 그림 타일 === */
-    .nav-img { width:28px; height:28px; display:inline-block; vertical-align:middle; mix-blend-mode:multiply; }
+    .nav-img { width:28px; height:28px; display:inline-block; vertical-align:middle; mix-blend-mode:multiply; border-radius:7px; }
     .tile-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px; }
     @media (min-width:700px){ :where(html:not(.pc)) .tile-grid{ grid-template-columns:repeat(6,1fr); } }
     .tile { background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:10px 6px 12px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:4px; transition:transform .12s, box-shadow .12s; font-family:inherit; }
@@ -930,7 +948,7 @@
       /* v1.5 */
     .done-group-title { margin: 14px 0 4px; font-weight: 800; color: var(--muted, #6b7280); font-size: 14px; }
     .work-chips { margin-bottom: 8px; }
-    /* v1.43 날짜 지난 안 끝난 업무·맞출 배차 문자 */
+    /* v1.43 날짜 지난 안 끝난 업무 */
     .late-box { border: 1px solid #fca5a5; background: #fff7f7; }
     details.late-box { border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; }
     .late-box > summary, #home-late-t { color: #b91c1c; font-weight: 800; }
@@ -947,7 +965,6 @@
       html.pc-dev:not(.pc) .late-tx { flex: 1; min-width: 0; }
       html.pc-dev:not(.pc) .late-btns { flex-wrap: nowrap; flex-shrink: 0; margin-top: 0; }
     }
-    .home-loose { display: block; width: 100%; text-align: left; white-space: normal; margin-bottom: 14px; border-color: #c4b5fd; background: #f5f3ff; color: #5b21b6; font-weight: 800; }
     /* v1.41 거르기 접기(폰 자리 줄이기) */
     .wf-box { margin-bottom: 10px; }
     .wf-box > summary { list-style: none; cursor: pointer; display: inline-block; font-size: 14px; font-weight: 700; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
@@ -966,10 +983,12 @@
     .split-row { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(99, 102, 241, .12); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 8px; }
     .split-row .split-txt { flex: 1 1 10em; min-width: 0; word-break: keep-all; }   /* v1.33.3 좁은 화면에서 글이 한 글자씩 세로로 쪼개지지 않게(버튼이 다음 줄로) */
     .split-row .btn { white-space: nowrap; flex-shrink: 0; }
-    .hd-tail { display: inline-block; }
+    .hd-tail { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 2px 0; }   /* 날짜·표시는 늘 거래처 아래 한 줄 */
+    .hd-tail > * { margin-left: 0 !important; }
+    .hd-date { font-weight: 400; }
     .dup-row { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(245, 158, 11, .16); word-break: keep-all; }   /* v1.34 같은 출고 의심 */
     .dup-row .dup-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }   /* v1.33.2 날짜·종류 고르기가 따로 떨어지지 않게(같이 다음 줄로) */
-    .disp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; }
+    .disp-head { display: flex; justify-content: space-between; align-items: center; gap: 4px 8px; }
     .disp-head > span { min-width: 0; }
     .disp-cars { margin-top: 4px; }
     .dc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 0; }
@@ -1050,7 +1069,7 @@
     .memo-when { color:#8a94a8; font-size:13px; white-space:nowrap; }
     .ai-item-no { display:inline-block; font-size:13px; font-weight:800; padding:1px 7px; margin-right:6px; border-radius:8px; background:rgba(120,140,255,.18); color:#5b6cff; white-space:nowrap; vertical-align:1px; }
     .ai-tel { color: #2563eb; text-decoration: underline; font-weight: 700; }
-    .talk-bubble { max-width: 82%; padding: 7px 11px; border-radius: 16px; font-size: 15px; line-height: 1.5; color: #1f2937; white-space: pre-wrap; word-break: break-word;
+    .talk-bubble { max-width: 82%; padding: 7px 11px; border-radius: 16px; font-size: 15px; line-height: 1.5; color: #1f2937; white-space: pre-wrap; overflow-wrap: anywhere;
       box-shadow: 0 2px 5px rgba(80,120,200,.12); }
     .talk-row.other .talk-bubble { background: #ffffff; border: 1px solid #9ca3af; border-top-left-radius: 4px; }
     /* v1.7.1: 삼성 인터넷 어두운 화면에서도 보이게 진한 파랑 + 흰 글씨 + 테두리 */
@@ -1058,7 +1077,7 @@
     .talk-row.me .talk-who { color: #dbeafe; text-align: right; }
     .talk-who { display: block; font-size: 12px; font-weight: 800; color: #6b7280; margin-bottom: 2px; }
     .talk-note { font-size: 12px; color: var(--subtext); }
-    .plain-lines { white-space: pre-wrap; word-break: break-word; }
+    .plain-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
     .change-box { margin: 6px 0; padding: 8px 10px; border-radius: 12px; background: #fff7ed; border: 1px solid #fed7aa; font-size: 15px; line-height: 1.6; }
     .change-label { display: inline-block; font-size: 12px; font-weight: 800; padding: 1px 8px; border-radius: 999px; background: #e5e7eb; color: #374151; margin-right: 4px; }
     /* v1.12 업무 칸 */
@@ -1104,14 +1123,18 @@
     .car-row { margin:6px 0; }
     .disp-btns { display:flex; gap:4px; flex-shrink:0; }
     .car-chg { margin-top:6px; padding:6px 8px; border-radius:8px; background:rgba(250,204,21,.18); }
-    .dmatch-hidden-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 0; border-top:1px dashed rgba(128,128,128,.4); font-size:13px; }
-    .dmatch-hidden-row .btn, .car-item .btn { white-space:nowrap; flex-shrink:0; }
+    .car-item .btn { white-space:nowrap; flex-shrink:0; }
     .car-sub { font-weight:800; margin:12px 0 4px; }
     #car-list { max-height:38vh; overflow-y:auto; }
     .car-item.on { outline:2px solid rgba(99,102,241,.6); outline-offset:2px; border-radius:8px; }
     .car-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-top:1px solid rgba(128,128,128,.25); }
+    #car-now { margin-top:8px; }
+    .disp-head .muted { display:inline-block; }
+    .arch-item { min-width:0; }
+    .arch-item div { overflow-wrap:anywhere; }
     .car-tx { min-width:0; overflow-wrap:anywhere; }
     .step-row { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; }
+    .step-row .step-btn { flex:1 1 auto; }
     .step-btn { border:1px solid rgba(100,116,139,.45); background:transparent; color:inherit; border-radius:14px; padding:5px 10px; font-size:14px; cursor:pointer; }
     .step-btn.on { background:#1f5f3a; color:#fff; border-color:#3fb37a; font-weight:700; }
     .step-auto { font-size:11px; opacity:.8; border:1px solid currentColor; border-radius:8px; padding:0 4px; margin-left:2px; }
@@ -1121,7 +1144,9 @@
     .det-head .det-sep { color:#8a94a8; font-weight:400; margin:0 4px; }
     .det-line { display:flex; gap:6px; }
     .det-k { flex:0 0 auto; min-width:64px; color:#5a6478; font-weight:700; }
-    .det-v { flex:1; word-break:break-all; }
+    .det-v { flex:1; min-width:0; word-break:keep-all; overflow-wrap:anywhere; }
+    .det-v .det-item { display:block; }
+    .nb, a[href^="tel:"] { white-space:nowrap; }   /* 제품 번호(SR-200)·전화번호는 한 덩어리 */
     .det-v a { color:#1d4ed8; font-weight:700; }
     .det-orig { margin-top:2px; font-size:14px; color:#6b7280; }
     .det-orig summary { cursor:pointer; }
@@ -1191,7 +1216,6 @@
           <button class="tile" onclick="switchScreen('settings')"><img src="icons/A_settings.png" alt=""><span class="tile-label">설정</span><span class="tile-sub" id="home-version">v</span></button>
         </div>
         <div class="card late-box" id="home-late" style="display:none;"><div class="card-title" id="home-late-t"></div><div id="home-late-list"></div></div>
-        <button class="btn home-loose" id="home-loose" type="button" style="display:none;" onclick="goLoose()"></button>
         <div class="home-grid">
           <div>
             <div class="card">
@@ -1293,23 +1317,6 @@
               <div id="pending-list"></div>
             </div>
 
-            <!-- v1.30 보낼 배차 문자 (v1.30.2 승인 대기 아래로, 접기) -->
-            <!-- v1.33 맞출 배차 문자: 전진물류 차량 중 아무 업무에도 안 붙은 것 -->
-            <div class="card" id="dmatch-card" style="display:none;">
-              <div class="card-title"><span>🚚 맞출 배차 문자 (<span id="dmatch-cnt">0</span>건)</span></div>
-              <div class="muted" id="dmatch-help" style="font-size:13px;">전진물류 차량 문자 중 업무를 하나로 정하지 못한 것입니다. 맞는 업무를 골라 [붙이기]를 누르세요.</div>
-              <div id="dmatch-list" style="margin-top:6px;"></div>
-            </div>
-            <div class="card" id="dtodo-card" style="display:none;">
-              <div class="card-title">
-                <span>🚚 보낼 배차 문자 (<span id="dtodo-cnt">0</span>건)</span>
-                <button class="btn btn-sm" id="dtodo-toggle" type="button">접기</button>
-              </div>
-              <div id="dtodo-body">
-                <div class="muted" style="font-size:13px;">아직 배차 문자를 안 보낸 출고입니다. 누르면 글이 만들어지고, 전송은 직접 누릅니다. 필요 없으면 [✕ 빼기](목록에서만 빠짐, 업무는 그대로, 다른 기기에도 같이 적용).</div>
-                <div id="dtodo-list" style="margin-top:6px;"></div>
-              </div>
-            </div>
           </div>
 
           <!-- 선택 날짜 / 기간 업무 -->
@@ -1595,7 +1602,7 @@
 
         <div class="card cloud-only block" id="workroom-card">
           <div class="card-title">📤 내 업무 정리방 (내가 보낸 카톡)</div>
-          <div class="muted">여기 적은 카톡방에서 내가 보낸 카톡만 모으고, [📝 AI 정리 요약]도 이 방 내용으로 최종안을 만듭니다. 다른 방에서 보낸 카톡은 모으지 않습니다. 비우면 모든 방에서 보낸 카톡을 모읍니다. 방 이름 뒤 인원 수(예: 1명)는 빼고 적어도 됩니다.</div>
+          <div class="muted">여기 적은 카톡방에서 내가 보낸 카톡만 모으고, [📝 AI 정리 요약]도 이 방 내용으로 최종안을 만듭니다. 다른 방에서 보낸 카톡은 모으지 않습니다. 이 방 글은 승인 카드·새 건 알림을 만들지 않고 업무 탭 [👥 연락 정리]의 따로 된 칸에 쌓입니다. 비우면 모든 방에서 보낸 카톡을 모읍니다. 방 이름 뒤 인원 수(예: 1명)는 빼고 적어도 됩니다.</div>
           <div id="workroom-now" class="muted" style="margin-top:6px;"></div>
           <div class="btn-row" style="flex-wrap:wrap;">
             <input type="text" id="workroom-input" class="input" placeholder="카톡방 이름" maxlength="80" style="flex:1;min-width:160px;" />
@@ -2023,7 +2030,7 @@
       return approvedTasks.filter(x => x.status === "정상" && !x.done && x.date && x.date < t && x.date >= from).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
     }
     function lateRow(t) {
-      return `<div class="late-row"><div class="late-tx"><b>${mdw(t.date)}</b> ${WG_ICON[taskGK(t).group]} <b>${t.vendor}</b> ${escText(unesc(t.summary).replace(/\s+/g, " ").slice(0, 70))}</div>`
+      return `<div class="late-row"><div class="late-tx"><b>${mdw(t.date)}</b> ${WG_ICON[taskGK(t).group]} <b>${t.vendor}</b> ${noBr(escText(unesc(t.summary).replace(/\s+/g, " ").slice(0, 70)))}</div>`
         + `<div class="late-btns"><button class="btn btn-sm btn-primary" type="button" onclick="toggleTaskDone(${idArg(t.id)})">완료</button><button class="btn btn-sm" type="button" onclick="lateToToday(${idArg(t.id)})">오늘로 옮기기</button><button class="btn btn-sm" type="button" onclick="goTask(${idArg(t.id)})">업무 보기</button></div></div>`;
     }
     let lateAll = false;
@@ -2039,9 +2046,6 @@
       showToast(`${mdw(from)} 업무를 오늘로 옮겼습니다`, { label: "되돌리기", ms: 6000, run: async () => { try { const u = await Store.moveTaskDate(id, to, from); showToast(u === "skip" ? "그사이 날짜가 바뀌어 되돌리지 않았습니다" : "되돌렸습니다"); } catch (e) { showToast("되돌리지 못했습니다"); } } });
     }
     function goTask(id) { linkPending = "#p=" + id; handleLink(); }
-    function goLoose() {   // 홈 → 맞출 배차 문자
-      switchScreen("work"); setTimeout(() => { const el = document.getElementById("dmatch-card"); if (el && el.style.display !== "none") linkFlash(el); }, 50);
-    }
     let pendingCollapsed = false;
     let archiveFilter = "all";
     let editContext = null; // { mode: 'proposal'|'chatConfirm', id or data }
@@ -2698,16 +2702,19 @@
     const CT_SRC = { call: ["📞", "통화"], sms: ["💬", "문자"], kakao: ["💛", "카톡"] };
     // 사람 묶음: 열쇠 → 별칭 이름(사슬 없음) → 비교 열쇠가 같으면 합침. 카톡 1:1 방(방 이름 = 그날 사람)도 합침. 보낸 문자 받는 사람 미확인 = 따로
     function contactGroups(data) {
+      const wr = Store.normRoom(workRoom), isWr = i => !!wr && i.outgoing && i.roomKey === wr;   // v1.44 내 업무 정리방 = 따로 한 칸
       const its = data.tl.items, al = data.aliases || {};
       const byId = {}; (propOrigins || []).forEach(p => p.ids.forEach(id => { (byId[id] = byId[id] || []).push(p); }));
       const comps = (orgData && orgData.companies) || [];
       const nameOf = i => { const a = al[i.pkey]; if (a) return a.name; if (i.pkey.startsWith("msg|")) return null; return i.pkey.startsWith("카톡방|") ? i.pkey.slice(4) : i.pkey; };
       const people = new Set();
-      its.forEach(i => { const n = nameOf(i); if (n && (al[i.pkey] || !i.pkey.startsWith("카톡방|"))) people.add(ctMergeKey(n)); });
+      its.forEach(i => { if (isWr(i)) return; const n = nameOf(i); if (n && (al[i.pkey] || !i.pkey.startsWith("카톡방|"))) people.add(ctMergeKey(n)); });
       (data.manuals || []).forEach(m => people.add(ctMergeKey(m.name)));
       const gs = {};
-      const G = (k, name) => (gs[k] = gs[k] || { k, names: [], keys: new Set(), items: [], manuals: [], vendorAlias: "", aliasName: "", room: false, unknown: false });
+      const G = (k, name) => (gs[k] = gs[k] || { k, names: [], keys: new Set(), items: [], manuals: [], vendorAlias: "", aliasName: "", room: false, unknown: false, wr: false });
+      if (wr) { const g = G("?wr", ""); g.wr = g.room = true; g.names.push(workRoom); }
       its.forEach(i => {
+        if (isWr(i)) { G("?wr").items.push(i); return; }
         const n = nameOf(i);
         if (n === null) { const g = G("?msg", "📤 받는 사람 미확인"); g.unknown = true; g.items.push(i); return; }
         const isRoom = i.pkey.startsWith("카톡방|") && !al[i.pkey], nk = ctMergeKey(n);
@@ -2737,9 +2744,9 @@
         const day = days[dayName] || { done: false, hidden: false, memo: "" };
         const cnt = s => g.items.filter(i => i.source === s).length;
         const times = [...g.items.map(i => i.time), ...g.manuals.map(m => m.time)].sort();
-        const off = !g.unknown && !g.manuals.length && !pend.length && !routed.length && tlGroups(g.items).every(x => x.hideable);
+        const off = !g.unknown && !g.wr && !g.manuals.length && !pend.length && !routed.length && tlGroups(g.items).every(x => x.hideable);
         return Object.assign(g, { name, dayName, vendor, pend, routed, day, call: cnt("call"), sms: cnt("sms"), kakao: cnt("kakao"), first: times[0] || "", last: times[times.length - 1] || "", off });
-      }).sort((a, b) => (b.unknown - a.unknown) || (b.routed.length > 0 && !b.day.done) - (a.routed.length > 0 && !a.day.done) || (b.pend.length > 0) - (a.pend.length > 0) || Number(a.day.done) - Number(b.day.done) || b.last.localeCompare(a.last) || a.name.localeCompare(b.name));
+      }).sort((a, b) => (b.wr - a.wr) || (b.unknown - a.unknown) || (b.routed.length > 0 && !b.day.done) - (a.routed.length > 0 && !a.day.done) || (b.pend.length > 0) - (a.pend.length > 0) || Number(a.day.done) - Number(b.day.done) || b.last.localeCompare(a.last) || a.name.localeCompare(b.name));
     }
     function ctLineHtml(x, idx) {
       const f = x.first, line = x.lines.slice(0, 2).join(" · ") || "(내용 없음)";
@@ -2747,17 +2754,29 @@
       const del = CLOUD() ? `<div class="btn-row"><button class="btn btn-sm ct-del-line" data-ids="${x.items.map(i => i.id).join(",")}" onclick="ctDelLine(this)">🗑 이 연락만 지우기</button></div>` : "";   // v1.40
       return `<details class="ct-line"><summary><span class="tl-time">${f.time}</span> ${f.outgoing ? "보냄" : "받음"}${x.items.length > 1 ? ` (${x.items.length})` : ""} · ${line}${un}</summary><div class="tl-body">${x.items.map(i => talkHtml(i.body)).join("")}${del}</div></details>`;
     }
+    // v1.44 내 업무 정리방(차량 오더 / E.T.C) 칸: 그날 적은 글을 시간 순서대로 원문 그대로. 승인 카드는 안 만듦
+    function ctRoomCard(g, idx) {
+      const rows = g.items.map(i => `<div class="ct-note-row"><span class="tl-time">${i.time}</span><div class="ct-note-tx">${i.body}</div>${CLOUD() ? `<button class="btn btn-sm ct-del-line" data-ids="${i.id}" onclick="ctDelLine(this)" aria-label="이 글 지우기">🗑</button>` : ""}</div>`).join("");
+      return `<div class="ct-card ct-room${g.day.done ? " done" : ""}" data-ct="${idx}">
+          <div class="ct-head"><b>${g.day.done ? "✔ " : ""}📒 ${escText(workRoom)}</b> <span class="muted">내가 적은 글 ${g.items.length}</span>
+            ${g.pend.length ? `<button class="btn btn-sm ct-pend" onclick="ctGoPending(${idx})">⏳ 승인 대기 ${g.pend.length}</button>` : ""}</div>
+          ${rows || `<div class="muted">이날 적은 글이 없습니다</div>`}
+          ${g.items.length || g.day.memo ? `<div class="ct-note-box"><div class="ct-sec-h">📝 내 정리</div>
+            <textarea class="input ct-note" id="ct-note-${idx}" maxlength="500" rows="2" placeholder="직접 확인하고 정리한 내용(저장을 눌러야 저장)" oninput="ctNoteDirty(${idx})">${escText(g.day.memo || "")}</textarea>
+            <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="ctNoteSave(${idx})">저장</button><button class="btn btn-sm${g.day.done ? " btn-primary" : ""}" onclick="ctToggleDone(${idx})">${g.day.done ? "✔ 정리 끝(취소)" : "✔ 정리 끝"}</button><button class="btn btn-sm" onclick="ctHide(${idx}, ${g.day.hidden ? "false" : "true"})">${g.day.hidden ? "다시 펼치기" : "접어 두기"}</button></div><span class="muted ct-note-st" id="ct-note-st-${idx}"></span></div>` : ""}</div>`;
+    }
     function renderContacts() {
       const listEl = document.getElementById("ct-list"), sumEl = document.getElementById("ct-sum");
       if (!ctData) return;
       const all = contactGroups(ctData), vis = all.filter(g => !g.day.hidden), main = vis.filter(g => !g.off), offs = vis.filter(g => g.off), hid = all.filter(g => g.day.hidden);
       const its = ctData.tl.items, n = s => its.filter(i => i.source === s).length;
-      const ppl = vis.filter(g => !g.unknown);
-      sumEl.innerHTML = `사람 ${ppl.length} · 📞 ${n("call")} · 💬 ${n("sms")} · 💛 ${n("kakao")}${ctData.manuals.length ? ` · ✍ 직접 ${ctData.manuals.length}` : ""}<br>⏳ 승인 대기 ${vis.reduce((a, g) => a + g.pend.length, 0)} · 📒 넘어옴 ${vis.filter(g => !g.day.done).reduce((a, g) => a + g.routed.length, 0)} · ✔ 정리 끝 ${ppl.filter(g => g.day.done).length}/${ppl.length}`
+      const ppl = vis.filter(g => !g.unknown && !g.wr), wg = all.find(g => g.wr);
+      sumEl.innerHTML = (wg ? `📒 ${escText(workRoom)} ${wg.items.length} · ` : "") + `사람 ${ppl.length} · 📞 ${n("call")} · 💬 ${n("sms")} · 💛 ${n("kakao")}${ctData.manuals.length ? ` · ✍ 직접 ${ctData.manuals.length}` : ""}<br>⏳ 승인 대기 ${vis.reduce((a, g) => a + g.pend.length, 0)} · 📒 넘어옴 ${vis.filter(g => !g.day.done).reduce((a, g) => a + g.routed.length, 0)} · ✔ 정리 끝 ${ppl.filter(g => g.day.done).length}/${ppl.length}`
         + (ctData.tl.more ? `<br>⚠ 하루 400건까지만 보입니다` : "");
       // 사람 지정 목록: 그날 사람 + 최근 연락 이름 + 별칭 이름
       const names = [...new Set([...ppl.filter(g => !g.room).map(g => g.name), ...(contacts || []).map(c => c.name), ...Object.values(ctData.aliases || {}).map(a => a.name)].filter(Boolean))].slice(0, 200);
       const card = (g, idx) => {
+        if (g.wr) return ctRoomCard(g, idx);
         if (g.unknown) {
           const rows = g.items.map(i => `<div class="ct-line ct-un"><span class="tl-time">${i.time}</span> 보냄 · ${i.line || escText(String(i.body).slice(0, 40))}
             <span class="ct-pick"><input class="input ct-pick-in" id="ct-pick-${i.id}" list="ct-names" maxlength="40" placeholder="받는 사람"><button class="btn btn-sm btn-primary" onclick="ctAssign('${i.id}')">사람 지정</button><button class="btn btn-sm ct-del-un" data-ids="${i.id}" onclick="ctDelLine(this)">🗑 지우기</button></span>
@@ -3050,7 +3069,7 @@
         return;
       }
       const s = dsData, c = s.counts, n = dsNew();
-      const sec = (title, xs) => xs.length ? `<div class="ds-sec">${title}</div>` + xs.map(x => `<div class="ds-line">• ${x}</div>`).join("") : "";
+      const sec = (title, xs) => xs.length ? `<div class="ds-sec">${title}</div>` + xs.map(x => `<div class="ds-line dot">• ${x}</div>`).join("") : "";
       box.innerHTML = `<div class="ds-cnt">📞 통화 ${c.call} · 💛 카톡 ${c.kakao} · 💬 문자 ${c.sms} · 📤 보냄 ${c.sent} | ✓ 등록 ${c.reg} · ⏳ 대기 ${c.wait}</div>`
         + `<div class="ds-head">${s.headline}</div>`
         + sec("바뀐 것", s.changes)
@@ -3240,12 +3259,7 @@
         renderCalendar(); renderWorkList();
         if (linkFlash(document.getElementById("trow-" + t.id))) { ipchaAuto(t.proposalId); return; }
       }
-      if ((carMsgs || []).some(m => m.jj && m.id.toLowerCase() === id)) {   // v1.43 '어느 업무 차인지 확인' 알림
-        setWorkPeriod("today"); const el = document.getElementById("dmatch-card");
-        renderDispMatch();
-        if (el && el.style.display !== "none" && dmItems.some(x => x.m.id.toLowerCase() === id)) { linkFlash(el); return; }
-        showToast("이 배차 문자는 이미 업무에 붙었거나 숨긴 것입니다"); return;
-      }
+      if (goCarMsg(id)) return;   // '어느 업무 차인지 확인' 알림
       if (propCars[id] && ipchaAuto(id)) return;   // v1.30 배차 카드가 이미 정리됐어도 차량 정보면 입차 문자 창
       showToast("이미 처리된 알림입니다 (거절했거나 찾을 수 없음)");
       showPendingTop();
@@ -3274,12 +3288,21 @@
     function sameCo(a, b) { const x = normCo(a).toLowerCase(), y = normCo(b).toLowerCase(); return !!x && !!y && y !== "미확인" && x === y; }
     // v1.42 설정 공장 목록 모양 {factories:[{name, alias}]}
     function orgSet() { return { factories: (orgData.factories || []).map(f => ({ name: f.rawName, alias: f.alias || [] })) }; }
+    // v1.43.2 제품이 여러 개면 하나에 한 줄(괄호 안 쉼표·숫자 쉼표는 안 나눔)
+    function noBr(t) { return String(t || "").replace(/(^|[^\w&#-])([A-Za-z]{1,8}-\d[\w.]*)/g, '$1<span class="nb">$2</span>'); }   // 이스케이프된 글(태그 없음)에만
+    function detItems(v) {
+      const out = []; let b = "", dep = 0;
+      String(v).split("").forEach((c, i, a) => { if (c === "(") dep++; else if (c === ")") dep = Math.max(0, dep - 1); if (c === "," && !dep && /\s/.test(a[i + 1] || "")) { out.push(b.trim()); b = ""; } else b += c; });
+      out.push(b.trim()); const xs = out.filter(Boolean);
+      return xs.length > 1 ? xs.map(x => `<span class="det-item">${x}</span>`).join("") : v;
+    }
     function detailsHtml(d, vendor, facCoOff) {   // d 글·vendor는 store에서 escape됨
       if (!hasDetails(d)) return "";
       const head = [d.factory ? d.factory + " 공장" : "", d.company && !sameCo(d.company, vendor) && !(facCoOff && BiseoMsg.factoryOfName(d.company, orgSet())) ? d.company : ""].filter(Boolean);
       const lines = DET_LINES.map(([k, name]) => {
-        let v = d[k] || "";
+        let v = noBr(d[k]);
         if (k === "receiver" && d.phone) { const h = telHref(d.phone); v = (v ? v + " " : "") + (h ? `<a href="${h}">${d.phone}</a>` : d.phone); }
+        if (k === "product") v = detItems(v);
         return v ? `<div class="det-line"><span class="det-k">${name}</span><span class="det-v">${v}</span></div>` : "";
       }).join("");
       return `<div class="det-box">${head.length ? `<div class="det-head">${head.join('<span class="det-sep">/</span>')}</div>` : ""}${lines}</div>`;
@@ -3348,7 +3371,7 @@
     function taskDispRow(t) {
       if (!shipTask(t) && !(t.tag !== "배차" && BiseoMsg.isCheckShip(stepTask(t)))) return "";
       const x = t.dispatch;
-      if (!x || x.state === "떼기") return canCarPick(t) && !t.done ? `<div class="car-row"><button class="btn btn-sm car-btn" type="button" onclick="openCarPick(${idArg(t.id)})">🚚 차량 붙이기</button></div>` : "";
+      if (!x || x.state === "떼기") return canCarPick(t) && (!t.done || t.date >= addDaysW(TODAY, -1)) ? `<div class="car-row"><button class="btn btn-sm car-btn" type="button" onclick="openCarPick(${idArg(t.id)})">🚚 차량 붙이기</button></div>` : "";
       const btn = canCarPick(t) ? `<button class="btn btn-sm car-btn" type="button" onclick="openCarPick(${idArg(t.id)})">수정</button>` : "";
       const when = hm(x.msg_at), who = x.by === "준" ? "직접 붙임" : "전진물류";
       const whenTxt = when ? ` <span class="muted">(${escText(who)} ${when})</span>` : "";
@@ -3370,7 +3393,7 @@
       const day = ms => new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
       const it = carItems().find(c => c.change && !c.hidden && !c.usedBy && !c.c.gu.length && !c.c.dong.length && Date.parse(c.m.at) > last && c.m.date === day(last) && (!c.c.factory || c.c.factory === ((t.rawDetails || {}).factory || c.c.factory)));
       if (!it) return "";
-      return `<div class="car-chg">🔁 이 뒤에 <b>차량 변경</b> 문자가 왔습니다: ${escText(it.c.plate)} ${escText(it.c.name || "")} (${hm(it.m.at)}). 어느 업무인지는 글에 없습니다. <button class="btn btn-sm" type="button" onclick="attachCar(${idArg(t.id)}, ${idArg(it.key)})">이 차로 바꾸기</button></div>`;
+      return `<div class="car-chg">🔁 이 뒤에 <b>차량 변경</b> 문자가 왔습니다: ${escText(it.c.plate)} ${escText(it.c.name || "")} (${hm(it.m.at)}). 어느 업무인지는 글에 없습니다. <button class="btn btn-sm" type="button" onclick="attachCar(${idArg(t.id)}, ${idArg(it.key)})">이 차로 바꾸기</button> <button class="btn btn-sm" type="button" onclick="dmHide(${idArg(it.key)})">이 업무 아님</button></div>`;
     }
     // v1.42 회사 미확인 출고: 90일 안 같은 도착지·같은 인수자 전화의 회사가 1곳뿐이면 추천(누를 때만 저장)
     function coRecommend(t) {
@@ -3726,7 +3749,7 @@
     })();
     function renderWorkList() {
       renderLate();
-      recalcCars(); setTimeout(renderDispatchTodo, 0); setTimeout(renderDispMatch, 0);   // v1.30 입차 맞추기·보낼 배차 문자 / v1.33 맞출 배차 문자
+      recalcCars();   // v1.30 입차 맞추기
       const titleEl = document.getElementById("work-list-title");
       const listEl = document.getElementById("approved-work-list");
       let list = [];
@@ -3764,8 +3787,8 @@
       const row = t => `
         <div class="todo-row" id="trow-${t.id}">
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
-          <div style="flex:1;">
-            <div style="font-weight:800;">${t.done ? `<span class="wg-icon" title="${taskGK(t).group}">${WG_ICON[taskGK(t).group]}</span>` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${isFacTask(t) && (!t.vendor || t.vendor === "미확인") ? "회사 미확인" : t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="hd-tail"><span class="muted" style="font-weight:400;">· ${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</span></div>
+          <div class="todo-main">
+            <div style="font-weight:800;">${t.done ? `<span class="wg-icon" title="${taskGK(t).group}">${WG_ICON[taskGK(t).group]}</span>` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${isFacTask(t) && (!t.vendor || t.vendor === "미확인") ? "회사 미확인" : t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="hd-tail"><span class="muted hd-date">${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</span></div>
             ${taskStepRow(t)}${taskDupRow(t)}${taskCoRow(t)}${taskFacRow(t)}${taskDateRow(t)}${taskSplitRow(t)}${taskJobRow(t)}${taskBodyHtml(t)}${taskMsgBtns(t)}
           </div>
           ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 고치기</button>${canShipCancel(t) ? `<button class="btn btn-sm btn-ship-cx" onclick="shipCancel(${idArg(t.id)})">🚫 출고 취소</button>` : ""}<button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
@@ -4601,19 +4624,17 @@
       document.getElementById("home-merged").textContent = merged.length + "건";
       document.getElementById("home-archive").textContent = archiveLogs.length + (CLOUD() && Store.hasOlder ? "건+" : "건");
       document.getElementById("home-version").textContent = "v" + APP_VERSION;
-      {   // v1.43 날짜 지난 안 끝난 업무 · 못 맞춘 배차 문자
+      {   // v1.43 날짜 지난 안 끝난 업무
         const late = lateTasks(), lb = document.getElementById("home-late");
         lb.style.display = late.length ? "" : "none";
         if (late.length) { document.getElementById("home-late-t").textContent = `⏰ 날짜 지난 안 끝난 업무 ${late.length}건`; document.getElementById("home-late-list").innerHTML = lateHtml(late); }
-        const lo = document.getElementById("home-loose"); let n = 0; try { n = CLOUD() ? dmList().length : 0; } catch (e) {}
-        lo.style.display = n ? "" : "none"; lo.textContent = `🚚 맞출 배차 문자 ${n}건 — 어느 업무 차인지 골라 주세요 ▶`;
       }
       document.getElementById("home-pending-list").innerHTML = pendingProposals.length
         ? sortWork(pendingProposals, propGK).slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong class="p-head">${propHead(p)}</strong>${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}<div>${fmtSum(p.summary)}</div><div class="muted">${p.date}</div></div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">${approveButtons(p)}<button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button></div></div>`).join("")
         : `<div class="muted">승인 대기 없음</div>`;
       document.getElementById("home-today-list").innerHTML = todays.length
-        ? sortWork(todays, taskGK).map(t => { const dl = taskDetailText(t); return homeRow(`${WG_ICON[taskGK(t).group]} <strong>${t.vendor}</strong> ${t.done ? "<s>" + fmtSum(t.summary) + "</s>" : fmtSum(t.summary)}${dl ? `<div class="home-det">${escText(dl)}</div>` : ""}${t.done ? "" : taskJobRow(t)}`, t.done ? "완료" : ""); }).join("")
+        ? sortWork(todays, taskGK).map(t => { const dl = taskDetailText(t); return homeRow(`${WG_ICON[taskGK(t).group]} <strong>${t.vendor}</strong> ${t.done ? "<s>" + fmtSum(t.summary) + "</s>" : fmtSum(t.summary)}${dl ? `<div class="home-det">${noBr(escText(dl))}</div>` : ""}${t.done ? "" : taskJobRow(t)}`, t.done ? "완료" : ""); }).join("")
         : `<div class="muted">오늘 업무 없음</div>`;
       document.getElementById("home-merged-list").innerHTML = merged.length
         ? merged.slice(0, 2).map(m => homeRow(`<div class="muted">${m.title}</div><strong>${m.finalText}</strong>`)).join("")
@@ -4839,9 +4860,8 @@
       setModePick(c.map(t => t.id), m);
       msgCur.keys.forEach(k => msgEditSet(k, null));
       const re = msgCur.reopen; closeMsgModal(); re();   // 야상·당착이 바뀌면 묶음도 바뀜 → 창을 새로 엶
-      showToast(`${m}으로 다시 만들었습니다`); setTimeout(renderDispatchTodo);
+      showToast(`${m}으로 다시 만들었습니다`);
     }
-    document.getElementById("dtodo-toggle").addEventListener("click", () => { const f = localStorage.getItem("biseo_dtodo_fold") === "1"; prefSet("biseo_dtodo_fold", f ? "0" : "1"); renderDispatchTodo(); });
     document.getElementById("msg-mode-y").addEventListener("click", () => msgPickMode("야상"));
     document.getElementById("msg-mode-d").addEventListener("click", () => msgPickMode("당착"));
     function closeMsgModal() { document.getElementById("msg-modal").classList.remove("open"); msgCur = null; }
@@ -4875,15 +4895,18 @@
       const all = approvedTasks.filter(shipTask).map(msgTask), me = msgTask(x);
       const k = BiseoMsg.loadKey(me);
       const full = k.factory ? all.filter(y => y.id === me.id || (!y.done && y.status === "정상" && (() => { const ky = BiseoMsg.loadKey(y); return ky.day === k.day && ky.factory === k.factory && ky.mode === k.mode; })())) : [me];
-      const grp = BiseoMsg.dispatchGroup(me, all);
+      // v1.43.2 같은 묶음에 이미 보낸 배차가 있으면 아직 안 보낸 것만 '추가'로(없앤 '보낼 배차 문자' 상자에서 하던 일)
+      let ex = null; try { ex = BiseoMsg.pendingDispatch(shipLive(), TODAY, sentDispatch, orgData.factories || []).find(g => g.extra && g.ts.some(t => t.id === id)); } catch (e) {}
+      const grp = ex ? [...ex.ts.filter(t => t.id === id), ...ex.ts.filter(t => t.id !== id)].slice(0, 6) : BiseoMsg.dispatchGroup(me, all);
       const warn = [];
       if (!k.factory) warn.push("출고 공장이 미확인이라 이 업무만 넣었습니다");
-      if (full.length > grp.length) warn.push(`같은 묶음 ${full.length}건 중 ${grp.length}건만 넣었습니다. 나머지는 그 업무에서 다시 누르세요`);
+      if (ex) warn.push(ex.ts.length > 6 ? `${ex.ts.length}건 중 6건만 '추가'로 넣었습니다` : "같은 날 이미 보낸 배차가 있어 안 보낸 것만 '추가'로 만들었습니다");
+      else if (full.length > grp.length) warn.push(`같은 묶음 ${full.length}건 중 ${grp.length}건만 넣었습니다. 나머지는 그 업무에서 다시 누르세요`);
       warn.push("상차시간은 최근 보낸 배차 문자 기준입니다. 차량(25톤·5톤축 등)은 직접 고쳐 주세요");
-      const make = () => BiseoMsg.dispatchText(grp, TODAY, orgData.factories || [], sentDispatch);
+      const make = () => BiseoMsg.dispatchText(grp, TODAY, orgData.factories || [], sentDispatch, !!ex);
       const to = dispatchTo();
       if (k.how === "word") warn.unshift(`도착 시각이 없어 업무 글의 '${k.mode}' 말로 정했습니다`);
-      openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), make(), { key: "d:" + id, keys: ["d:" + id], make, smsTo: to && to.num, modeTs: grp, reopen: () => openDispatchMsg(id) });
+      openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), make(), { key: "d:" + id + (ex ? "|추가" : ""), keys: ["d:" + id + (ex ? "|추가" : "")], make, smsTo: to && to.num, modeTs: grp, reopen: () => openDispatchMsg(id) });
     }
     // ---- v1.30 입차 문자 · 보낼 배차 문자 · 배차 받는 번호 ----
     let carMsgs = [], contacts = [], propCars = {}, carMatch = null;
@@ -4965,11 +4988,15 @@
       try { prefSet(DTO_KEY, JSON.stringify({ name: DTO_WORD, num })); } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return; }
       renderDtoSetting(); showToast("저장했습니다");
     }
-    // v1.33 맞출 배차 문자(최근 2일 전진물류 차량, 붙은 차·숨긴 것 빼고)
+    // v1.43.2 '맞출 배차 문자' 상자는 없앰(준 12/23: 업무의 [차량 붙이기]와 중복). 예전에 숨긴 문자는 변경 안내·알림에서만 뺌
     const DM_HIDE = "biseo_dmatch_hide";
     function dmHidden() { try { const a = JSON.parse(localStorage.getItem(DM_HIDE) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
     function dmSetHidden(list) { try { prefSet(DM_HIDE, JSON.stringify(list.slice(-100))); return true; } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return false; } }
-    let dmItems = [], dmHid = [], dmShowHidden = false;
+    function dmHide(key) {   // '차량 변경' 안내에서 [이 업무 아님]
+      if (!dmSetHidden([...dmHidden().filter(k => k !== key), key])) return;
+      renderWorkList(); showToast("이 안내를 뺐습니다. 문자는 [🚚 차량 붙이기]·보관함에 그대로 있습니다", { label: "되돌리기", ms: 6000, run: () => dmUnhide(key) });
+    }
+    function dmUnhide(key) { if (!dmSetHidden(dmHidden().filter(k => k !== key))) return; renderWorkList(); }
     /** v1.42 최근 3일 전진물류 차량 전부(최신 먼저): 붙은 업무·숨김·차량 변경 표시 */
     function carItems() {
       const hid = new Set(dmHidden()), out = [], seen = new Set();
@@ -4982,75 +5009,30 @@
       return out.sort((a, b) => String(b.m.at).localeCompare(String(a.m.at)));
     }
     function carTitle(it) { return `🚛 ${it.c.plate} ${it.c.name || ""}${it.c.tons ? ` ${it.c.tons}톤` : ""} · ${[...it.c.gu, ...it.c.dong].join(" ") || "하차지 없음"}${it.c.day ? ` · ${it.c.day.slice(5).replace("-", "/")} 착` : ""} (${hm(it.m.at)})`; }
-    function dmList(hiddenOnly) {
-      const live = shipLive().filter(t => t.status === "정상");   // v1.33.1 완료 체크된 출고도 후보
-      const usedCars = approvedTasks.filter(t => t.dispatch && t.dispatch.state !== "떼기").flatMap(t => [t.dispatch, ...(t.dispatch.cars || [])]).filter(c => c.plate);
-      const used = new Set(usedCars.map(c => c.msg_id + "|" + c.plate));
-      // v1.33.1 같은 차량번호가 이미 붙은 것: 그 문자 시각 앞뒤 36시간 안일 때만 같은 배차로 봄(단골 차는 날마다 다시 옴)
-      const usedNear = (plate, at) => usedCars.some(c => c.plate === plate && Math.abs(Date.parse(c.msg_at || 0) - Date.parse(at || 0)) <= 36 * 3600000);
-      const hid = new Set(dmHidden()), out = [];
-      (carMsgs || []).filter(m => m.jj && m.date >= addDaysW(TODAY, -1)).forEach(m => {
-        let cars = []; try { cars = BiseoMsg.parseCars(m.body, m.date, orgData.factories || []).filter(c => !c.cancel); } catch (e) {}
-        cars.forEach(c => {
-          const key = m.id + "|" + c.plate;
-          if (used.has(key) || usedNear(c.plate, m.at) || hid.has(key) !== !!hiddenOnly) return;
-          const from = m.date > TODAY ? m.date : TODAY;   // v1.41 지난 상차 업무는 후보에서 뺌(상차일 ≥ 문자 날짜·오늘 중 늦은 날)
-          const cands = live.filter(t => { const k = BiseoMsg.loadKey(t); return k.day && k.day >= from && k.day >= m.date && k.day <= addDaysW(m.date, 3); })
-            .map(t => ({ t, s: BiseoMsg.carScore(c, t) })).filter(x => x.s > -99)
-            .sort((a, b) => b.s - a.s || tonHitW(c, a.t) - tonHitW(c, b.t)).slice(0, 6);   // v1.33.2 같은 점수면 차 톤 = 제품 톤 먼저
-          if (!cands.length && m.date < TODAY && !hiddenOnly) return;   // v1.41 어제 문자인데 오늘 이후 맞출 업무가 없음 = 지난 배차 문자
-          out.push({ key, m, c, cands });
-        });
-      });
-      return hiddenOnly ? out : out.slice(0, 8);
+    /** v1.43.2 배차 문자 알림을 누르면: 붙은 업무로, 없으면 가장 맞는 출고 업무로(그 업무의 [차량 붙이기]에서 고름) */
+    function goCarMsg(id) {
+      const its = carItems().filter(x => x.m.id.toLowerCase() === id);
+      if (!its.length && !(carMsgs || []).some(m => m.jj && m.id.toLowerCase() === id)) return false;
+      const it = its.find(x => !x.usedBy) || its[0], used = it && approvedTasks.find(t => t.id === it.usedBy);
+      let to = used;
+      if (it && !used) {
+        const from = it.m.date > TODAY ? it.m.date : TODAY, last = addDaysW(it.m.date, 3);
+        const c = shipLive().filter(t => t.status === "정상").map(t => ({ t, day: BiseoMsg.loadKey(t).day, s: BiseoMsg.carScore(it.c, t) }))
+          .filter(x => x.s > -99 && x.day && x.day >= from && x.day <= last).map(x => ({ ...x, o: approvedTasks.find(y => y.id === x.t.id) }))
+          .filter(x => x.o && !dispCars(x.o).length).sort((a, b) => b.s - a.s || tonHitW(it.c, a.t) - tonHitW(it.c, b.t))[0];
+        to = c && c.o;
+      }
+      workSrc = []; workCat = []; prefSet("biseo-work-src", "all"); prefSet("biseo-work-cat", "all");
+      if (to) { selectedDate = to.date; dayPick = null; calYear = +to.date.slice(0, 4); calMonth = +to.date.slice(5, 7) - 1; }
+      setWorkPeriod("today"); renderCalendar(); renderWorkList();
+      if (to) linkFlash(document.getElementById("trow-" + to.id));
+      const car = it ? [it.c.plate, it.c.name].filter(Boolean).join(" ") : "";
+      showToast(used ? `${car} 차는 이 업무에 붙어 있습니다` : !it ? "차량번호가 없는 배차 문자입니다. 글은 보관함에서 볼 수 있습니다"
+        : to ? `${car} 문자입니다. 맞는 업무에서 [🚚 차량 붙이기]를 눌러 고르세요` : `${car} 문자에 맞는 출고 업무를 못 찾았습니다. 맞는 업무에서 [🚚 차량 붙이기]를 눌러 주세요`);
+      return true;
     }
     function tonHitW(c, t) { const m = /(\d+(?:\.\d+)?)\s*톤/.exec(String(((t.details || {}).product) || "")); return c.tons && m && +m[1] === +c.tons ? 0 : 1; }
     function addDaysW(d, n) { const t = Date.parse(d + "T00:00:00Z"); if (!Number.isFinite(t)) return ""; return new Date(t + n * 86400000).toISOString().slice(0, 10); }
-    function renderDispMatch() {
-      const card = document.getElementById("dmatch-card"), box = document.getElementById("dmatch-list"); if (!card || !box) return;
-      dmItems = CLOUD() ? dmList() : []; dmHid = CLOUD() ? dmList(true) : [];
-      card.style.display = dmItems.length || dmHid.length ? "" : "none";
-      document.getElementById("dmatch-help").style.display = dmItems.length ? "" : "none";
-      document.getElementById("dmatch-cnt").textContent = dmItems.length;
-      box.textContent = "";
-      dmItems.forEach((it, i) => {
-        const row = document.createElement("div"); row.className = "dmatch-row"; row.style.cssText = "margin-top:8px;padding:6px 8px;border-radius:10px;background:rgba(0,0,0,.03);";
-        const head = document.createElement("div"); head.style.fontSize = "13px";
-        head.textContent = carTitle(it) + (BiseoMsg.isCarChange(it.m.body) ? " · 🔁 차량 변경" : "");
-        row.appendChild(head);
-        const line = document.createElement("div"); line.className = "btn-row"; line.style.cssText = "flex-wrap:wrap;margin-top:4px;";
-        const sel = document.createElement("select"); sel.className = "input"; sel.style.cssText = "flex:1;min-width:180px;";
-        sel.add(new Option(it.cands.length ? "업무 고르기" : "맞는 출고 업무 없음", ""));
-        it.cands.forEach(x => { const d = x.t.details || {}; sel.add(new Option(`${x.t.date.slice(5).replace("-", "/")} ${(d.dest || "").split(/\s+/).slice(0, 3).join(" ") || "하차지 미확인"} ${d.product || ""}`.slice(0, 60) + (x.t.done ? " (완료 체크)" : ""), x.t.id)); });
-        const b = document.createElement("button"); b.className = "btn btn-sm btn-primary"; b.textContent = "붙이기"; b.addEventListener("click", () => attachDispatch(i, sel.value));
-        const h = document.createElement("button"); h.className = "btn btn-sm"; h.textContent = "숨기기"; h.addEventListener("click", () => dmHide(it.key));
-        line.append(sel, b, h); row.appendChild(line); box.appendChild(row);
-      });
-      // v1.42 숨긴 것 다시 꺼내기
-      if (!dmHid.length) { dmShowHidden = false; return; }
-      const tg = document.createElement("button"); tg.type = "button"; tg.className = "btn btn-sm dmatch-hidden-toggle"; tg.style.marginTop = "8px";
-      tg.textContent = dmShowHidden ? "숨긴 배차 문자 접기" : `숨긴 배차 문자 ${dmHid.length}건 보기`;
-      tg.addEventListener("click", () => { dmShowHidden = !dmShowHidden; renderDispMatch(); }); box.appendChild(tg);
-      if (!dmShowHidden) return;
-      dmHid.forEach(it => {
-        const row = document.createElement("div"); row.className = "dmatch-hidden-row";
-        const tx = document.createElement("span"); tx.textContent = carTitle(it);
-        const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-sm"; b.textContent = "다시 꺼내기"; b.addEventListener("click", () => dmUnhide(it.key));
-        row.append(tx, b); box.appendChild(row);
-      });
-      const nt = document.createElement("div"); nt.className = "muted"; nt.style.fontSize = "12px"; nt.textContent = "숨기기는 폰과 컴퓨터에 같이 적용됩니다. 문자 원문은 지워지지 않습니다."; box.appendChild(nt);
-    }
-    function dmHide(key) {
-      if (!dmSetHidden([...dmHidden().filter(k => k !== key), key])) return;
-      renderDispMatch(); renderWorkList();
-      showToast("숨겼습니다. 아래 '숨긴 배차 문자'에서 다시 꺼낼 수 있습니다", { label: "되돌리기", ms: 6000, run: () => dmUnhide(key) });
-    }
-    function dmUnhide(key) { if (!dmSetHidden(dmHidden().filter(k => k !== key))) return; renderDispMatch(); renderWorkList(); showToast("다시 꺼냈습니다"); }
-    function attachDispatch(i, tid) {
-      const it = dmItems[i]; if (!it) return;
-      if (!tid) { showToast("붙일 업무를 골라 주세요"); return; }
-      return attachCar(tid, it.key);
-    }
     /** v1.42 업무에 차 붙이기(목록의 문자 차량). 다른 업무에 붙은 차는 4초 안 두 번 */
     async function attachCar(tid, key) {
       const it = carItems().find(x => x.key === key); if (!it) { showToast("그 문자를 다시 찾지 못했습니다"); return false; }
@@ -5129,7 +5111,7 @@
         const tx = document.createElement("div"); tx.className = "car-tx";
         const h = document.createElement("div"); h.style.fontWeight = "700"; h.textContent = carTitle(it); tx.appendChild(h);
         const o = it.usedBy && approvedTasks.find(x => x.id === it.usedBy);
-        const tags = [sc >= 3 ? "✅ 이 업무와 맞음" : "", it.change ? "🔁 차량 변경 문자" : "", it.usedBy === id ? "이 업무에 붙어 있음" : o ? `다른 업무에 붙음: ${o.date.slice(5).replace("-", "/")} ${((o.rawDetails || {}).dest || "").split(/\s+/).slice(0, 3).join(" ")}` : "", it.hidden ? "숨긴 문자" : ""].filter(Boolean);
+        const tags = [sc >= 3 ? "✅ 이 업무와 맞음" : "", it.change ? "🔁 차량 변경 문자" : "", it.usedBy === id ? "이 업무에 붙어 있음" : o ? `다른 업무에 붙음: ${o.date.slice(5).replace("-", "/")} ${((o.rawDetails || {}).dest || "").split(/\s+/).slice(0, 3).join(" ")}` : ""].filter(Boolean);
         if (tags.length) { const g = document.createElement("div"); g.className = "muted"; g.style.fontSize = "13px"; g.textContent = tags.join(" · "); tx.appendChild(g); }
         row.appendChild(tx);
         if (it.usedBy !== id) { const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-sm btn-primary"; b.textContent = dispCars(t).length ? "이 차로" : "붙이기"; b.addEventListener("click", async () => { if (await attachCar(id, it.key)) closeCarPick(); }); row.appendChild(b); }
@@ -5146,90 +5128,6 @@
       const ph = v("car-phone").replace(/\D/g, ""); if (ph && !/^0\d{8,10}$/.test(ph)) { showToast("전화번호를 확인해 주세요"); return; }
       if (carEditIdx >= 0) { if (await saveCarEdit(id, carEditIdx, { plate: m[0].replace(/\s+/g, ""), name: v("car-name").slice(0, 20), phone: ph ? BiseoMsg.phoneFmt(ph) : "" })) closeCarPick(); return; }
       if (await saveCar(id, { plate: m[0].replace(/\s+/g, ""), name: v("car-name").slice(0, 20), phone: ph ? BiseoMsg.phoneFmt(ph) : "", tons: "", msg_id: "", msg_at: new Date().toISOString() }, "")) closeCarPick();
-    }
-    // ---- v1.41 보낼 배차 문자 [✕ 빼기]: 목록에서만 뺌(업무 그대로). 이 기기 localStorage {id, day} 300개, 지난 상차일은 자동 정리 ----
-    const DT_HIDE = "biseo_dtodo_hide";
-    let dtShowHidden = false;
-    function dtHidden() {
-      let a = []; try { a = JSON.parse(localStorage.getItem(DT_HIDE) || "[]"); } catch (e) {}
-      if (!Array.isArray(a)) a = [];
-      const keep = a.filter(x => x && typeof x.id === "string" && typeof x.day === "string" && x.day >= TODAY).slice(-300);
-      if (keep.length !== a.length) { try { localStorage.setItem(DT_HIDE, JSON.stringify(keep)); } catch (e) {} }
-      return keep;
-    }
-    function dtSetHidden(list) { try { prefSet(DT_HIDE, JSON.stringify(list.slice(-300))); return true; } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return false; } }
-    function dtLive() { const h = new Set(dtHidden().map(x => x.id)); return shipLive().filter(t => !h.has(t.id)); }
-    function dtHideGroup(key, btn) {
-      const g = BiseoMsg.pendingDispatch(dtLive(), TODAY, sentDispatch, orgData.factories || []).find(x => x.key === key); if (!g) return;
-      if (!confirmTwice("dth-" + key, `한 번 더 누르면 이 ${g.ts.length}건을 보낼 배차 문자 목록에서 뺍니다(업무는 그대로)`)) return;
-      const add = g.ts.map(t => ({ id: t.id, day: BiseoMsg.loadKey(t).day || TODAY })), ids = add.map(x => x.id);
-      if (!dtSetHidden([...dtHidden().filter(x => !ids.includes(x.id)), ...add])) return;
-      renderDispatchTodo();
-      showToast(`보낼 배차 문자에서 ${ids.length}건 뺐습니다(업무는 그대로)`, { label: "되돌리기", ms: 5000, run: () => { dtSetHidden(dtHidden().filter(x => !ids.includes(x.id))); renderDispatchTodo(); showToast("되돌렸습니다"); } });
-    }
-    function dtUnhide(ids) { dtSetHidden(dtHidden().filter(x => !ids.includes(x.id))); renderDispatchTodo(); showToast("보낼 배차 문자에 다시 넣었습니다"); }
-    function renderDispatchTodo() {
-      const card = document.getElementById("dtodo-card"), box = document.getElementById("dtodo-list"); if (!card || !box) return;
-      let gs = []; try { gs = BiseoMsg.pendingDispatch(dtLive(), TODAY, sentDispatch, orgData.factories || []); } catch (e) {}
-      let hg = []; try { const h = new Set(dtHidden().map(x => x.id)); hg = h.size ? BiseoMsg.pendingDispatch(shipLive().filter(t => h.has(t.id)), TODAY, sentDispatch, orgData.factories || []) : []; } catch (e) {}
-      let sk = []; try { sk = BiseoMsg.skippedDispatch(shipLive(), TODAY); } catch (e) {}
-      card.style.display = CLOUD() && (gs.length || sk.length || hg.length) ? "" : "none";
-      document.getElementById("dtodo-cnt").textContent = gs.reduce((n, g) => n + g.ts.length, 0);
-      const folded = localStorage.getItem("biseo_dtodo_fold") === "1";
-      document.getElementById("dtodo-body").style.display = folded ? "none" : "";
-      document.getElementById("dtodo-toggle").textContent = folded ? "펼치기" : "접기";
-      box.textContent = "";
-      gs.slice(0, 8).forEach(g => {
-        const [day, fac, mode] = g.key.split("|");
-        const fl = BiseoMsg.factoryLabel(fac, orgData.factories || []);
-        const b = document.createElement("button"); b.className = "btn btn-sm"; b.style.cssText = "display:block;width:100%;text-align:left;margin-top:6px;white-space:normal;";
-        b.textContent = `🚚 ${day.slice(5).replace("-", "/")} ${fl.short} ${g.extra ? "추가 " : ""}${mode || "야상·당착?"} ${g.ts.length}건 · ${g.ts.slice(0, 3).map(t => (t.details.dest || "").split(/\s+/).slice(0, 2).join(" ") || "하차지 미확인").join(", ")}`;
-        b.addEventListener("click", () => openDispatchTodo(g.key));
-        const row = document.createElement("div"); row.className = "dtodo-row"; row.style.cssText = "display:flex;gap:6px;align-items:stretch;";
-        b.style.flex = "1"; b.style.width = "auto";
-        const x = document.createElement("button"); x.className = "btn btn-sm dtodo-hide"; x.type = "button"; x.textContent = "✕ 빼기"; x.style.cssText = "margin-top:6px;white-space:nowrap;"; x.dataset.key = g.key;
-        x.addEventListener("click", () => dtHideGroup(g.key, x));
-        row.append(b, x); box.appendChild(row);
-      });
-      // v1.41 뺀 것 다시 보기
-      if (hg.length) {
-        const n = hg.reduce((a, g) => a + g.ts.length, 0);
-        const t = document.createElement("button"); t.className = "btn btn-sm dtodo-hidden-toggle"; t.type = "button"; t.style.cssText = "margin-top:8px;";
-        t.textContent = dtShowHidden ? `뺀 ${n}건 닫기` : `뺀 ${n}건 다시 보기`;
-        t.addEventListener("click", () => { dtShowHidden = !dtShowHidden; renderDispatchTodo(); });
-        box.appendChild(t);
-        if (dtShowHidden) hg.forEach(g => {
-          const [day, fac, mode] = g.key.split("|"); const fl = BiseoMsg.factoryLabel(fac, orgData.factories || []);
-          const r = document.createElement("div"); r.className = "muted dtodo-hidden-row"; r.style.cssText = "display:flex;gap:6px;align-items:center;margin-top:4px;font-size:13px;";
-          const sp = document.createElement("span"); sp.style.flex = "1"; sp.textContent = `${day.slice(5).replace("-", "/")} ${fl.short} ${mode || ""} ${g.ts.length}건 · ${g.ts.slice(0, 2).map(t => (t.details.dest || "").split(/\s+/).slice(0, 2).join(" ")).join(", ")}`;
-          const ub = document.createElement("button"); ub.className = "btn btn-sm"; ub.type = "button"; ub.textContent = "다시 넣기"; ub.addEventListener("click", () => dtUnhide(g.ts.map(t => t.id)));
-          r.append(sp, ub); box.appendChild(r);
-        });
-      }
-      // v1.30.2 계획 물량으로 보여 뺀 업무: 숨기지 않고 이유와 함께 보여 줌, 눌러서 그래도 만들 수 있음
-      if (sk.length) {
-        const h = document.createElement("div"); h.className = "muted"; h.id = "dtodo-skip"; h.style.cssText = "font-size:12px;margin-top:8px;";
-        h.textContent = `ℹ️ 계획 물량으로 보여 뺀 업무 ${sk.length}건 (실제 배차면 눌러서 만들기)`; box.appendChild(h);
-        sk.slice(0, 5).forEach(({ t, why }) => {
-          const b = document.createElement("button"); b.className = "btn btn-sm dtodo-skip-item"; b.style.cssText = "display:block;width:100%;text-align:left;margin-top:4px;white-space:normal;opacity:.75;";
-          const k = BiseoMsg.loadKey(t);
-          b.textContent = `📝 ${k.day.slice(5).replace("-", "/")} ${String(t.content || t.details.product || "").replace(/\s+/g, " ").slice(0, 40)} · ${why}`;
-          b.addEventListener("click", () => openDispatchMsg(t.id));
-          box.appendChild(b);
-        });
-      }
-    }
-    function openDispatchTodo(key) {
-      const g = BiseoMsg.pendingDispatch(dtLive(), TODAY, sentDispatch, orgData.factories || []).find(x => x.key === key);
-      if (!g) { showToast("이미 보낸 것으로 보입니다"); renderDispatchTodo(); return; }
-      const ts = g.ts.slice(0, 6), to = dispatchTo();
-      const warn = ["상차시간은 최근 보낸 배차 문자 기준입니다. 차량(25톤·5톤축 등)은 직접 고쳐 주세요"];
-      if (g.ts.length > 6) warn.unshift(`${g.ts.length}건 중 6건만 넣었습니다`);
-      if (g.extra) warn.unshift("같은 날 이미 보낸 배차가 있어 '추가'로 만들었습니다");
-      const make = () => BiseoMsg.dispatchText(ts, TODAY, orgData.factories || [], sentDispatch, g.extra);
-      const k = "b:" + key + (g.extra ? "|추가" : "");
-      const k0 = BiseoMsg.loadKey(ts[0]); if (k0.how === "word") warn.unshift(`도착 시각이 없어 업무 글의 '${k0.mode}' 말로 정했습니다`);
-      openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), make(), { key: k, keys: [k], make, smsTo: to && to.num, modeTs: ts, reopen: () => { const id0 = ts[0].id, ng = BiseoMsg.pendingDispatch(dtLive(), TODAY, sentDispatch, orgData.factories || []).find(x => x.ts.some(t => t.id === id0)); if (ng) openDispatchTodo(ng.key); } });
     }
     // 알림 링크(#p=)로 차량 정보 카드가 열리면 입차 문자 창을 한 번만 자동으로
     function ipchaAuto(pid) {
@@ -5816,6 +5714,7 @@
       const now = document.getElementById("workroom-now"), inp = document.getElementById("workroom-input");
       if (now) now.innerHTML = workRoom ? `지금 설정: <strong>${Store.esc(workRoom)}</strong>` : "지금 설정: 없음 (모든 방)";
       if (inp && document.activeElement !== inp) inp.value = workRoom;
+      if (ctData && workPeriod === "contacts" && !ctDirty.size) renderContacts();   // v1.44 따로 된 칸 이름
     }
     async function saveWorkRoom(clear) {
       const v = clear ? "" : document.getElementById("workroom-input").value.trim();

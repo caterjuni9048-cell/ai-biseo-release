@@ -1678,7 +1678,7 @@
         const convId = x.source === "kakao" ? normRoom(x.room || raw) : (raw.replace(/\D/g, "") || raw);
         return {
           id: x.id, source: x.source, ch: src(x.source)[0], icon: src(x.source)[1], time: kst(x.sent_at).time, ms: Date.parse(x.sent_at) || 0,
-          who: esc(who), conv: x.source + "|" + (x.outgoing ? "o" : "i") + "|" + convId, outgoing: !!x.outgoing,
+          who: esc(who), conv: x.source + "|" + (x.outgoing ? "o" : "i") + "|" + convId, outgoing: !!x.outgoing, roomKey: x.source === "kakao" ? normRoom(x.room || "") : "",
           pkey: contactKey(x.source, raw, x.room, x.outgoing, x.id), peer: esc(peer),   // v1.37 연락 정리 사람 열쇠(글로만)
           dur: esc(x.dur || ""), line: esc(x.line || ""), lineAi: !!x.line_ai, biz: x.biz === true ? true : x.biz === false ? false : null,
           state: STATES.includes(x.state) ? x.state : "기록", body: esc(x.body || ""),
