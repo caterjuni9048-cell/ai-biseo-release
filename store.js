@@ -683,13 +683,20 @@
     const co = String((details && details.company) || "").trim();
     return co && !factoryOfName(co, org) ? co : "미확인";
   }
+  /** v1.46 배차 표시를 쓸지: 종류가 생산·입고면 안 씀. 서버 isDispTag와 같음 */
+  const NO_DISP = ["생산", "원료입고", "액상입고", "지대입고"];
+  function dispTag(tag, category) { return tag === "배차" && !NO_DISP.includes(category) ? "배차" : null; }
+  /** v1.46 배차가 아닌 글의 앞·①② 뒤 "배차:" 떼기. 서버 stripDisp와 같음 */
+  function stripDisp(s) { return String(s == null ? "" : s).replace(/(^\s*|[①-⑨]\s*|변경:\s*)배차\s*[:：]\s*/g, "$1"); }
+  // 생산·입고 글에서만 "배차:"를 뗌
+  function catText(s, category) { return NO_DISP.includes(category) ? stripDisp(s) : String(s == null ? "" : s); }
   /** v1.42 도착지 열쇠: 도로명+번호 또는 동+번지. 없으면 "" */
   function destKey(dest) {
     const s = String(dest || "").replace(/\([^)]*\)/g, " ");
     const a = /([가-힣][가-힣0-9]*(?:로|길))\s*(\d+(?:-\d+)?)(?!\d*\s*(?:길|로|층|호))/.exec(s) || /([가-힣]+동)\s*(\d+-\d+)/.exec(s);
     return a ? a[1] + a[2] : "";
   }
-  window.BiseoMsg = { factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines, spacePlaces, sameShip, dupLoser };
+  window.BiseoMsg = { dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines, spacePlaces, sameShip, dupLoser };
   // v1.35 출고 3단계 확인 칸(①②만, 모양 검사)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
@@ -754,8 +761,8 @@
     const liveTasks = (d.tasks || []).filter(t => t.status === "정상" && !t.hidden_at);
     const taskById = {}; liveTasks.forEach(t => { taskById[t.id] = t; });
     const vnorm = v => String(v || "").replace(/\([^)]*\)/g, "").replace(/[^0-9A-Za-z가-힣]/g, "").toLowerCase();
-    const orgRaw = (d.settings && d.settings.org) || {}, shipV = t => window.BiseoMsg.shipVendor(t.vendor, t.details, t.category, t.tag, orgRaw);   // v1.42 공장은 거래처로 안 보임(DB 값은 그대로)
-    const tgt = t => ({ id: t.id, date: day(t.task_date), vendor: esc(shipV(t)), summary: esc(t.content), done: !!t.done,
+    const orgRaw = (d.settings && d.settings.org) || {}, shipV = t => window.BiseoMsg.shipVendor(t.vendor, t.details, t.category, dispTag(t.tag, t.category), orgRaw), ct = (t, k) => catText(t[k], t.category);   // v1.42 공장은 거래처로 안 보임(DB 값은 그대로)
+    const tgt = t => ({ id: t.id, date: day(t.task_date), vendor: esc(shipV(t)), summary: esc(ct(t, "content")), done: !!t.done,
       category: catOk(t.category) ? t.category : null, direct: (t.origin || "자동") === "직접" });
     const targetOf = p => (p.case_id && caseTarget[p.case_id]) ? tgt(caseTarget[p.case_id])
       : (p.ref_task_id && taskById[p.ref_task_id]) ? tgt(taskById[p.ref_task_id]) : null;
@@ -763,7 +770,7 @@
       const vn = vnorm(shipV(p));
       if (!vn || vn === "미확인" || !p.target_date) return [];
       return liveTasks.filter(t => t.task_date === p.target_date && vnorm(shipV(t)) === vn && (!target || t.id !== target.id))
-        .slice(0, 2).map(t => ({ date: day(t.task_date), vendor: esc(t.vendor || ""), summary: esc(String(t.content || "").slice(0, 40)), direct: (t.origin || "자동") === "직접" }));
+        .slice(0, 2).map(t => ({ date: day(t.task_date), vendor: esc(t.vendor || ""), summary: esc(ct(t, "content").slice(0, 40)), direct: (t.origin || "자동") === "직접" }));
     };
     // v1.18.1 카톡 방: 카드 원문(첫 메시지)의 방 이름. 단톡방 = "방이름", 1:1 = "1:1" (받은 카톡만, 원문이 최근 500개 안에 있을 때)
     const rawById = {}; (d.raw_messages || []).forEach(m => { rawById[m.id] = m; });
@@ -798,18 +805,18 @@
     out.propOrigins = props.filter(p => Array.isArray(p.origin_ids) && p.origin_ids.length).map(p => ({ id: String(p.id), status: p.status, vendor: String(p.vendor || ""), ids: p.origin_ids.map(String) }));
     out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(p => ({
       room: roomOf(p), srcName: src(p.source)[0], srcIcon: src(p.source)[1], ...(pi => ({ person: pi.person, sentByMe: pi.out }))(personInfo(p)),
-      id: p.id, channel: p.tag === "배차" ? "배차" : src(p.source)[0], icon: p.tag === "배차" ? "🚚" : src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
-      vendor: esc(shipV(p) || "미확인"), summary: esc(p.summary), date: day(p.target_date),
+      id: p.id, channel: dispTag(p.tag, p.category) || src(p.source)[0], icon: dispTag(p.tag, p.category) ? "🚚" : src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
+      vendor: esc(shipV(p) || "미확인"), summary: esc(ct(p, "summary")), date: day(p.target_date),
       title: typeof p.title === "string" ? esc(p.title.slice(0, 40)) : "",   // v1.18 에이닷식 한 줄 제목
-      origin: esc(p.origin_text || "원문 없음"), raw: { vendor: shipV(p), summary: p.summary, date: day(p.target_date) },
+      origin: esc(p.origin_text || "원문 없음"), raw: { vendor: shipV(p), summary: ct(p, "summary"), date: day(p.target_date) },
       unsure: p.status === "미확인",
       carIds: (Array.isArray(p.origin_ids) ? p.origin_ids : []).map(String).filter(id => carIdSet.has(id)),   // v1.30 차량 정보 글(입차 문자)
       isChange: !!(p.case_id && caseHasTask.has(p.case_id)) || !!(p.ref_task_id && taskById[p.ref_task_id]),
       category: catOk(p.category) ? p.category : null,   // v1.7.1: AI가 정한 종류(없으면 null)
-      tag: p.tag === "배차" ? "배차" : null,   // v1.7.2 항상 등록할 보낸 사람(배차)
+      tag: dispTag(p.tag, p.category),   // v1.7.2 항상 등록할 보낸 사람(배차)
       details: detEsc(p.details),   // v1.12 업무 칸
       rawFactory: detRaw(p.details).factory || "",   // v1.25 승인 대기 출고 공장(비교·선택용 원래 값)
-      rawDetails: detRaw(p.details), rawSummary: String(p.summary || ""),   // v1.26 공장 추천용(화면에 직접 안 씀)
+      rawDetails: detRaw(p.details), rawSummary: ct(p, "summary"),   // v1.26 공장 추천용(화면에 직접 안 씀)
       target: targetOf(p),
       sameDay: sameDayOf(p, targetOf(p)),
       caseTitle: p.case_id && caseById[p.case_id] ? esc(caseById[p.case_id].title) : "",
@@ -818,7 +825,7 @@
     }));
     out.rejectedItems = props.filter(p => p.status === "거절" || p.status === "연락정리").map(p => ({
       id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], vendor: esc(p.vendor || "미확인"), routed: p.status === "연락정리",   // v1.39 연락 정리로 넘김
-      summary: esc(p.summary) + (p.status === "연락정리" ? " (연락 정리로 넘김)" : " (거절됨)"), date: day(p.target_date) || kst(p.updated_at).date, origin: esc(p.origin_text || "")
+      summary: esc(ct(p, "summary")) + (p.status === "연락정리" ? " (연락 정리로 넘김)" : " (거절됨)"), date: day(p.target_date) || kst(p.updated_at).date, origin: esc(p.origin_text || "")
     }));
     // v1.39 인수자 → 회사 기억(DB 043, 글은 화면에서 escape)
     out.coPeople = (Array.isArray(d.settings && d.settings.co_people) ? d.settings.co_people : []).filter(x => x && typeof x.name === "string" && typeof x.company === "string");
@@ -833,10 +840,10 @@
         .map(st => { const k = kst(st.at); return { icon: src(st.ch)[1], ch: src(st.ch)[0], when: esc(k.date.slice(5).replace("-", "/") + " " + k.time), text: esc(String(st.text || "").slice(0, 60)) }; });
     };
     out.approvedTasks = (d.tasks || []).map(t => ({
-      id: t.id, vendor: esc(shipV(t)), summary: esc(t.content), date: day(t.task_date), done: t.done, status: t.status,
+      id: t.id, vendor: esc(shipV(t)), summary: esc(ct(t, "content")), date: day(t.task_date), done: t.done, status: t.status,
       cancelKind: t.cancel_kind === "출고" ? "출고" : "", cancelReason: esc(t.cancel_reason || ""),   // v1.40 출고 취소
       proposalId: t.proposal_id, rawVendor: shipV(t), rawContent: t.content || "", rawCategory: t.category || "기타", auto: !!t.auto,   // v1.9.6 고치기 창용 원래 값
-      origin: t.origin || (t.proposal_id ? "자동" : "직접"), source: t.source || "direct", category: t.category || "기타", tag: t.tag === "배차" ? "배차" : null,   // v1.5 / v1.7.2 tag
+      origin: t.origin || (t.proposal_id ? "자동" : "직접"), source: t.source || "direct", category: t.category || "기타", tag: dispTag(t.tag, t.category),   // v1.5 / v1.7.2 tag
       details: detEsc(t.details), rawDetails: detRaw(t.details), detailsDone: t.details != null,   // v1.12 칸 (null = 아직 안 나눔)
       memo: memoOf(t),   // v1.26 진행 메모: 업무가 나온 묶음에 등록 뒤 붙은 단계(업무는 안 바뀜)
       time: t.task_time ? String(t.task_time).slice(0, 5) : "", callState: t.call_state || null, callSeen: !!t.call_seen_at,   // v1.27 비서 전화

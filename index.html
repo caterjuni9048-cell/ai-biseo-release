@@ -1641,8 +1641,8 @@
         </div>
 
         <div class="card cloud-only block" id="senders-card">
-          <div class="card-title">🚚 항상 등록할 보낸 사람 (배차)</div>
-          <div class="muted">여기 있는 보낸 사람의 문자·채팅은 AI가 업무가 아니라고 봐도 항상 승인 대기에 🚚 배차로 올라옵니다. 이름(연락처에 저장된 이름 일부) 또는 전화번호로 넣으세요. 일반 문자는 번호로 들어오므로 번호도 함께 넣는 것이 좋습니다.</div>
+          <div class="card-title">🚚 항상 등록할 보낸 사람</div>
+          <div class="muted">여기 있는 보낸 사람의 문자·채팅은 AI가 업무가 아니라고 봐도 항상 승인 대기에 올라옵니다. 물류회사는 🚚 배차로, 공장 사람(거래처 이름이 공장 목록에 있는 이름)은 내용대로 생산·출고·입고로 나옵니다. 이름(연락처에 저장된 이름 일부) 또는 전화번호로 넣으세요. 일반 문자는 번호로 들어오므로 번호도 함께 넣는 것이 좋습니다.</div>
           <div id="senders-list" style="margin-top:8px;"></div>
           <div class="btn-row" style="flex-wrap:wrap;">
             <input type="text" id="sender-match" class="input" placeholder="이름 또는 번호" maxlength="40" style="flex:1;min-width:140px;" />
@@ -2130,7 +2130,7 @@
             <div class="muted">같은 일이 바뀐 것이면 [기존 업무 고치기], 다른 일이면 [새 업무로 추가]를 누르세요.${p.target.direct ? " 직접 등록한 업무는 날짜만 바뀌고, 적어 둔 내용은 그대로 두고 아래에 변경 내용이 붙습니다." : ""}</div>
           </div>` : ""}
           ${p.sameDay && p.sameDay.length ? `<div class="same-day-warn">⚠ 같은 날 같은 거래처 업무: ${p.sameDay.map(t => `${t.vendor} · ${t.summary}${t.direct ? " (직접 등록)" : ""}`).join(" / ")}</div>` : ""}
-          ${CLOUD() ? `<div class="cat-pick">종류 ${catPickSelect("pc-" + p.id, propCatValue(p), `setPropCat(${idArg(p.id)}, v)`)}</div>` : ""}
+          ${CLOUD() ? `<div class="cat-pick">종류 ${catPickSelect("pc-" + p.id, propCatShown(p), `setPropCat(${idArg(p.id)}, v)`)}</div>` : ""}
           <div id="p-orig-${p.id}" class="origin-box">${foldedOriginHtml(p.origin)}</div>
           ${p.carIds && p.carIds.length ? `<div class="msg-btns" id="pmsg-${p.id}"><button class="btn btn-sm" onclick="openIpchaMsg('p', ${idArg(p.id)})">🚗 입차 문자 만들기</button></div>`
             : propHeadCat(p) === "출고" ? `<div class="msg-btns" id="pmsg-${p.id}"><button class="btn btn-sm" onclick="openConfirmMsg('p', ${idArg(p.id)})">✉️ 출고 발주 확인 문자</button></div>` : ""}
@@ -2207,9 +2207,23 @@
       return `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'new')">승인</button>`;
     }
     // v1.7.1: 등록할 때 종류 직접 고르기 (자동 = 지금처럼 AI·글자 추정)
+    // v1.46 카드 묶음 제목 = 머리줄·종류 칸과 같은 기준(준이 고른 종류가 있으면 그것)
+    function propGroup(p) {
+      const pick = propCatPick[p.id];
+      if (pick && pick !== "자동") return groupOf(pick, null, "");
+      return groupOf(p.category || (p.target && p.target.category), p.tag, p.raw ? p.raw.summary : p.summary);
+    }
     const propCatPick = {};   // 제안 id → 준이 고른 값 (다시 그려도 유지)
+    function propCatShown(p) { return propCatPick[p.id] || propHeadCat(p) || "자동"; }   // v1.46 종류 칸에 보일 값 = 머리줄·묶음 제목과 같음(저장 값은 아래 propCatValue 그대로)
     function propCatValue(p) { return propCatPick[p.id] || p.category || (p.target && p.target.category) || "자동"; }
-    function setPropCat(id, v) { propCatPick[id] = v; const p = pendingProposals.find(x => x.id === id), el = document.getElementById("phead-" + id); if (p && el) el.innerHTML = propHead(p); if (p) refreshFacRow(p); }   // v1.24 머리줄도 바로, v1.25 출고 공장 줄
+    // v1.46 종류를 바꾸면 카드를 새 묶음으로 옮김(원문 펼친 것·화면 자리 그대로)
+    function setPropCat(id, v) {
+      propCatPick[id] = v; const p = pendingProposals.find(x => x.id === id); if (!p) return;
+      const opened = [...document.querySelectorAll('[id^="p-orig-"].open')].map(e => e.id), y0 = (document.getElementById("pcard-" + id) || {}).offsetTop;
+      renderPending();
+      opened.forEach(o => { const e = document.getElementById(o); if (e) e.classList.add("open"); });
+      const c = document.getElementById("pcard-" + id); if (c && y0 !== undefined && c.offsetTop !== y0) c.scrollIntoView({ block: "center" });
+    }
     // v1.25 승인 대기 출고·배차 카드: 출고 공장 보이기·고르기 (값 = 공장 이름, 미확인 = "")
     const propFacPick = {};   // 제안 id → 준이 고른 공장 이름(raw). 없으면 AI 값
     function facNeeded(p) { const c = propHeadCat(p); return c === "출고" || c === "배차"; }
@@ -2291,7 +2305,7 @@
     function propHeadCat(p) {
       const pick = propCatPick[p.id];
       if (pick && pick !== "자동") return pick;
-      if (p.tag === "배차") return "배차";
+      if (propGroup(p) === "배차") return "배차";
       return p.category || (p.target && p.target.category) || null;
     }
     function propHead(p) {
@@ -3775,7 +3789,7 @@
       syncWorkChips();
       const all = list.length;
       list = list.filter(t => (!workSrc.length || workSrc.includes(t.source || "direct"))
-        && (!workCat.length || workCat.includes(catKey(t.category || "기타")) || (workCat.includes("배차") && isDispatch(t.tag, t.rawContent || t.summary))));   // v1.19 배차 칩 = 종류 배차 + 배차 표시
+        && (!workCat.length || workCat.includes(catKey(t.category || "기타")) || (workCat.includes("배차") && isDispatch(t.tag, t.rawContent || t.summary, t.category))));   // v1.19 배차 칩 = 종류 배차 + 배차 표시
       syncWorkChips(all - list.length);   // v1.41 접힌 거르기 줄에 안 보이는 수
       if (list.length === 0) {
         listEl.innerHTML = `<div class="muted" style="padding:16px 0; text-align:center;">${all ? "고른 칩에 맞는 업무가 없습니다." : "등록된 업무가 없습니다."}</div>` + shipCxHtml(shipCx);
@@ -3877,9 +3891,10 @@
     const WG_ICON = { "생산": "🏭", "출고": "🚚", "입고": "📥", "배차": "🚛", "기타": "📌" };
     const IN_SUB = { "원료입고": 0, "액상입고": 1, "지대입고": 2 };
     function unesc(x) { return String(x || "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&"); }
-    function isDispatch(tag, text) { return tag === "배차" || /^\s*배차\s*[:：]/.test(unesc(text)); }
+    // v1.46 종류가 생산·입고면 배차 표시·"배차:" 글을 안 따름(종류가 먼저)
+    function isDispatch(tag, text, cat) { return cat !== "생산" && !(cat in IN_SUB) && (tag === "배차" || /^\s*배차\s*[:：]/.test(unesc(text))); }
     function groupOf(cat, tag, text) {
-      if (isDispatch(tag, text) || cat === "배차") return "배차";   // v1.19 종류 '배차'도
+      if (isDispatch(tag, text, cat) || cat === "배차") return "배차";   // v1.19 종류 '배차'도
       const c = CATS.includes(cat) ? cat : "기타";
       return c === "생산" ? "생산" : c === "출고" ? "출고" : c in IN_SUB ? "입고" : "기타";
     }
@@ -3916,7 +3931,7 @@
       return 0;
     }
     const taskGK = t => ({ group: groupOf(t.category, t.tag, t.rawContent || t.summary), cat: t.category, date: t.date, arrive: t.details && t.details.arrive, vendor: t.vendor, factory: (t.rawDetails || t.details || {}).factory, id: t.id });
-    const propGK = p => ({ group: groupOf(p.category || (p.target && p.target.category), p.tag, p.raw ? p.raw.summary : p.summary), cat: p.category || (p.target && p.target.category), date: p.date, arrive: p.details && p.details.arrive, vendor: p.vendor, factory: (p.rawDetails || p.details || {}).factory, id: p.id });
+    const propGK = p => ({ group: propGroup(p), cat: propHeadCat(p), date: p.date, arrive: p.details && p.details.arrive, vendor: p.vendor, factory: (p.rawDetails || p.details || {}).factory, id: p.id });
     // v1.31 출고·배차 묶음 안 공장 작은 제목(공장이 2곳 이상이거나 미확인이 섞일 때만)
     function facTitles(g, ts, row) {
       if (g !== "출고" && g !== "배차") return ts.map(row).join("");
