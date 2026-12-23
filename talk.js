@@ -4,7 +4,7 @@
 const Talk = (() => {
   const $ = id => document.getElementById(id);
   const Q_KEY = "biseo_talk_q", IDLE_MS = 120000, WARN_SEC = 1440, MAX_TRY = 3;
-  const GREET = "(통화가 연결됐습니다. 한마디로 인사하고 바로 [일정 확인 - 물어볼 것] 1번을 어느 건인지 짚어 물어보세요. 물어볼 것이 없으면 [알려만 줄 것]을 어느 건인지와 지금 상태로 보고해 주세요. 건수만 말하지 마세요.)";
+  const GREET = "(통화가 연결됐습니다. '준님,' 하고 [시작 브리핑]을 그대로 말한 뒤, 이어서 [일정 확인 - 물어볼 것] 1번을 물어보세요. 물어볼 것이 없으면 브리핑 뒤에 더 확인할 것이 있는지만 물어보세요. 한국어로만 말하세요.)";
   const VOL_KEY = "biseo_talk_vol", NEWS_MS = 60000;
   let S = null;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -35,6 +35,19 @@ const Talk = (() => {
 
   // 여러 건 카드는 건마다 이름이 읽혀야 함("완료로 표시할까요?"만으로는 안 열림)
   const cardRead = c => c.ops ? c.ops.every(o => readOk(c.said, o.it.label.replace(/출고/g, " "))) : readOk(c.said, c.text);
+
+  // ---------- v1.52 새벽(0~4시대, 한국 시간)의 "내일": 어느 날인지 준에게 묻기 전엔 처리 안 함 ----------
+  const VAGUE = /내일|모레|낼(?!착)/, DATED = /\d{1,2}\s*(?:월\s*\d{1,2}\s*일|\/\s*\d{1,2}|일(?!\s*(?:치|분|간)))|(?:십|이십|삼십)?[일이삼사오육칠팔구십]\s*월\s*[일이삼사오육칠팔구십]+\s*일|(?:이십|삼십|십)[일이삼사오육칠팔구]?\s*일/;
+  function dawnStop(s, text) {
+    const k = new Date(Date.now() + 9 * 3600e3); if (k.getUTCHours() >= 5) return "";
+    const me = s.lines.slice(s.dawnFrom || 0).filter(l => l.who === "me").map(l => l.text), last = me[me.length - 1] || "";
+    if (!VAGUE.test(text) && !me.some(t => VAGUE.test(t))) return "";
+    // 물어본 뒤 준이 날짜를 말했거나 "오늘"이라고 하면 통과(그때도 지시 글에는 날짜가 있어야 함)
+    if (DATED.test(text) && !VAGUE.test(text) && (DATED.test(last) || (s.dawnAsk && s.lines.length > s.dawnAsk && /오늘|[월화수목금토일]요일|맞아|맞습|^\s*(응|어|네|예|그래)/.test(last)))) return "";
+    const d = n => { const x = new Date(k.getTime() + n * 86400e3); return `${x.getUTCMonth() + 1}월 ${x.getUTCDate()}일 ${"일월화수목금토"[x.getUTCDay()]}요일`; }, m = /모레/.test(text + me.join(" ")) ? 1 : 0;
+    s.dawnAsk = s.lines.length;
+    return `지금은 새벽이라 준이 말한 날이 ${d(m)}인지 ${d(m + 1)}인지 모릅니다. "${d(m)}입니까, ${d(m + 1)}입니까?"라고 물어보고, 준이 대답하면 그 날짜를 적어 work_order를 다시 부르세요`;
+  }
 
   // ---------- 비서 소리 크기: 0~100, 실제 크기 = (값/100)². 이 기기에 기억 ----------
   const vol = () => { const v = parseInt(localStorage.getItem(VOL_KEY) ?? "", 10); return v >= 0 && v <= 100 ? v : 50; };
@@ -163,7 +176,7 @@ const Talk = (() => {
     if (c.inputTranscription && c.inputTranscription.text) heard(s, c.inputTranscription.text);
     if (c.outputTranscription && c.outputTranscription.text) { s.aiTurn = true; s.aiSince = true; addLine(s, "ai", c.outputTranscription.text); if (s.card && !s.card.wait) { s.card.said += c.outputTranscription.text; if (s.card.armed) s.card.after = (s.card.after || "") + c.outputTranscription.text; else if (cardRead(s.card)) { s.card.armed = true; s.card.fresh = true; } } }
     ((c.modelTurn && c.modelTurn.parts) || []).forEach(p => { if (p.inlineData && p.inlineData.data) { s.aiTurn = true; s.last = Date.now(); play(s, p.inlineData.data, p.inlineData.mimeType); } });
-    if (c.turnComplete) { turnEnd(s); const l = s.lines[s.lines.length - 1]; if (l && l.who === "ai") l.end = true; }
+    if (c.turnComplete) { turnEnd(s); const l = s.lines[s.lines.length - 1]; if (l && l.who === "ai") l.end = true; if (l && l.who === "ai" && notKorean(l.text) && !l.redo) { l.redo = true; if (Date.now() - (s.redoAt || 0) > 20000) { s.redoAt = Date.now(); say(s, "(방금 한국어가 아닌 말로 답했습니다. 사과는 하지 말고 같은 내용을 한국어로 다시 말해 주세요.)"); } } }
     paint();
   }
   function turnEnd(s) {
@@ -182,6 +195,8 @@ const Talk = (() => {
     addLine(s, "me", text);
   }
 
+  const notKorean = t => { const h = (t.match(/[가-힣]/g) || []).length, o = (t.match(/[A-Za-z\u3040-\u30ff\u4e00-\u9fff]/g) || []).length; return o >= 15 && o > h * 2; };   // v1.52
+
   // ---------- 도구 ----------
   function reply(s, call, response) { if (s.over || s.dead.has(call.id)) return false; return send(s, { toolResponse: { functionResponses: [{ id: call.id, name: call.name, scheduling: "WHEN_IDLE", response }] } }); }
   async function onTool(s, call) {
@@ -199,7 +214,7 @@ const Talk = (() => {
   }
   function setCard(s, call, id, items, kind) {
     const text = kind === "pick" ? items.map((c, i) => `${i + 1}번, ${c.label || ""}`).join(". ") : voiceItemsText(items);
-    const remind = kind === "pick" ? "" : items.map(it => (it.action || it).remind_text || "").filter(Boolean).join(". ");
+    const remind = kind === "pick" ? "" : items.map(it => { const a = it.action || it; return a.diff && a.diff.length ? "" : a.remind_text || ""; }).filter(Boolean).join(". ");
     s.card = { id, items, kind, text: text + (remind ? ". " + remind : ""), armed: false, said: "", wait: s.aiTurn, voiceOff: false, call: call.id }; s.ans = null; paintCard();
     return s.card;
   }
@@ -272,9 +287,11 @@ const Talk = (() => {
   async function toolOrder(s, call, text) {
     const t = text.replace(/\s+/g, " ").trim().slice(0, 480), key = flat(t);
     if (key.length < 2) return reply(s, call, { status: "거절", why: "무엇을 할지 다시 물어보세요" });
+    const dw = dawnStop(s, t); if (dw) return reply(s, call, { status: "거절", why: dw });
     if (s.ordering) return reply(s, call, { status: "처리 중", why: "앞 지시를 처리하고 있습니다. 잠시만 기다려 달라고 하세요" });
     if (s.card && s.order && s.order.key === key && Date.now() - s.order.at < 60000) { const c = s.card; c.armed = false; c.said = ""; c.wait = s.aiTurn; c.voiceOff = false; c.call = call.id; s.ans = null; return reply(s, call, cardReply(c)); }
     if (chatBusy) return reply(s, call, { status: "처리 중", why: "화면에서 다른 질문을 처리하고 있습니다" });
+    s.dawnFrom = s.lines.length; s.dawnAsk = 0;
     s.ordering = true; s.card = null; paintCard(); s.busy = "확인하는 중"; paint();
     let body = null; try { body = await cloudChatSend("📞 " + t); } finally { s.ordering = false; s.last = Date.now(); }
     if (s.over) return;
@@ -310,7 +327,7 @@ const Talk = (() => {
     try {
       if (c.ops) {
         if (d !== "save") { if (s.card === c) s.card = null; tell({ status: "취소됨", note: "반영하지 않았음" }); return; }
-        const bad = await saveOps(s, c), good = c.ops.length - bad.length; if (s.card === c) s.card = null;
+        const bad = await saveOps(s, c), good = c.ops.length - bad.length; if (s.card === c) s.card = null; s.saved.push(...c.ops.filter(o => !bad.includes(o.it.label)).map(o => `${RES[o.res]}: ${o.it.label}`));
         if (good) showToast(`${good}건을 표시했습니다`);
         tell(!bad.length ? { status: "저장됨", card: c.text } : good ? { status: "일부 저장", failed: bad.join(", "), why: "이 건은 저장하지 못했습니다" } : { status: "실패", why: "저장하지 못했습니다. 화면에서 확인해 달라고 하세요" }); return;
       }
@@ -318,7 +335,7 @@ const Talk = (() => {
         const nid = await Store.pickCandidate(c.id, n - 1), it = c.items[n - 1];
         const nc = setCard(s, call || { id: "tap" }, nid, [it.action || {}], "save"); tell(cardReply(nc), nc); return;
       }
-      if (d === "save") { s.skipTasks = true; const k = await Store.confirmChat(c.id, []); if (s.card === c) s.card = null; showToast(`${k}건을 업무 일정에 반영했습니다`); tell({ status: "저장됨", card: c.text }); }
+      if (d === "save") { s.skipTasks = true; const k = await Store.confirmChat(c.id, []); s.saved.push(...voiceItemsLines(c.items).map(x => x.replace(/^\d+번, /, "").replace(/\. 이 업무에 든 .*$/, ""))); if (s.card === c) s.card = null; showToast(`${k}건을 업무 일정에 반영했습니다`); tell({ status: "저장됨", card: c.text }); }
       else { await Store.dismissChat(c.id); if (s.card === c) s.card = null; tell({ status: "취소됨", note: "반영하지 않았음" }); }
     } catch (e) { c.busy = false; if (s.card === c) { s.card = null; } tell({ status: "실패", why: "저장하지 못했습니다. " + String((e && e.message) || "").slice(0, 100) + " AI 대화 화면에서 확인해 달라고 하세요" }); }
     finally { s.order = null; s.acts++; paintCard(); if (window.Store) Store.reload(); }
@@ -334,7 +351,7 @@ const Talk = (() => {
     if (!(window.Store && Store.enabled && Store.user)) { showToast("로그인한 뒤 쓸 수 있습니다"); return; }
     if (voiceSess) { if (!voiceSess.keepOpen) { showToast("말로 저장을 먼저 끝내 주세요"); return; } voiceStop(); }
     if (chatBusy) { showToast("앞 질문의 답을 기다리는 중입니다"); return; }
-    const s = S = { over: false, id: null, lines: [], nodes: new Set(), dead: new Set(), playAt: 0, tries: 0, muted: false, ready: false, last: Date.now(), t0: 0, busy: "", card: null, items: new Map(), news: null, tell: [], mine: new Set(), acts: 0, seq: 0, pullAt: Date.now(), dirty: false };
+    const s = S = { over: false, id: null, lines: [], saved: [], nodes: new Set(), dead: new Set(), playAt: 0, tries: 0, muted: false, ready: false, last: Date.now(), t0: 0, busy: "", card: null, items: new Map(), news: null, tell: [], mine: new Set(), acts: 0, seq: 0, pullAt: Date.now(), dirty: false };
     show("연결 중…"); paintVol(); paint(); paintLines(); paintCard();
     if (!navigator.onLine) { end("offline"); return; }
     try {
@@ -378,14 +395,14 @@ const Talk = (() => {
   function writeQ(a) { try { if (a.length) localStorage.setItem(Q_KEY, JSON.stringify(a.slice(-5))); else localStorage.removeItem(Q_KEY); } catch (e) {} }
   function keep(s, fin) {
     if (!s.id || !s.lines.length) return; const now = Date.now();
-    writeQ([...readQ().filter(x => x.id !== s.id), { id: s.id, uid: Store.user && Store.user.id, sec: secOf(s), at: now, live: fin ? 0 : now, lines: logLines(s.lines) }]);
+    writeQ([...readQ().filter(x => x.id !== s.id), { id: s.id, uid: Store.user && Store.user.id, sec: secOf(s), at: now, live: fin ? 0 : now, lines: logLines(s.lines), saved: s.saved.slice(0, 30) }]);
   }
   function logLines(ls) { const a = ls.map(l => ({ who: l.who, text: l.text.trim().slice(0, 500) })).filter(l => l.text); return a.length > 200 ? [...a.slice(0, 100), ...a.slice(-100)] : a; }
   let flushing = false;
   async function flushLogs() {
     if (flushing || !(window.Store && Store.user) || !navigator.onLine) return; flushing = true;
     try { for (const x of readQ()) { if (x.uid !== Store.user.id || (x.live && Date.now() - x.live < 90000)) continue;   // 아직 통화 중인 다른 창 것은 둠
-      try { await Store.talk("talk-end", { talk_id: x.id, sec: x.sec, lines: x.lines }); writeQ(readQ().filter(y => y.id !== x.id)); Store.reload(); } catch (e) { break; } } }
+      try { await Store.talk("talk-end", { talk_id: x.id, sec: x.sec, lines: x.lines, saved: x.saved || [] }); writeQ(readQ().filter(y => y.id !== x.id)); Store.reload(); } catch (e) { break; } } }
     finally { flushing = false; }
   }
 
@@ -412,7 +429,7 @@ const Talk = (() => {
     const row = document.createElement("div"); row.className = "btn-row";
     if (c.kind === "pick") c.items.forEach((it, i) => box.appendChild(btn(`${i + 1}번 ${it.label || ""}`, "talk-cand", () => tap("pick", i + 1))));
     else if (c.ops) { c.ops.forEach(o => { const d = document.createElement("div"); d.className = "talk-item"; d.textContent = `${RES[o.res]}: ${o.it.label}`; box.appendChild(d); }); row.appendChild(btn("저장", "btn-primary", () => tap("save"))); }
-    else { voiceItemsLines(c.items).forEach((t, i) => { const d = document.createElement("div"); d.className = "talk-item"; const r = (c.items[i].action || c.items[i]).remind_text; d.textContent = t + (r ? " " + r : ""); box.appendChild(d); }); row.appendChild(btn("저장", "btn-primary", () => tap("save"))); }
+    else { voiceItemsLines(c.items).forEach((t, i) => { const d = document.createElement("div"); d.className = "talk-item"; const a = c.items[i].action || c.items[i], r = a.diff && a.diff.length ? "" : a.remind_text; d.textContent = t + (r ? " " + r : ""); box.appendChild(d); }); row.appendChild(btn("저장", "btn-primary", () => tap("save"))); }
     row.appendChild(btn("취소", "", () => tap("cancel"))); box.appendChild(row);
   }
 
