@@ -912,6 +912,15 @@
       /* v1.5 */
     .done-group-title { margin: 14px 0 4px; font-weight: 800; color: var(--muted, #6b7280); font-size: 14px; }
     .work-chips { margin-bottom: 8px; }
+    /* v1.41 거르기 접기(폰 자리 줄이기) */
+    .wf-box { margin-bottom: 10px; }
+    .wf-box > summary { list-style: none; cursor: pointer; display: inline-block; font-size: 14px; font-weight: 700; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+    .wf-box > summary::-webkit-details-marker { display: none; }
+    .wf-box > summary::after { content: " ▾"; }
+    .wf-box[open] > summary::after { content: " ▴"; }
+    .wf-box.on > summary { border-color: #2563eb; color: #1d4ed8; background: #eff6ff; }
+    .wf-box .work-chips { margin-top: 8px; }
+    .wf-box .chip-btn { font-size: 13px; padding: 5px 10px; }
     .wg-icon { margin-right: 4px; } .in-sub { font-size: 12px; font-weight: 800; padding: 1px 6px; border-radius: 999px; background: #fef9c3; color: #854d0e; margin-right: 4px; }
     .pts { margin: 6px 0 8px; padding: 8px 10px 8px 12px; border-radius: 10px; background: #eef2ff; color: #1e1b4b; }
     .pts-title { font-size: 13px; font-weight: 800; margin-bottom: 4px; } .pts-line { display: flex; gap: 6px; font-size: 15px; line-height: 1.45; padding: 2px 0; }
@@ -1248,7 +1257,7 @@
                 <button class="btn btn-sm" id="dtodo-toggle" type="button">접기</button>
               </div>
               <div id="dtodo-body">
-                <div class="muted" style="font-size:13px;">아직 배차 문자를 안 보낸 출고입니다. 누르면 글이 만들어지고, 전송은 직접 누릅니다.</div>
+                <div class="muted" style="font-size:13px;">아직 배차 문자를 안 보낸 출고입니다. 누르면 글이 만들어지고, 전송은 직접 누릅니다. 필요 없으면 [✕ 빼기](목록에서만 빠짐, 업무는 그대로, 이 기기에만 기억).</div>
                 <div id="dtodo-list" style="margin-top:6px;"></div>
               </div>
             </div>
@@ -1260,6 +1269,7 @@
               <span id="work-list-title">2026-12-14 업무 목록</span>
               <span class="sample-tag ds">예시</span>
             </div>
+            <details class="wf-box" id="work-filter"><summary id="work-filter-sum">🔍 거르기: 전체 · 모든 종류</summary>
             <div class="filter-row work-chips" id="work-src-chips">
               <button class="chip-btn active" data-wsrc="all" onclick="setWorkFilter('src','all')">전체</button>
               <button class="chip-btn" data-wsrc="kakao" onclick="setWorkFilter('src','kakao')">💛 카톡</button>
@@ -1277,6 +1287,7 @@
               <button class="chip-btn cat-disp" data-wcat="배차" onclick="setWorkFilter('cat','배차')">🚛 배차</button>
               <button class="chip-btn cat-etc" data-wcat="기타" onclick="setWorkFilter('cat','기타')">📌 기타</button>
             </div>
+            </details>
             <div id="approved-work-list"></div>
           </div>
         </div>
@@ -3545,6 +3556,7 @@
       const all = list.length;
       list = list.filter(t => (!workSrc.length || workSrc.includes(t.source || "direct"))
         && (!workCat.length || workCat.includes(catKey(t.category || "기타")) || (workCat.includes("배차") && isDispatch(t.tag, t.rawContent || t.summary))));   // v1.19 배차 칩 = 종류 배차 + 배차 표시
+      syncWorkChips(all - list.length);   // v1.41 접힌 거르기 줄에 안 보이는 수
       if (list.length === 0) {
         listEl.innerHTML = `<div class="muted" style="padding:16px 0; text-align:center;">${all ? "고른 칩에 맞는 업무가 없습니다." : "등록된 업무가 없습니다."}</div>` + shipCxHtml(shipCx);
         return;
@@ -3745,10 +3757,22 @@
     }
     let workSrc = loadChipSet("biseo-work-src", SRC_KEYS);
     let workCat = loadChipSet("biseo-work-cat", CATS);
-    function syncWorkChips() {
+    function syncWorkChips(hiddenN) {
       document.querySelectorAll("[data-wsrc]").forEach(b => b.classList.toggle("active", b.dataset.wsrc === "all" ? !workSrc.length : workSrc.includes(b.dataset.wsrc)));
       document.querySelectorAll("[data-wcat]").forEach(b => b.classList.toggle("active", b.dataset.wcat === "all" ? !workCat.length : workCat.includes(b.dataset.wcat)));
+      // v1.41 접힌 한 줄 요약: 고른 것 + 거르기로 안 보이는 수
+      const box = document.getElementById("work-filter"), sum = document.getElementById("work-filter-sum"); if (!box || !sum) return;
+      const nm = b => b.textContent.replace(/^[^\p{L}\p{N}]+/u, "").trim();
+      const pick = (sel, arr, all) => arr.length ? [...document.querySelectorAll(sel)].filter(b => arr.includes(b.dataset.wsrc || b.dataset.wcat)).map(nm).join("·") : all;
+      const on = !!(workSrc.length || workCat.length);
+      sum.textContent = `🔍 거르기: ${pick("[data-wsrc]", workSrc, "전체")} · ${pick("[data-wcat]", workCat, "모든 종류")}${on && hiddenN ? ` (${hiddenN}건 안 보임)` : ""}`;
+      box.classList.toggle("on", on);
     }
+    (function wfInit() {   // 펼침/접힘 이 기기에 기억(기본 접힘)
+      const box = document.getElementById("work-filter"); if (!box) return;
+      box.open = localStorage.getItem("biseo-wf-open") === "1";
+      box.addEventListener("toggle", () => { try { localStorage.setItem("biseo-wf-open", box.open ? "1" : "0"); } catch (e) {} });
+    })();
     function setWorkFilter(kind, val) {   // 누를 때마다 켜짐/꺼짐, [전체]·[모든 종류]는 그 줄 선택 풀기
       const allowed = kind === "src" ? SRC_KEYS : CATS;
       let cur = kind === "src" ? workSrc : workCat;
@@ -4739,9 +4763,11 @@
         cars.forEach(c => {
           const key = m.id + "|" + c.plate;
           if (used.has(key) || usedNear(c.plate, m.at) || hid.has(key)) return;
-          const cands = live.filter(t => { const k = BiseoMsg.loadKey(t); return k.day && k.day >= addDaysW(m.date, -1) && k.day <= addDaysW(m.date, 3); })
+          const from = m.date > TODAY ? m.date : TODAY;   // v1.41 지난 상차 업무는 후보에서 뺌(상차일 ≥ 문자 날짜·오늘 중 늦은 날)
+          const cands = live.filter(t => { const k = BiseoMsg.loadKey(t); return k.day && k.day >= from && k.day >= m.date && k.day <= addDaysW(m.date, 3); })
             .map(t => ({ t, s: BiseoMsg.carScore(c, t) })).filter(x => x.s > -99)
             .sort((a, b) => b.s - a.s || tonHitW(c, a.t) - tonHitW(c, b.t)).slice(0, 6);   // v1.33.2 같은 점수면 차 톤 = 제품 톤 먼저
+          if (!cands.length && m.date < TODAY) return;   // v1.41 어제 문자인데 오늘 이후 맞출 업무가 없음 = 지난 배차 문자
           out.push({ key, m, c, cands });
         });
       });
@@ -4783,11 +4809,33 @@
       try { await Store.setDispatch(tid, disp); } catch (e) { showToast("붙이지 못했습니다: " + (e.message || e)); return; }
       showToast(`배차 완료로 붙였습니다: ${it.c.plate}${dropped.length ? ` (${want}대 업무라 ${dropped.join(", ")} 바꿈)` : ""}`, { label: "되돌리기", ms: 6000, run: async () => { try { await Store.setDispatch(tid, prev); showToast("되돌렸습니다"); } catch (e) { showToast("되돌리지 못했습니다"); } } });
     }
+    // ---- v1.41 보낼 배차 문자 [✕ 빼기]: 목록에서만 뺌(업무 그대로). 이 기기 localStorage {id, day} 300개, 지난 상차일은 자동 정리 ----
+    const DT_HIDE = "biseo_dtodo_hide";
+    let dtShowHidden = false;
+    function dtHidden() {
+      let a = []; try { a = JSON.parse(localStorage.getItem(DT_HIDE) || "[]"); } catch (e) {}
+      if (!Array.isArray(a)) a = [];
+      const keep = a.filter(x => x && typeof x.id === "string" && typeof x.day === "string" && x.day >= TODAY).slice(-300);
+      if (keep.length !== a.length) { try { localStorage.setItem(DT_HIDE, JSON.stringify(keep)); } catch (e) {} }
+      return keep;
+    }
+    function dtSetHidden(list) { try { localStorage.setItem(DT_HIDE, JSON.stringify(list.slice(-300))); return true; } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return false; } }
+    function dtLive() { const h = new Set(dtHidden().map(x => x.id)); return shipLive().filter(t => !h.has(t.id)); }
+    function dtHideGroup(key, btn) {
+      const g = BiseoMsg.pendingDispatch(dtLive(), TODAY, sentDispatch, orgData.factories || []).find(x => x.key === key); if (!g) return;
+      if (!confirmTwice("dth-" + key, `한 번 더 누르면 이 ${g.ts.length}건을 보낼 배차 문자 목록에서 뺍니다(업무는 그대로)`)) return;
+      const add = g.ts.map(t => ({ id: t.id, day: BiseoMsg.loadKey(t).day || TODAY })), ids = add.map(x => x.id);
+      if (!dtSetHidden([...dtHidden().filter(x => !ids.includes(x.id)), ...add])) return;
+      renderDispatchTodo();
+      showToast(`보낼 배차 문자에서 ${ids.length}건 뺐습니다(업무는 그대로)`, { label: "되돌리기", ms: 5000, run: () => { dtSetHidden(dtHidden().filter(x => !ids.includes(x.id))); renderDispatchTodo(); showToast("되돌렸습니다"); } });
+    }
+    function dtUnhide(ids) { dtSetHidden(dtHidden().filter(x => !ids.includes(x.id))); renderDispatchTodo(); showToast("보낼 배차 문자에 다시 넣었습니다"); }
     function renderDispatchTodo() {
       const card = document.getElementById("dtodo-card"), box = document.getElementById("dtodo-list"); if (!card || !box) return;
-      let gs = []; try { gs = BiseoMsg.pendingDispatch(shipLive(), TODAY, sentDispatch, orgData.factories || []); } catch (e) {}
+      let gs = []; try { gs = BiseoMsg.pendingDispatch(dtLive(), TODAY, sentDispatch, orgData.factories || []); } catch (e) {}
+      let hg = []; try { const h = new Set(dtHidden().map(x => x.id)); hg = h.size ? BiseoMsg.pendingDispatch(shipLive().filter(t => h.has(t.id)), TODAY, sentDispatch, orgData.factories || []) : []; } catch (e) {}
       let sk = []; try { sk = BiseoMsg.skippedDispatch(shipLive(), TODAY); } catch (e) {}
-      card.style.display = CLOUD() && (gs.length || sk.length) ? "" : "none";
+      card.style.display = CLOUD() && (gs.length || sk.length || hg.length) ? "" : "none";
       document.getElementById("dtodo-cnt").textContent = gs.reduce((n, g) => n + g.ts.length, 0);
       const folded = localStorage.getItem("biseo_dtodo_fold") === "1";
       document.getElementById("dtodo-body").style.display = folded ? "none" : "";
@@ -4799,8 +4847,27 @@
         const b = document.createElement("button"); b.className = "btn btn-sm"; b.style.cssText = "display:block;width:100%;text-align:left;margin-top:6px;white-space:normal;";
         b.textContent = `🚚 ${day.slice(5).replace("-", "/")} ${fl.short} ${g.extra ? "추가 " : ""}${mode || "야상·당착?"} ${g.ts.length}건 · ${g.ts.slice(0, 3).map(t => (t.details.dest || "").split(/\s+/).slice(0, 2).join(" ") || "하차지 미확인").join(", ")}`;
         b.addEventListener("click", () => openDispatchTodo(g.key));
-        box.appendChild(b);
+        const row = document.createElement("div"); row.className = "dtodo-row"; row.style.cssText = "display:flex;gap:6px;align-items:stretch;";
+        b.style.flex = "1"; b.style.width = "auto";
+        const x = document.createElement("button"); x.className = "btn btn-sm dtodo-hide"; x.type = "button"; x.textContent = "✕ 빼기"; x.style.cssText = "margin-top:6px;white-space:nowrap;"; x.dataset.key = g.key;
+        x.addEventListener("click", () => dtHideGroup(g.key, x));
+        row.append(b, x); box.appendChild(row);
       });
+      // v1.41 뺀 것 다시 보기
+      if (hg.length) {
+        const n = hg.reduce((a, g) => a + g.ts.length, 0);
+        const t = document.createElement("button"); t.className = "btn btn-sm dtodo-hidden-toggle"; t.type = "button"; t.style.cssText = "margin-top:8px;";
+        t.textContent = dtShowHidden ? `뺀 ${n}건 닫기` : `뺀 ${n}건 다시 보기`;
+        t.addEventListener("click", () => { dtShowHidden = !dtShowHidden; renderDispatchTodo(); });
+        box.appendChild(t);
+        if (dtShowHidden) hg.forEach(g => {
+          const [day, fac, mode] = g.key.split("|"); const fl = BiseoMsg.factoryLabel(fac, orgData.factories || []);
+          const r = document.createElement("div"); r.className = "muted dtodo-hidden-row"; r.style.cssText = "display:flex;gap:6px;align-items:center;margin-top:4px;font-size:13px;";
+          const sp = document.createElement("span"); sp.style.flex = "1"; sp.textContent = `${day.slice(5).replace("-", "/")} ${fl.short} ${mode || ""} ${g.ts.length}건 · ${g.ts.slice(0, 2).map(t => (t.details.dest || "").split(/\s+/).slice(0, 2).join(" ")).join(", ")}`;
+          const ub = document.createElement("button"); ub.className = "btn btn-sm"; ub.type = "button"; ub.textContent = "다시 넣기"; ub.addEventListener("click", () => dtUnhide(g.ts.map(t => t.id)));
+          r.append(sp, ub); box.appendChild(r);
+        });
+      }
       // v1.30.2 계획 물량으로 보여 뺀 업무: 숨기지 않고 이유와 함께 보여 줌, 눌러서 그래도 만들 수 있음
       if (sk.length) {
         const h = document.createElement("div"); h.className = "muted"; h.id = "dtodo-skip"; h.style.cssText = "font-size:12px;margin-top:8px;";
@@ -4815,7 +4882,7 @@
       }
     }
     function openDispatchTodo(key) {
-      const g = BiseoMsg.pendingDispatch(shipLive(), TODAY, sentDispatch, orgData.factories || []).find(x => x.key === key);
+      const g = BiseoMsg.pendingDispatch(dtLive(), TODAY, sentDispatch, orgData.factories || []).find(x => x.key === key);
       if (!g) { showToast("이미 보낸 것으로 보입니다"); renderDispatchTodo(); return; }
       const ts = g.ts.slice(0, 6), to = dispatchTo();
       const warn = ["상차시간은 최근 보낸 배차 문자 기준입니다. 차량(25톤·5톤축 등)은 직접 고쳐 주세요"];
@@ -4824,7 +4891,7 @@
       const make = () => BiseoMsg.dispatchText(ts, TODAY, orgData.factories || [], sentDispatch, g.extra);
       const k = "b:" + key + (g.extra ? "|추가" : "");
       const k0 = BiseoMsg.loadKey(ts[0]); if (k0.how === "word") warn.unshift(`도착 시각이 없어 업무 글의 '${k0.mode}' 말로 정했습니다`);
-      openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), make(), { key: k, keys: [k], make, smsTo: to && to.num, modeTs: ts, reopen: () => { const id0 = ts[0].id, ng = BiseoMsg.pendingDispatch(shipLive(), TODAY, sentDispatch, orgData.factories || []).find(x => x.ts.some(t => t.id === id0)); if (ng) openDispatchTodo(ng.key); } });
+      openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), make(), { key: k, keys: [k], make, smsTo: to && to.num, modeTs: ts, reopen: () => { const id0 = ts[0].id, ng = BiseoMsg.pendingDispatch(dtLive(), TODAY, sentDispatch, orgData.factories || []).find(x => x.ts.some(t => t.id === id0)); if (ng) openDispatchTodo(ng.key); } });
     }
     // 알림 링크(#p=)로 차량 정보 카드가 열리면 입차 문자 창을 한 번만 자동으로
     function ipchaAuto(pid) {
