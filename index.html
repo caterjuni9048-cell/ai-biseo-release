@@ -394,6 +394,10 @@
     .ct-note-row .tl-time { flex: 0 0 44px; line-height: 1.5; }
     .ct-note-tx { flex: 1; min-width: 0; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
     .ct-note-row .btn { flex-shrink: 0; }
+    .ct-notime { font-size: 11px; line-height: 1.3; display: inline-block; font-weight: 400; color: var(--muted, #6b7280); }
+    .ct-room.fold .ct-note-tx { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+    .ct-room-fold { display: block; width: 100%; margin: 6px 0; }
+    .ct-room-get { margin-top: 8px; flex-wrap: wrap; }
     .ct-un { display: block; }
     .ct-pick { display: flex; gap: 6px; margin: 4px 0; }
     .ct-pick-in { flex: 1; min-width: 0; }
@@ -1808,6 +1812,16 @@
       <div id="cat-list"></div>
     </div>
   </div>
+  <!-- v1.47 차량 오더 방 빠진 글 붙여넣기 -->
+  <div id="room-paste-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-title" id="room-paste-title"></div>
+      <div class="muted" style="font-size:14px;">PC 카톡 방에서 글을 마우스로 쭉 골라 복사(Ctrl+C)한 뒤 아래에 붙여넣으세요. 이미 있는 글은 건너뛰고 빠진 글만 넣습니다.</div>
+      <textarea id="room-paste-tx" class="input" style="width:100%; min-height:180px; box-sizing:border-box;" maxlength="200000" placeholder="[준] [오후 3:12] 글" oninput="roomPasteCheck()"></textarea>
+      <div id="room-paste-info" class="muted" style="min-height:22px;"></div>
+      <div class="btn-row"><button class="btn btn-primary" id="room-paste-save" onclick="saveRoomPaste()" disabled>빠진 글 채우기</button><button class="btn" onclick="closeRoomPaste()">취소</button></div>
+    </div>
+  </div>
   <!-- v1.42 업무별 차량 붙이기 -->
   <div id="car-modal" class="modal-backdrop">
     <div class="modal-box">
@@ -2769,15 +2783,76 @@
       return `<details class="ct-line"><summary><span class="tl-time">${f.time}</span> ${f.outgoing ? "보냄" : "받음"}${x.items.length > 1 ? ` (${x.items.length})` : ""} · ${line}${un}</summary><div class="tl-body">${x.items.map(i => talkHtml(i.body)).join("")}${del}</div></details>`;
     }
     // v1.44 내 업무 정리방(차량 오더 / E.T.C) 칸: 그날 적은 글을 시간 순서대로 원문 그대로. 승인 카드는 안 만듦
+    // v1.47 준 지시: 칸이 길어서 접기(기본 = 최근 3개만) · 빠진 글 채우기(폰 화면 읽기 / 붙여넣기)
+    const ROOM_FOLD = "biseo_room_fold", ROOM_SHORT = 3;
+    function roomFolded() { try { return localStorage.getItem(ROOM_FOLD) !== "0"; } catch (e) { return true; } }
+    function roomFoldToggle() { const v = roomFolded() ? "0" : "1"; try { prefSet(ROOM_FOLD, v); } catch (e) {} renderContacts(); }
     function ctRoomCard(g, idx) {
-      const rows = g.items.map(i => `<div class="ct-note-row"><span class="tl-time">${i.time}</span><div class="ct-note-tx">${i.body}</div>${CLOUD() ? `<button class="btn btn-sm ct-del-line" data-ids="${i.id}" onclick="ctDelLine(this)" aria-label="이 글 지우기">🗑</button>` : ""}</div>`).join("");
-      return `<div class="ct-card ct-room${g.day.done ? " done" : ""}" data-ct="${idx}">
-          <div class="ct-head"><b>${g.day.done ? "✔ " : ""}📒 ${escText(workRoom)}</b> <span class="muted">내가 적은 글 ${g.items.length}</span>
+      const n = g.items.length, fold = roomFolded(), show = fold ? g.items.slice(-ROOM_SHORT) : g.items;
+      const rows = show.map(i => `<div class="ct-note-row"><span class="tl-time">${i.timeUnknown ? `<span class="ct-notime">시각<br>미확인</span>` : i.time}</span><div class="ct-note-tx">${i.body}</div>${CLOUD() ? `<button class="btn btn-sm ct-del-line" data-ids="${i.id}" onclick="ctDelLine(this)" aria-label="이 글 지우기">🗑</button>` : ""}</div>`).join("");
+      const more = n - show.length, day = ctDate || todayStr();
+      const foldBtn = n ? `<button class="btn btn-sm ct-room-fold" aria-expanded="${!fold}" onclick="roomFoldToggle()">${!fold ? "▲ 접기" : more > 0 ? `▼ 펼치기 (앞의 글 ${more}개 더)` : "▼ 펼치기"}</button>` : "";
+      return `<div class="ct-card ct-room${g.day.done ? " done" : ""}${fold ? " fold" : ""}" data-ct="${idx}">
+          <div class="ct-head"><b>${g.day.done ? "✔ " : ""}📒 ${escText(workRoom)}</b> <span class="muted">내가 적은 글 ${n}</span>
             ${g.pend.length ? `<button class="btn btn-sm ct-pend" onclick="ctGoPending(${idx})">⏳ 승인 대기 ${g.pend.length}</button>` : ""}</div>
+          ${foldBtn}
           ${rows || `<div class="muted">이날 적은 글이 없습니다</div>`}
-          ${g.items.length || g.day.memo ? `<div class="ct-note-box"><div class="ct-sec-h">📝 내 정리</div>
+          ${!fold && n > ROOM_SHORT ? foldBtn : ""}
+          ${CLOUD() ? `<div class="btn-row ct-room-get">${day === todayStr() && /Android/i.test(navigator.userAgent || "") ? `<button class="btn btn-sm" onclick="roomRead()">📥 카톡에서 오늘 글 가져오기</button>` : ""}<button class="btn btn-sm" onclick="openRoomPaste()">📋 붙여넣어 채우기</button></div>` : ""}
+          ${n || g.day.memo ? `<div class="ct-note-box"><div class="ct-sec-h">📝 내 정리</div>
             <textarea class="input ct-note" id="ct-note-${idx}" maxlength="500" rows="2" placeholder="직접 확인하고 정리한 내용(저장을 눌러야 저장)" oninput="ctNoteDirty(${idx})">${escText(g.day.memo || "")}</textarea>
-            <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="ctNoteSave(${idx})">저장</button><button class="btn btn-sm${g.day.done ? " btn-primary" : ""}" onclick="ctToggleDone(${idx})">${g.day.done ? "✔ 정리 끝(취소)" : "✔ 정리 끝"}</button><button class="btn btn-sm" onclick="ctHide(${idx}, ${g.day.hidden ? "false" : "true"})">${g.day.hidden ? "다시 펼치기" : "접어 두기"}</button></div><span class="muted ct-note-st" id="ct-note-st-${idx}"></span></div>` : ""}</div>`;
+            <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="ctNoteSave(${idx})">저장</button><button class="btn btn-sm${g.day.done ? " btn-primary" : ""}" onclick="ctToggleDone(${idx})">${g.day.done ? "✔ 정리 끝(취소)" : "✔ 정리 끝"}</button><button class="btn btn-sm" onclick="ctHide(${idx}, ${g.day.hidden ? "false" : "true"})">${g.day.hidden ? "다시 보이기" : "칸 숨기기"}</button></div><span class="muted ct-note-st" id="ct-note-st-${idx}"></span></div>` : ""}</div>`;
+    }
+    // 폰: 수집 앱 1.25.0(biseo://room-read)이 카톡방을 열고 오늘 날짜 줄까지 올리며 읽음(보내기·고치기 없음)
+    function roomRead() { roomReadAt = Date.now(); showToast("카톡 방을 열어 오늘 글을 읽습니다. 끝날 때까지 화면을 만지지 마세요"); location.href = colIntent("room-read", "room-read"); }
+    let roomReadAt = 0;   // 가져오기를 누르고 돌아오면(10분 안) 목록을 다시 읽음. 쓰던 내 정리가 있으면 안 건드림
+    document.addEventListener("visibilitychange", () => { if (document.hidden || !roomReadAt || Date.now() - roomReadAt > 600000) return; [800, 5000].forEach(ms => setTimeout(() => { if (ctData && !ctDirty.size && !document.hidden) loadContacts(); }, ms)); });
+    // 카톡에서 복사한 글(PC 복사 · PC/폰 '대화 내보내기') → [{d, t, body}]. d = 날짜 줄이 있을 때만
+    function parseRoomPaste(text) {
+      const out = []; let d = null, cur = null; const p2 = x => String(x).padStart(2, "0");
+      const hm = (ap, h, m) => { h = Number(h); if (/오후|PM/i.test(ap || "") && h < 12) h += 12; if (/오전|AM/i.test(ap || "") && h === 12) h = 0; return h < 24 && Number(m) < 60 ? p2(h) + ":" + m : null; };
+      const push = (t, body) => { cur = { d, t, body }; out.push(cur); };
+      for (const ln of String(text || "").replace(/\r/g, "").split("\n")) {
+        let m = ln.match(/^[\s-]*(\d{4})년 (\d{1,2})월 (\d{1,2})일 [월화수목금토일]요일[\s-]*$/);
+        if (m) { d = `${m[1]}-${p2(m[2])}-${p2(m[3])}`; cur = null; continue; }
+        m = ln.match(/^\[[^\]\n]{1,40}\] \[(오전|오후|AM|PM)? ?(\d{1,2}):(\d{2})\] ?(.*)$/);                       // PC 카톡
+        if (m && hm(m[1], m[2], m[3])) { push(hm(m[1], m[2], m[3]), m[4]); continue; }
+        m = ln.match(/^(\d{4})(?:년|\.) ?(\d{1,2})(?:월|\.) ?(\d{1,2})(?:일|\.) (오전|오후|AM|PM)? ?(\d{1,2}):(\d{2}), [^:\n]{1,40} : (.*)$/);   // 폰 내보내기
+        if (m && hm(m[4], m[5], m[6])) { d = `${m[1]}-${p2(m[2])}-${p2(m[3])}`; push(hm(m[4], m[5], m[6]), m[7]); continue; }
+        if (/^(\d{4})(?:년|\.) ?(\d{1,2})(?:월|\.) ?(\d{1,2})(?:일|\.) (오전|오후|AM|PM)? ?(\d{1,2}):(\d{2})$/.test(ln.trim())) { cur = null; continue; }
+        if (cur) cur.body += "\n" + ln;
+      }
+      return out.map(x => ({ d: x.d, t: x.t, body: x.body.trim() })).filter(x => x.body && !/^(삭제된 메시지입니다\.?|사진|사진 \d+장|동영상|이모티콘)$/.test(x.body));
+    }
+    let roomPasteDay = "";
+    function openRoomPaste() {
+      roomPasteDay = ctDate || todayStr(); document.getElementById("room-paste-tx").value = ""; roomPasteCheck();
+      document.getElementById("room-paste-title").textContent = `📋 ${workRoom} · ${roomPasteDay.slice(5).replace("-", "/")} 글 채우기`;
+      document.getElementById("room-paste-modal").classList.add("open");
+    }
+    function closeRoomPaste() { document.getElementById("room-paste-modal").classList.remove("open"); }
+    function roomPasteItems() {
+      const all = parseRoomPaste(document.getElementById("room-paste-tx").value);
+      const day = all.filter(x => !x.d || x.d === roomPasteDay), noDate = all.some(x => !x.d), nd = all.filter(x => !x.d).map(x => x.t);
+      // 날짜 줄이 없는데 시각이 거꾸로 가거나 지금보다 늦으면 다른 날 글이 섞인 것 → 넣지 않음
+      const now = new Date(), hm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+      const mixed = nd.some((t, i) => i && t < nd[i - 1]) || (roomPasteDay === todayStr() && nd.some(t => t > hm));
+      return { all, day, noDate, mixed };
+    }
+    function roomPasteCheck() {
+      const r = roomPasteItems(), v = document.getElementById("room-paste-tx").value.trim(), md = roomPasteDay.slice(5).replace("-", "/"), el = document.getElementById("room-paste-info");
+      el.textContent = !v ? "" : !r.all.length ? "[이름] [오후 3:12] 모양의 줄을 못 찾았습니다. 카톡에서 글을 여러 개 골라 복사해 주세요"
+        : r.mixed ? `다른 날 글이 섞인 것 같습니다(날짜 줄이 없고 시각이 안 맞음). ${md} 글만 골라 다시 복사해 주세요`
+        : `${md} 글 ${r.day.length}개를 찾았습니다` + (r.all.length > r.day.length ? ` (다른 날 ${r.all.length - r.day.length}개는 뺌)` : "") + (r.noDate ? `. 날짜 줄이 없는 글은 ${md} 글로 넣습니다` : "") + (r.day.length > 300 ? ". 한 번에 300개까지입니다" : "");
+      document.getElementById("room-paste-save").disabled = r.mixed || !r.day.length || r.day.length > 300;
+    }
+    async function saveRoomPaste() {
+      const btn = document.getElementById("room-paste-save"), its = roomPasteItems().day; if (!its.length || btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const r = await Store.roomPaste(roomPasteDay, its.map(x => ({ body: x.body, t: x.t }))); closeRoomPaste(); await loadContacts();
+        showToast(r.new ? `빠진 글 ${r.new}개를 채웠습니다 (이미 있던 글 ${r.same}개)` : `빠진 글이 없습니다 (이미 있던 글 ${r.same}개)`);
+      } catch (e) { btn.disabled = false; showToast("저장 실패: " + e.message); }
     }
     function renderContacts() {
       const listEl = document.getElementById("ct-list"), sumEl = document.getElementById("ct-sum");
@@ -3669,10 +3744,10 @@
       go();
     }
     function colOld() {   // 수집 앱이 낮아 창을 못 열면 돌아옴
-      const m = location.hash.match(/^#col-old-(ring|tts2|tts)$/); if (!m) return;
+      const m = location.hash.match(/^#col-old-(ring|tts2|tts|room-read)$/); if (!m) return;
       if (linkFromPop()) return;
       takeLinkHash();
-      showToast(`수집 앱이 ${({ tts: "1.19.0", tts2: "1.20.0", ring: "1.18.0" })[m[1]]}보다 낮거나 없어 열지 못했습니다. 설정 > 수집 앱을 업데이트한 뒤 다시 누르세요`);
+      showToast(`수집 앱이 ${({ tts: "1.19.0", tts2: "1.20.0", ring: "1.18.0", "room-read": "1.25.0" })[m[1]]}보다 낮거나 없어 열지 못했습니다. 설정 > 수집 앱을 업데이트한 뒤 다시 누르세요`);
     }
     window.addEventListener("hashchange", colOld);
     setTimeout(colOld, 0);
@@ -5956,7 +6031,7 @@
     renderExcludes();
     renderHome();
     // v1.32.1 휴대폰 뒤로 가기: 창(배차 문자·고치기·종류·하루 요약 고치기)이 열려 있으면 창만 닫음, 앱은 안 나감
-    const MODAL_CLOSE = { "car-modal": () => closeCarPick(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
+    const MODAL_CLOSE = { "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
     let modalStack = [], modalPop = false, modalBack = false;
     const modalState = () => !!(history.state && history.state.biseo === "modal");
     function modalPush() {

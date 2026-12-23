@@ -931,7 +931,7 @@
     biseo_dmatch_hide: ["dmatch_hide", "set"], biseo_notdup: ["notdup", "set"], biseo_dtodo_hide: ["dtodo_hide", "rows"],
     biseo_dispatch_mode: ["dispatch_mode", "map"], biseo_draft_edits: ["draft_edits", "map"], biseo_msg_edits: ["msg_edits", "map"],
     biseo_kakao_room: ["kakao_room", "one"], biseo_dispatch_to: ["dispatch_to", "one"], "biseo-work-src": ["work_src", "one"], "biseo-work-cat": ["work_cat", "one"],
-    "biseo-wf-open": ["wf_open", "one"], biseo_dtodo_fold: ["dtodo_fold", "one"], biseo_late_fold: ["late_fold", "one"]
+    "biseo-wf-open": ["wf_open", "one"], biseo_dtodo_fold: ["dtodo_fold", "one"], biseo_late_fold: ["late_fold", "one"], biseo_room_fold: ["room_fold", "one"]
   };
   const uiSeen = {};      // 서버 값의 바뀐 시각(ms): 기기 시계가 느려도 방금 바꾼 것이 이기게
   const uiRecent = {};    // 방금 올린 것: 그보다 먼저 시작한 읽기가 되돌리지 않게
@@ -1671,6 +1671,12 @@
       const { error } = await sb.rpc("contact_note_hide", { p_id: id, p_hide: !!hide });
       if (error) throw new Error(friendly(error));
     },
+    async roomPaste(day, items) {   // v1.47 차량 오더 방 빠진 글 채우기
+      if (!needOnline()) throw new Error("오프라인");
+      const { data, error } = await sb.rpc("room_posts_paste", { p_day: day, p_items: items });
+      if (error) throw new Error(friendly(error));
+      return data || { new: 0, same: 0 };
+    },
     async dayTimeline(d) {
       if (!sb || !user) throw new Error("로그인 필요");
       if (!navigator.onLine) throw new Error("오프라인");
@@ -1689,7 +1695,7 @@
           pkey: contactKey(x.source, raw, x.room, x.outgoing, x.id), peer: esc(peer),   // v1.37 연락 정리 사람 열쇠(글로만)
           dur: esc(x.dur || ""), line: esc(x.line || ""), lineAi: !!x.line_ai, biz: x.biz === true ? true : x.biz === false ? false : null,
           state: STATES.includes(x.state) ? x.state : "기록", body: esc(x.body || ""),
-          points: cleanPts(x.points), hasOrig: x.has_orig === true   // v1.17 통화 건별 요약·처음 글 있음
+          points: cleanPts(x.points), hasOrig: x.has_orig === true, timeUnknown: x.time_unknown === true   // v1.17 통화 건별 요약·처음 글 있음
         };
       });
       return { day: d, more: !!(data && data.more), items };
