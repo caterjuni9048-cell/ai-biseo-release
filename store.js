@@ -249,9 +249,42 @@
   const DOW_CH = { 일: 0, 월: 1, 화: 2, 수: 3, 목: 4, 금: 5, 토: 6 };
   function phoneFmt(p) { const d = String(p || "").replace(/\D/g, ""); return d.length === 11 ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : d; }
   function plateNorm(p) { return String(p || "").replace(/\s+/g, ""); }
+  // v1.42 짧게 쓴 배차 문자 읽기(서버 index.ts와 같은 규칙)
+  const seoulGu = "강남|강동|강북|강서|관악|광진|구로|금천|노원|도봉|동대문|동작|마포|서대문|서초|성동|성북|송파|양천|영등포|용산|은평|종로|중랑";
+  /** '구' 없이 쓴 서울 구: "동대문낼착" → 동대문구 (뒤가 끝·기호·낼/내일/당착/착/행/도착일 때만) */
+  function bareGu(s) {
+    const re = new RegExp(`(?<![가-힣])(${seoulGu})(?=$|[^가-힣]|낼|내일|당일?\\s*착|착|행|도착|야상|[월화수목금토일]\\s*착)`, "g");
+    return [...new Set([...String(s || "").matchAll(re)].map((x) => x[1] + "구"))];
+  }
+  /** 숫자로 쓴 착 날짜: "12월 24일착", "12/24착", "24일 도착" → 날짜. 쓰였는데 문자 날짜 -2~+30일 밖이면 "" · 안 쓰였으면 null */
+  function dateArr(s, date) {
+    const t = String(s || "");
+    const a = /(?<!\d)(\d{1,2})\s*(?:월|\/)\s*(\d{1,2})\s*일?\s*(?:\([월화수목금토일]\)\s*)?(?:도\s*)?착/.exec(t);
+    const b = a ? null : /(?<!\d)(\d{1,2})\s*일\s*(?:\([월화수목금토일]\)\s*)?(?:도\s*)?착/.exec(t);
+    if (!a && !b) return null;
+    const base = Date.parse(date + "T00:00:00Z"); if (!Number.isFinite(base)) return "";
+    const d0 = new Date(base), y = d0.getUTCFullYear(), m0 = d0.getUTCMonth();
+    const tries = a ? [[y, +a[1] - 1, +a[2]], [y + 1, +a[1] - 1, +a[2]]] : [[y, m0, +b[1]], [y, m0 + 1, +b[1]]];
+    for (const [yy, mm, dd] of tries) {
+      const x = Date.UTC(yy, mm, dd), diff = (x - base) / 86400000;
+      if (new Date(x).getUTCDate() === dd && diff >= -2 && diff <= 30) return new Date(x).toISOString().slice(0, 10);
+    }
+    return "";
+  }
+  /** 띄어 쓴 기사 이름: "김 가나" → "김가나"(흔한 성만) */
+  function joinName(s) {
+    return String(s || "").replace(/(?<![가-힣])([김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모])[ \t]+([가-힣]{2})(?![가-힣])/g, (m, a, b) => (NAME_STOP.test(b) || /(구|군|시|동|읍|착|톤)$/.test(b) ? m : a + b));
+  }
+  /** 차량이 바뀌었다는 문자(어느 업무인지는 따로 적혀 있어야 자동 연결) */
+  function isCarChange(s) { return /(?:차량|차)\s*(?:변경|교체|바뀌|바꼈|바꿨)|대배차/.test(String(s || "")); }
+  /** 공장 줄임말: 별칭이 4글자 이상이면 앞 2글자도("주양상사" → "주양"), 앞뒤가 한글이 아닐 때 */
+  function facShort(text, n) {
+    const c = Array.from(String(n || "")); if (c.length < 4 || !/^[가-힣]{2}/.test(String(n))) return false;
+    return new RegExp(`(?<![가-힣])${c.slice(0, 2).join("")}(?![가-힣])`).test(text);
+  }
   /** 공장 단서: org = [{rawName, alias}] → 글에 이름·별칭(2자 이상)이 있으면 그 공장 rawName */
   function factoryHint(text, org) {
-    const hits = (org || []).filter(o => o && [o.rawName, ...(o.alias || [])].some(n => n && String(n).length >= 2 && String(text).includes(n)));
+    const hits = (org || []).filter(o => o && [o.rawName, ...(o.alias || [])].some(n => n && String(n).length >= 2 && (String(text).includes(n) || facShort(String(text), String(n)))));
     return hits.length === 1 ? hits[0].rawName : "";
   }
   function factoryWords(org) { return new Set((org || []).flatMap(o => [o.rawName, ...(o.alias || [])]).filter(Boolean).map(String)); }
@@ -281,10 +314,11 @@
       const arrowSide = (() => { const a = rest.split(/→|->|ㅡ>|=>/); return a.length > 1 ? a[a.length - 1] : rest; })();
       const places = s => [...spacePlaces(s).matchAll(/([가-힣]{1,5}(?:구|군|시|동|읍))(?![가-힣])/g)].map(x => x[1])
         .filter(w => !fWords.has(w) && !/^(충남|충북|경남|경북|전남|전북|서울|경기|인천|당진시|공주시|합덕읍|상차|하차|입차|배차|기사|차주)/.test(w) && !/[0-9]/.test(w) && w.length >= 2);
-      let pl = places(arrowSide); if (!pl.length) pl = places(rest);
+      let pl = places(arrowSide); if (!pl.length) pl = places(rest); if (!pl.length) pl = bareGu(arrowSide); if (!pl.length) pl = bareGu(rest);
       const gu = pl.filter(w => /(구|군|시)$/.test(w)), dong = pl.filter(w => /(동|읍)$/.test(w));
-      const dm = /(낼|내일|당일?|일|월|화|수|목|금|토)\s*(?:요일)?\s*착/.exec(rest);
-      let day = "";
+      const dArr = dateArr(rest, date);   // v1.42 숫자 날짜 먼저("24일착"을 일요일로 읽지 않게)
+      const dm = dArr === null ? /(낼|내일|당일?|일|월|화|수|목|금|토)\s*(?:요일)?\s*착/.exec(rest) : null;
+      let day = dArr || "";
       if (dm) { const k = dm[1]; day = k === "낼" || k === "내일" ? addDays(date, 1) : /^당/.test(k) ? date : (() => { const d0 = dateObj(date); if (!d0) return ""; let n = (DOW_CH[k] - d0.getUTCDay() + 7) % 7; if (n === 0) n = 7; return addDays(date, n); })(); }
       const night = /야상/.test(rest);
       // 입차 시각: "오전·새벽·아침"이 붙으면 그대로, "오후"면 +12, 아무것도 없고 1~7시면 오후로 봄(입차는 낮·저녁)
@@ -309,6 +343,7 @@
       return { plate: plateNorm(m[0]), phone: phs.length ? phoneFmt(phs[0][0]) : "", gu, dong, day, dowMark, night, time, factory: factoryHint(seg, org) || hint, date, name, cancel, tons: tn ? tn[1] : "" };
     }).map((c, i, a) => {
       if (i && a[i - 1].cancel) { const p = a[i - 1]; if (!c.gu.length && !c.dong.length) { c.gu = p.gu; c.dong = p.dong; } if (!c.day) { c.day = p.day; c.dowMark = p.dowMark; } if (!c.factory) c.factory = p.factory; if (!c.time) c.time = p.time; c.night = c.night || p.night; }
+      if (i && !c.day && a[i - 1].day) { c.day = a[i - 1].day; c.dowMark = a[i - 1].dowMark; }   // v1.42 같은 문자 뒤 차 = 앞 차 날짜
       return c;
     });
   }
@@ -343,7 +378,7 @@
   }
   const NAME_STOP = /^(카고|윙바디|윙|탑차|냉동|추레라|트레일러|기사님?|사장님?|차주|대배차로?|빠지고요?|입차|상차|하차|야상|당착|낼착|내일|오늘|오전|오후|저녁|새벽|아침|배차|차량|연락처|번호|대기|충남|충북|경남|경북|전남|전북|서울|경기|인천|강원|제주|부산|대구|광주|대전|울산|세종|이용|감사|부탁|확인)$/;
   function carName(s, fWords) {
-    const ws = String(s || "").match(/(?<![가-힣])[가-힣]{2,4}(?![가-힣])/g) || [];
+    const ws = joinName(s).match(/(?<![가-힣])[가-힣]{2,4}(?![가-힣])/g) || [];
     return ws.find(w => !NAME_STOP.test(w) && !/(구|군|시|동|읍|착|톤)$/.test(w) && !(fWords && fWords.has(w))) || "";
   }
   /** v1.33 차량번호 없는 글: 단골 기사 말(윤기사 등) → 차량 1대 / 배차 취소 말 + 구·동 → 취소. drivers = [{name, alias[], plate, phone}] */
@@ -352,11 +387,13 @@
     PLATE_RE.lastIndex = 0; if (PLATE_RE.test(text)) { PLATE_RE.lastIndex = 0; return []; }
     PLATE_RE.lastIndex = 0;
     const fWords = factoryWords(org);
-    const places = [...spacePlaces(text).matchAll(/([가-힣]{1,5}(?:구|군|시|동|읍))(?![가-힣])/g)].map(x => x[1])
+    let places = [...spacePlaces(text).matchAll(/([가-힣]{1,5}(?:구|군|시|동|읍))(?![가-힣])/g)].map(x => x[1])
       .filter(w => !fWords.has(w) && !/^(충남|충북|경남|경북|전남|전북|서울|경기|인천|당진시|공주시|합덕읍|상차|하차|입차|배차|기사|차주)/.test(w) && w.length >= 2);
+    if (!places.length) places = bareGu(text);   // v1.42
     const gu = places.filter(w => /(구|군|시)$/.test(w)), dong = places.filter(w => /(동|읍)$/.test(w));
-    const dm = /(낼|내일|당일?|일|월|화|수|목|금|토)\s*(?:요일)?\s*착/.exec(text);
-    let day = "";
+    const dArr = dateArr(text, date);
+    const dm = dArr === null ? /(낼|내일|당일?|일|월|화|수|목|금|토)\s*(?:요일)?\s*착/.exec(text) : null;
+    let day = dArr || "";
     if (dm) { const k = dm[1]; day = k === "낼" || k === "내일" ? addDays(date, 1) : /^당/.test(k) ? date : (() => { const d0 = dateObj(date); if (!d0) return ""; let n = (DOW_CH[k] - d0.getUTCDay() + 7) % 7; if (n === 0) n = 7; return addDays(date, n); })(); }
     const factory = factoryHint(text, org);
     const base = { plate: "", phone: "", gu, dong, day, dowMark: !!dm && /^[일월화수목금토]$/.test(dm[1]), night: /야상/.test(text), time: null, factory, date, name: "", cancel: false };
@@ -374,7 +411,8 @@
     if (car.factory && k.factory && car.factory !== k.factory) return -99;
     const dest = String(d.dest || "").replace(/\s+/g, "");
     let s = 0;
-    const placeHit = [...car.gu, ...car.dong].some(w => { const w2 = w.replace(/(구|군|시|동|읍)$/, ""); return dest.includes(w) || (w2.length >= 2 && dest.includes(w2)); });
+    const seoul = seoulGu.split("|").map(g => g + "구"), destGu = seoul.some(g => dest.includes(g));   // v1.42 도착지에 서울 구가 있으면 구 이름은 정확히
+    const placeHit = [...car.gu, ...car.dong].some(w => { if (destGu && seoul.includes(w)) return dest.includes(w); const w2 = w.replace(/(구|군|시|동|읍)$/, ""); return dest.includes(w) || (w2.length >= 2 && dest.includes(w2)); });
     if (placeHit) s += 3;
     else if (car.gu.length || car.dong.length) return -99;   // 하차지가 적혀 있는데 다르면 다른 업무(공장·날짜만 같다고 붙이지 않음)
     if (car.factory && k.factory && car.factory === k.factory) s += 2;
@@ -617,12 +655,41 @@
     const ev = [(!!st && st !== "떼기") || !!t.done, st === "완료" || !!t.done];
     const ck = t && t.checks && typeof t.checks === "object" ? t.checks : {};
     const on = [], auto = [];
-    ["1", "2"].forEach((k, i) => { const c = ck[k]; if (c && typeof c.on === "boolean") { on.push(c.on); auto.push(c.by === "auto"); } else { on.push(ev[i]); auto.push(ev[i]); } });
+    const dAt = Date.parse(String((d && d.set_at) || ""));
+    ["1", "2"].forEach((k, i) => {
+      let c = ck[k];
+      // v1.42 ② 준이 누른 뒤에 배차가 새로 붙었거나(완료) 틀어졌으면(재확인) 그 근거가 이김. 그 뒤 다시 누르면 누른 값
+      if (k === "2" && c && typeof c.on === "boolean" && (st === "완료" || st === "재확인") && dAt > Date.parse(String(c.at || ""))) c = null;
+      if (c && typeof c.on === "boolean") { on.push(c.on); auto.push(c.by === "auto"); } else { on.push(ev[i]); auto.push(ev[i]); }
+    });
     on.push(!!t.done); auto.push(false);
     return { on, auto };
   }
   function isCheckShip(t) { return !!t && t.status === "정상" && (t.category === "출고" || (t.category === "배차" && tonsOf((t.details || {}).product) !== null)); }
-  window.BiseoMsg = { contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines, spacePlaces, sameShip, dupLoser };
+  /** v1.42 글이 공장 이름(정확히)·별칭(맨 앞)이면 그 공장 정식 이름, 아니면 "" (서버 factoryOfName과 같음). org = settings.org */
+  function factoryOfName(v, org) {
+    const t = String(v == null ? "" : v).replace(/\s+/g, ""); if (!t) return "";
+    const fs = org && Array.isArray(org.factories) ? org.factories : [];
+    for (const f of fs) {
+      const n = String((f && f.name) || "").replace(/\s+/g, ""); if (!n) continue;
+      if (t === n || t === n + "공장") return String(f.name).trim();
+      for (const a of [...(Array.isArray(f.alias) ? f.alias : []).map(x => String(x).replace(/\s+/g, "")).filter(x => x.length >= 2), n + "("]) if (t.startsWith(a)) return String(f.name).trim();
+    }
+    return "";
+  }
+  /** v1.42 출고·배차에 보일 거래처: 공장 이름이면 회사 칸, 없으면 '미확인'. 배차 규칙 카드(tag 배차)는 그대로 */
+  function shipVendor(vendor, details, category, tag, org) {
+    if ((category !== "출고" && category !== "배차") || tag === "배차" || !factoryOfName(vendor, org)) return vendor || "";
+    const co = String((details && details.company) || "").trim();
+    return co && !factoryOfName(co, org) ? co : "미확인";
+  }
+  /** v1.42 도착지 열쇠: 도로명+번호 또는 동+번지. 없으면 "" */
+  function destKey(dest) {
+    const s = String(dest || "").replace(/\([^)]*\)/g, " ");
+    const a = /([가-힣][가-힣0-9]*(?:로|길))\s*(\d+(?:-\d+)?)(?!\d*\s*(?:길|로|층|호))/.exec(s) || /([가-힣]+동)\s*(\d+-\d+)/.exec(s);
+    return a ? a[1] + a[2] : "";
+  }
+  window.BiseoMsg = { factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines, spacePlaces, sameShip, dupLoser };
   // v1.35 출고 3단계 확인 칸(①②만, 모양 검사)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
@@ -685,14 +752,15 @@
     const liveTasks = (d.tasks || []).filter(t => t.status === "정상" && !t.hidden_at);
     const taskById = {}; liveTasks.forEach(t => { taskById[t.id] = t; });
     const vnorm = v => String(v || "").replace(/\([^)]*\)/g, "").replace(/[^0-9A-Za-z가-힣]/g, "").toLowerCase();
-    const tgt = t => ({ id: t.id, date: day(t.task_date), vendor: esc(t.vendor || ""), summary: esc(t.content), done: !!t.done,
+    const orgRaw = (d.settings && d.settings.org) || {}, shipV = t => window.BiseoMsg.shipVendor(t.vendor, t.details, t.category, t.tag, orgRaw);   // v1.42 공장은 거래처로 안 보임(DB 값은 그대로)
+    const tgt = t => ({ id: t.id, date: day(t.task_date), vendor: esc(shipV(t)), summary: esc(t.content), done: !!t.done,
       category: catOk(t.category) ? t.category : null, direct: (t.origin || "자동") === "직접" });
     const targetOf = p => (p.case_id && caseTarget[p.case_id]) ? tgt(caseTarget[p.case_id])
       : (p.ref_task_id && taskById[p.ref_task_id]) ? tgt(taskById[p.ref_task_id]) : null;
     const sameDayOf = (p, target) => {
-      const vn = vnorm(p.vendor);
+      const vn = vnorm(shipV(p));
       if (!vn || vn === "미확인" || !p.target_date) return [];
-      return liveTasks.filter(t => t.task_date === p.target_date && vnorm(t.vendor) === vn && (!target || t.id !== target.id))
+      return liveTasks.filter(t => t.task_date === p.target_date && vnorm(shipV(t)) === vn && (!target || t.id !== target.id))
         .slice(0, 2).map(t => ({ date: day(t.task_date), vendor: esc(t.vendor || ""), summary: esc(String(t.content || "").slice(0, 40)), direct: (t.origin || "자동") === "직접" }));
     };
     // v1.18.1 카톡 방: 카드 원문(첫 메시지)의 방 이름. 단톡방 = "방이름", 1:1 = "1:1" (받은 카톡만, 원문이 최근 500개 안에 있을 때)
@@ -729,9 +797,9 @@
     out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(p => ({
       room: roomOf(p), srcName: src(p.source)[0], srcIcon: src(p.source)[1], ...(pi => ({ person: pi.person, sentByMe: pi.out }))(personInfo(p)),
       id: p.id, channel: p.tag === "배차" ? "배차" : src(p.source)[0], icon: p.tag === "배차" ? "🚚" : src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
-      vendor: esc(p.vendor || "미확인"), summary: esc(p.summary), date: day(p.target_date),
+      vendor: esc(shipV(p) || "미확인"), summary: esc(p.summary), date: day(p.target_date),
       title: typeof p.title === "string" ? esc(p.title.slice(0, 40)) : "",   // v1.18 에이닷식 한 줄 제목
-      origin: esc(p.origin_text || "원문 없음"), raw: { vendor: p.vendor || "", summary: p.summary, date: day(p.target_date) },
+      origin: esc(p.origin_text || "원문 없음"), raw: { vendor: shipV(p), summary: p.summary, date: day(p.target_date) },
       unsure: p.status === "미확인",
       carIds: (Array.isArray(p.origin_ids) ? p.origin_ids : []).map(String).filter(id => carIdSet.has(id)),   // v1.30 차량 정보 글(입차 문자)
       isChange: !!(p.case_id && caseHasTask.has(p.case_id)) || !!(p.ref_task_id && taskById[p.ref_task_id]),
@@ -763,9 +831,9 @@
         .map(st => { const k = kst(st.at); return { icon: src(st.ch)[1], ch: src(st.ch)[0], when: esc(k.date.slice(5).replace("-", "/") + " " + k.time), text: esc(String(st.text || "").slice(0, 60)) }; });
     };
     out.approvedTasks = (d.tasks || []).map(t => ({
-      id: t.id, vendor: esc(t.vendor || ""), summary: esc(t.content), date: day(t.task_date), done: t.done, status: t.status,
+      id: t.id, vendor: esc(shipV(t)), summary: esc(t.content), date: day(t.task_date), done: t.done, status: t.status,
       cancelKind: t.cancel_kind === "출고" ? "출고" : "", cancelReason: esc(t.cancel_reason || ""),   // v1.40 출고 취소
-      proposalId: t.proposal_id, rawVendor: t.vendor || "", rawContent: t.content || "", rawCategory: t.category || "기타", auto: !!t.auto,   // v1.9.6 고치기 창용 원래 값
+      proposalId: t.proposal_id, rawVendor: shipV(t), rawContent: t.content || "", rawCategory: t.category || "기타", auto: !!t.auto,   // v1.9.6 고치기 창용 원래 값
       origin: t.origin || (t.proposal_id ? "자동" : "직접"), source: t.source || "direct", category: t.category || "기타", tag: t.tag === "배차" ? "배차" : null,   // v1.5 / v1.7.2 tag
       details: detEsc(t.details), rawDetails: detRaw(t.details), detailsDone: t.details != null,   // v1.12 칸 (null = 아직 안 나눔)
       memo: memoOf(t),   // v1.26 진행 메모: 업무가 나온 묶음에 등록 뒤 붙은 단계(업무는 안 바뀜)
@@ -1160,6 +1228,18 @@
       if (data !== "ok" && data !== "same" && !(data === "empty" && !d.factory)) throw new Error("공장 저장 안 됨: " + data);
       scheduleReload();
       return data;
+    },
+    async setTaskCompany(id, company) {   // v1.42 추천 회사 누름: 거래처·회사 칸만(지금 값을 읽어 나머지는 그대로). 반환 = 되돌리기용 원래 값
+      if (!needOnline()) throw new Error("오프라인");
+      const { data: t, error: e1 } = await sb.from("tasks").select("task_date,vendor,content,category,details,status").eq("id", id).maybeSingle();
+      if (e1 || !t) throw e1 || new Error("업무를 찾지 못했습니다");
+      const d = detRaw(t.details), prev = { vendor: t.vendor || "", company: d.company || "" };
+      const put = typeof company === "string" ? { vendor: company, company } : company;
+      if (put.company) d.company = put.company; else delete d.company;
+      const { error } = await sb.rpc("edit_task_full", { p_id: id, p_date: t.task_date, p_vendor: put.vendor, p_content: t.content, p_category: t.category, p_details: d });
+      if (error) throw new Error(friendly(error));
+      scheduleReload();
+      return prev;
     },
     async fillEmptyDetails(id, add) {   // v1.26.1 AI 칸은 빈 칸에만(지금 칸이 이김)
       const { data: t, error: e1 } = await sb.from("tasks").select("details").eq("id", id).maybeSingle();
