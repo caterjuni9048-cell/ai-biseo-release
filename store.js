@@ -731,7 +731,9 @@
   }
 
   // DB 행 → 화면 배열 (화면에 넣는 글자는 모두 escape)
+  let lastData = null;
   function applyData(d) {
+    lastData = d;
     const props = d.proposals || [];
     const out = {};
     const caseById = {};
@@ -844,7 +846,7 @@
     }));
     out.drivers = (Array.isArray(d.settings && d.settings.drivers) ? d.settings.drivers : []).filter(x => x && typeof x.name === "string").slice(0, 10)
       .map(x => ({ name: String(x.name).slice(0, 20), alias: Array.isArray(x.alias) ? x.alias.map(String).slice(0, 5) : [], plate: String(x.plate || "").slice(0, 20), phone: String(x.phone || "").slice(0, 20) }));
-    out.archiveLogs = (d.raw_messages || []).map(m => {
+    out.archiveLogs = (d.raw_messages || []).concat(older).map(m => {
       const k = kst(m.sent_at);
       const who = m.outgoing ? "나 → " + (m.source === "kakao" ? (m.room || m.sender || "") : (m.sender || ""))   // v1.8 내가 보낸 것
         : m.source === "kakao" ? (m.room ? m.room + " · " : "") + (m.sender || "") : (m.sender || "");
@@ -906,7 +908,7 @@
 
   // v1.37 연락 정리 사람 열쇠: 카톡 단톡방 = "카톡방|방 이름", 1:1 카톡·문자·통화 = 이름(번호 꼬리 뗌, 같은 사람끼리 묶임), 이름 없으면 번호(숫자만)
   // v1.37.1 보낸 문자는 폰이 받는 사람을 못 읽고 화면 글자('메시지', '12월 21일 월요일', '모두 보기')를 넣음 → 사람 아님
-  const SENT_JUNK = /^(메시지|모두\s*보기|대화|새\s*메시지|오늘|어제|\d{1,2}월\s*\d{1,2}일(\s*\(?.요일\)?)?|\d{4}[.\-/]\s*\d{1,2}[.\-/]\s*\d{1,2}\.?(\s*\(?.\)?)?)?$/;
+  const SENT_JUNK = /^(메시지|모두\s*보기|대화|새\s*메시지|답장|편집됨|미확인\s*대화|채팅|검색|전송|전송됨|읽음|안\s*읽음|오늘|어제|(?:오전|오후)\s*\d{1,2}:\d{2}|\d{1,2}월\s*\d{1,2}일(\s*\(?.요일\)?)?|\d{4}[.\-/]\s*\d{1,2}[.\-/]\s*\d{1,2}\.?(\s*\(?.\)?)?)?$/;
   function contactKey(source, sender, room, outgoing, id) {
     const raw = String(sender || "").replace(/[\u2066-\u2069]/g, "").trim();
     if (source === "sms" && outgoing && id && SENT_JUNK.test(raw)) return "msg|" + String(id).slice(0, 60);
@@ -916,15 +918,130 @@
     const num = raw.replace(/\D/g, "");
     return (num || "미확인").slice(0, 80);
   }
+  // ---------- v1.43 기기끼리 맞추기: 화면에서 고른 것을 항목 1개 = 1줄(DB ui_state)로 ----------
+  // set = 글 목록, rows = [{id, day}], map = {열쇠: 값}, one = 값 하나. 한 줄씩이라 두 기기가 동시에 바꿔도 서로 안 지움
+  const UI_DEF = {
+    biseo_dmatch_hide: ["dmatch_hide", "set"], biseo_notdup: ["notdup", "set"], biseo_dtodo_hide: ["dtodo_hide", "rows"],
+    biseo_dispatch_mode: ["dispatch_mode", "map"], biseo_draft_edits: ["draft_edits", "map"], biseo_msg_edits: ["msg_edits", "map"],
+    biseo_kakao_room: ["kakao_room", "one"], biseo_dispatch_to: ["dispatch_to", "one"], "biseo-work-src": ["work_src", "one"], "biseo-work-cat": ["work_cat", "one"],
+    "biseo-wf-open": ["wf_open", "one"], biseo_dtodo_fold: ["dtodo_fold", "one"], biseo_late_fold: ["late_fold", "one"]
+  };
+  const uiSeen = {};      // 서버 값의 바뀐 시각(ms): 기기 시계가 느려도 방금 바꾼 것이 이기게
+  const uiRecent = {};    // 방금 올린 것: 그보다 먼저 시작한 읽기가 되돌리지 않게
+  let uiOff = false, uiTimer = null, uiBusy = false;
+  const uiQKey = () => "biseo_ui_queue_" + (user ? user.id : "");
+  function uiJson(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v && typeof v === "object" ? v : d; } catch (e) { return d; } }
+  function uiQueue() { return uiJson(uiQKey(), {}); }
+  function uiSaveQueue(q) { try { localStorage.setItem(uiQKey(), JSON.stringify(q)); } catch (e) {} }
+  function uiItems(def, str) {   // 저장 글 → {DB 열쇠: 값}
+    const [p, kind] = def, out = {};
+    if (kind === "one") { if (str != null && str !== "") out[p] = String(str); return out; }
+    let v = null; try { v = JSON.parse(str || "null"); } catch (e) {}
+    if (kind === "map") { if (v && typeof v === "object" && !Array.isArray(v)) Object.keys(v).forEach(k => { if (v[k] != null) out[p + "|" + k] = v[k]; }); return out; }
+    (Array.isArray(v) ? v : []).forEach(x => { if (kind === "set" && typeof x === "string") out[p + "|" + x] = 1; else if (kind === "rows" && x && typeof x.id === "string") out[p + "|" + x.id] = { day: String(x.day || "") }; });
+    return out;
+  }
+  const uiFits = (k, v) => k.length <= 200 && JSON.stringify(v == null ? null : v).length <= 15000;   // 너무 긴 것은 이 기기에만
+  function uiAdd(items) {   // {열쇠: 값|null}
+    const ks = Object.keys(items).filter(k => uiFits(k, items[k])); if (!ks.length || !user) return;
+    const q = uiQueue(), now = Date.now();
+    ks.forEach(k => { const at = Math.max(now, (uiSeen[k] || 0) + 1); q[k] = { v: items[k], at }; });
+    uiSaveQueue(q); clearTimeout(uiTimer); uiTimer = setTimeout(uiPush, 600);
+  }
+  function uiChanged(key, oldStr, newStr) {   // 화면이 저장할 때마다: 바뀐 항목만 올림
+    const def = UI_DEF[key]; if (!def || oldStr === newStr) return;
+    const a = uiItems(def, oldStr), b = uiItems(def, newStr), ch = {};
+    Object.keys(b).forEach(k => { if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) ch[k] = b[k]; });
+    Object.keys(a).forEach(k => { if (!(k in b)) ch[k] = null; });
+    uiAdd(ch);
+  }
+  async function uiPush() {
+    if (!sb || !user || uiOff || uiBusy || !navigator.onLine) return;
+    const q = uiQueue(), ks = Object.keys(q).slice(0, 200); if (!ks.length) return;
+    uiBusy = true;
+    try {
+      const { error } = await sb.rpc("ui_state_put", { p_items: ks.map(k => ({ k, v: q[k].v == null ? null : q[k].v, at: q[k].at })) });
+      if (error) throw error;
+      const q2 = uiQueue(), done = Date.now();
+      ks.forEach(k => { uiRecent[k] = { v: q[k].v, done }; uiSeen[k] = Math.max(uiSeen[k] || 0, q[k].at); if (q2[k] && q2[k].at === q[k].at) delete q2[k]; });
+      uiSaveQueue(q2);
+      if (Object.keys(q2).length) { clearTimeout(uiTimer); uiTimer = setTimeout(uiPush, 300); }
+    } catch (e) { console.error("ui sync", e && e.message); }   // 대기 목록에 남아 다음 동기화 때 다시
+    finally { uiBusy = false; }
+  }
+  /** 서버에서 읽은 줄들을 이 기기에 맞춤. started = 읽기 시작한 시각. 바뀐 것이 있으면 true */
+  function uiApply(rows, started) {
+    const flag = "biseo_ui_first_" + user.id, first = localStorage.getItem(flag) !== "1";
+    const srv = {}; rows.forEach(r => { srv[r.k] = r.v; uiSeen[r.k] = Date.parse(r.changed_at) || 0; });
+    Object.keys(uiRecent).forEach(k => { if (uiRecent[k].done >= started) srv[k] = uiRecent[k].v; else delete uiRecent[k]; });
+    const q = uiQueue(), up = {};
+    if (first) Object.keys(UI_DEF).forEach(key => {   // 처음: 이 기기에만 있던 것 올리기(서버에 '지움'이 있으면 지움이 이김)
+      const mine = uiItems(UI_DEF[key], localStorage.getItem(key));
+      Object.keys(mine).forEach(k => { if (k in srv || k in q || !uiFits(k, mine[k])) return; if (UI_DEF[key][1] === "one" && !/Android/i.test(navigator.userAgent)) return; up[k] = mine[k]; });
+    });
+    Object.keys(q).forEach(k => { srv[k] = q[k].v; });
+    Object.keys(up).forEach(k => { srv[k] = up[k]; });
+    let changed = false;
+    Object.keys(UI_DEF).forEach(key => {
+      const def = UI_DEF[key], [p, kind] = def, oldStr = localStorage.getItem(key);
+      let next;
+      if (kind === "one") { if (!(p in srv)) return; next = srv[p] == null ? null : String(srv[p]); }
+      else {
+        const mine = uiItems(def, oldStr), keep = {};
+        Object.keys(mine).forEach(k => { if (!uiFits(k, mine[k])) keep[k] = mine[k]; });   // 길어서 못 올린 것은 그대로
+        Object.keys(srv).filter(k => k.startsWith(p + "|") && srv[k] != null).sort((a, b) => (uiSeen[a] || 9e15) - (uiSeen[b] || 9e15)).forEach(k => { keep[k] = srv[k]; });
+        const ks = Object.keys(keep), id = k => k.slice(p.length + 1);
+        next = kind === "map" ? (ks.length ? JSON.stringify(Object.fromEntries(ks.map(k => [id(k), keep[k]]))) : null)
+          : ks.length ? JSON.stringify(ks.map(k => kind === "set" ? id(k) : { id: id(k), day: String((keep[k] || {}).day || "") })) : null;
+        const a = JSON.stringify(Object.entries(mine).sort()), b = JSON.stringify(Object.entries(keep).sort());
+        if (a === b) return;
+      }
+      if (next === oldStr) return;
+      try { if (next == null) localStorage.removeItem(key); else localStorage.setItem(key, next); changed = true; } catch (e) {}
+    });
+    if (first) { try { localStorage.setItem(flag, "1"); } catch (e) {} }
+    if (Object.keys(up).length) uiAdd(up);
+    return changed;
+  }
+  async function uiPull(render) {   // 표가 아직 없거나 읽지 못하면 예전처럼 이 기기 값만 씀
+    if (!sb || !user) return false;
+    const started = Date.now(), rows = [];
+    for (let i = 0; i < 4; i++) {   // 한 번에 1000줄까지라 나눠 읽음
+      const { data, error } = await sb.from("ui_state").select("k,v,changed_at").order("k").range(i * 1000, i * 1000 + 999);
+      if (error) { uiOff = true; return false; }
+      rows.push(...(data || [])); if ((data || []).length < 1000) break;
+    }
+    uiOff = false;
+    const ch = uiApply(rows, started);
+    uiPush();
+    if (ch && window.uiPulled) window.uiPulled(render);
+    return ch;
+  }
+  let uiPullTimer = null;
+  function uiPullSoon() { clearTimeout(uiPullTimer); uiPullTimer = setTimeout(() => uiPull(true).catch(() => {}), 300); }
+
+  // ---------- v1.43 보관함 이전 기록(최근 500건보다 오래된 것) ----------
+  const RAW_COLS = "id,source,sender,room,body,sent_at,outgoing,points", RAW_N = 500;
+  let baseRaw = [], older = [], olderEnd = null, olderOn = false, olderStash = {};
+  function mergeOlder(next) {   // 새 메시지가 와서 최근 500건 밖으로 밀려난 것도 잃지 않게
+    if (olderOn) {
+      const have = new Set(next.map(m => m.id)), last = next.length ? Date.parse(next[next.length - 1].sent_at) : 0;
+      const slid = baseRaw.filter(m => !have.has(m.id) && Date.parse(m.sent_at) <= last);
+      older = slid.concat(older.filter(m => !have.has(m.id) && !slid.some(x => x.id === m.id)));
+    }
+    if (!olderOn) olderEnd = next.length < RAW_N ? null : false;   // null = 90일 안은 다 옴(그 전 것은 눌러 봐야 앎)
+    baseRaw = next;
+  }
   async function loadAll() {
     if (!sb || !user) return;
+    const uiP = uiPull(false).catch(() => false);
     try {
       const since = new Date(Date.now() - 90 * 86400000).toISOString();
       const since10 = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
       const [p, t, r, s, v, c, ch, st28, dc28] = await Promise.all([
         sb.from("proposals").select("*").is("hidden_at", null).order("created_at", { ascending: false }).limit(500),
         sb.from("tasks").select("*").is("hidden_at", null).order("task_date", { ascending: true }).limit(2000),
-        sb.from("raw_messages").select("id,source,sender,room,body,sent_at,outgoing,points").is("hidden_at", null).gte("sent_at", since).order("sent_at", { ascending: false }).limit(500),
+        sb.from("raw_messages").select(RAW_COLS).is("hidden_at", null).gte("sent_at", since).order("sent_at", { ascending: false }).order("id", { ascending: false }).limit(RAW_N),
         sb.from("settings").select("*").maybeSingle(),
         sb.from("devices").select("id,name,kind,blocked,last_seen").order("created_at", { ascending: false }).limit(50),
         sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200),
@@ -938,6 +1055,8 @@
         stocks: st28.error ? [] : st28.data, day_checks: dc28.error ? [] : dc28.data };
       try { localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: user.id, at: Date.now(), data })); } catch (e) {}
       lastSync = new Date();
+      await uiP;
+      mergeOlder(data.raw_messages || []);
       applyData(data);
       setStatus("ok", "클라우드 정상");
     } catch (e) {
@@ -960,8 +1079,12 @@
     if (channel) sb.removeChannel(channel);
     channel = sb.channel("biseo-" + user.id);
     ["proposals", "tasks", "raw_messages", "settings", "devices", "cases", "chat_messages"].forEach(tb => {
-      channel.on("postgres_changes", { event: "*", schema: "public", table: tb, filter: "owner_id=eq." + user.id }, scheduleReload);
+      channel.on("postgres_changes", { event: "*", schema: "public", table: tb, filter: "owner_id=eq." + user.id }, ev => {
+        if (tb === "raw_messages" && ev && ev.new && ev.new.id && ev.new.hidden_at) older = older.filter(m => m.id !== ev.new.id);   // v1.43 다른 기기에서 지운 이전 기록
+        scheduleReload();
+      });
     });
+    channel.on("postgres_changes", { event: "*", schema: "public", table: "ui_state", filter: "owner_id=eq." + user.id }, uiPullSoon);   // v1.43 다른 기기에서 고른 것
     let first = true;
     channel.subscribe(st => {
       if (st === "SUBSCRIBED") {
@@ -1145,7 +1268,7 @@
     async signOut() {
       if (channel) sb.removeChannel(channel);
       localStorage.removeItem(CACHE_KEY);
-      signedInFor = null;
+      signedInFor = null; baseRaw = []; older = []; olderOn = false; olderStash = {};
       await sb.auth.signOut();
     },
     async approve(id, vendor, content, date, mode, taskId) {   // v1.5: mode 'update'(기존 업무 고침) | 'new'(새 업무 추가)
@@ -1422,8 +1545,37 @@
       return (data || []).map(e => ({ id: e.id, title: esc(e.title || e.final || "") }));
     },
     // v1.9.5 지우기 = 숨기기(hidden_at). 500건씩 나눠 보냄. 반환 = 바뀐 수
+    uiChanged,
+    uiPull,
+    get hasOlder() { return olderEnd !== true; },
+    async loadOlder() {   // 가장 오래된 것보다 앞의 500건. 같은 시각 경계는 겹쳐 읽고 id로 거름
+      if (!needOnline()) throw new Error("오프라인");
+      const all = baseRaw.concat(older), have = new Set(all.map(m => m.id)), last = all[all.length - 1];
+      let q = sb.from("raw_messages").select(RAW_COLS).is("hidden_at", null);
+      if (last) q = q.lte("sent_at", new Date(Date.parse(last.sent_at) + 1).toISOString());   // 1밀리초 넉넉히(같은 시각 묶음이 잘리지 않게)
+      const { data, error } = await q.order("sent_at", { ascending: false }).order("id", { ascending: false }).limit(RAW_N + 1);
+      if (error) throw error;
+      const add = (data || []).filter(m => !have.has(m.id));
+      olderOn = true; olderEnd = (data || []).length < RAW_N + 1 || !add.length;
+      older = older.concat(add);
+      if (lastData) applyData(lastData);
+      return add.length;
+    },
+    async backupInfo() { const { data, error } = await sb.rpc("biseo_backup_info"); if (error) throw error; return data; },
+    async backupFile() {
+      if (!needOnline()) throw new Error("오프라인");
+      const { data, error } = await sb.rpc("biseo_backup_file"); if (error) throw error;
+      if (!data || !data.data || !Array.isArray(data.data.tasks)) throw new Error("내용이 비었습니다");
+      await sb.rpc("ui_state_put", { p_items: [{ k: "backup_file", v: 1, at: Date.now() }] });
+      return data;
+    },
     async setHidden(kind, ids, hide) {
       let n = 0;
+      if (kind === "msg" && Array.isArray(ids)) {   // v1.43 더 불러온 이전 기록도 바로 빠지고, 되돌리면 다시 보임
+        const s = new Set(ids);
+        if (hide) { older.filter(m => s.has(m.id)).forEach(m => { olderStash[m.id] = m; }); older = older.filter(m => !s.has(m.id)); }
+        else { ids.forEach(i => { if (olderStash[i]) { older.push(olderStash[i]); delete olderStash[i]; } }); older.sort((a, b) => Date.parse(b.sent_at) - Date.parse(a.sent_at)); }
+      }
       if (!hide && ids == null) { n = await rpc("set_hidden", { p_kind: kind, p_ids: null, p_hide: false }); scheduleReload(); return n || 0; }
       const list = Array.from(new Set(ids || []));
       for (let i = 0; i < list.length; i += 500) n += (await rpc("set_hidden", { p_kind: kind, p_ids: list.slice(i, i + 500), p_hide: !!hide })) || 0;

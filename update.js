@@ -2,7 +2,7 @@
  * 버전 원본은 version.json 하나. 이 파일의 APP_VERSION, sw.js의 VERSION은
  * tools/bump_version.py 가 같이 바꾼다. (손으로 고치지 말 것)
  */
-const APP_VERSION = "1.42.1";
+const APP_VERSION = "1.43.0";
 
 const Updater = (() => {
   const CHECK_EVERY_MS = 10 * 60 * 1000; // 10분마다
