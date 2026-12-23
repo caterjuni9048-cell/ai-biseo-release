@@ -49,6 +49,13 @@ const Talk = (() => {
     return `지금은 새벽이라 준이 말한 날이 ${d(m)}인지 ${d(m + 1)}인지 모릅니다. "${d(m)}입니까, ${d(m + 1)}입니까?"라고 물어보고, 준이 대답하면 그 날짜를 적어 work_order를 다시 부르세요`;
   }
 
+  // v1.52.1 준이 "바꿔·옮겨"라고 했는데 비서가 "알림 설정"으로 바꿔 적으면, 옮기는 변경이라고 덧붙임
+  const MOVE = /바꿔|바꾸|옮겨|옮기|미뤄|미루|당겨|변경/, ALARM = /알림|알람|알려/;
+  function moveNote(s, text) {
+    if (!ALARM.test(text) || MOVE.test(text)) return "";
+    return s.lines.slice(s.dawnFrom || 0).some(l => l.who === "me" && MOVE.test(l.text) && !ALARM.test(l.text)) ? " (알림만이 아니라 그 업무의 날짜·시각을 옮기는 변경)" : "";
+  }
+
   // ---------- 비서 소리 크기: 0~100, 실제 크기 = (값/100)². 이 기기에 기억 ----------
   const vol = () => { const v = parseInt(localStorage.getItem(VOL_KEY) ?? "", 10); return v >= 0 && v <= 100 ? v : 50; };
   function setVol(v) {
@@ -285,15 +292,16 @@ const Talk = (() => {
 
   const cardReply = c => c.kind === "pick" ? { status: "후보", card: c.text, ask: "번호와 함께 읽고 몇 번인지 물어보세요" } : { status: "확인 대기", card: c.text, ask: "card를 그대로 읽고 저장할까요? 라고 물어보세요" };
   async function toolOrder(s, call, text) {
-    const t = text.replace(/\s+/g, " ").trim().slice(0, 480), key = flat(t);
+    const t = text.replace(/\s+/g, " ").trim().slice(0, 440), key = flat(t);
     if (key.length < 2) return reply(s, call, { status: "거절", why: "무엇을 할지 다시 물어보세요" });
     const dw = dawnStop(s, t); if (dw) return reply(s, call, { status: "거절", why: dw });
     if (s.ordering) return reply(s, call, { status: "처리 중", why: "앞 지시를 처리하고 있습니다. 잠시만 기다려 달라고 하세요" });
     if (s.card && s.order && s.order.key === key && Date.now() - s.order.at < 60000) { const c = s.card; c.armed = false; c.said = ""; c.wait = s.aiTurn; c.voiceOff = false; c.call = call.id; s.ans = null; return reply(s, call, cardReply(c)); }
     if (chatBusy) return reply(s, call, { status: "처리 중", why: "화면에서 다른 질문을 처리하고 있습니다" });
+    const mv = moveNote(s, t);
     s.dawnFrom = s.lines.length; s.dawnAsk = 0;
     s.ordering = true; s.card = null; paintCard(); s.busy = "확인하는 중"; paint();
-    let body = null; try { body = await cloudChatSend("📞 " + t); } finally { s.ordering = false; s.last = Date.now(); }
+    let body = null; try { body = await cloudChatSend("📞 " + t + mv); } finally { s.ordering = false; s.last = Date.now(); }
     if (s.over) return;
     if (!body) return reply(s, call, { status: "실패", why: "AI 응답에 실패했습니다. 다시 말해 달라고 하세요" });
     s.order = { key, at: Date.now() };
