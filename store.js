@@ -746,10 +746,12 @@
       caseSteps: p.case_id && caseById[p.case_id] ? (caseById[p.case_id].steps || []).length : 0,
       ai: p.ai_model ? esc((AI_NAME[p.ai_provider] || p.ai_provider || "AI") + (p.ai_fallback ? " (대체)" : "")) : ""
     }));
-    out.rejectedItems = props.filter(p => p.status === "거절").map(p => ({
-      id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], vendor: esc(p.vendor || "미확인"),
-      summary: esc(p.summary) + " (거절됨)", date: day(p.target_date) || kst(p.updated_at).date, origin: esc(p.origin_text || "")
+    out.rejectedItems = props.filter(p => p.status === "거절" || p.status === "연락정리").map(p => ({
+      id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], vendor: esc(p.vendor || "미확인"), routed: p.status === "연락정리",   // v1.39 연락 정리로 넘김
+      summary: esc(p.summary) + (p.status === "연락정리" ? " (연락 정리로 넘김)" : " (거절됨)"), date: day(p.target_date) || kst(p.updated_at).date, origin: esc(p.origin_text || "")
     }));
+    // v1.39 인수자 → 회사 기억(DB 043, 글은 화면에서 escape)
+    out.coPeople = (Array.isArray(d.settings && d.settings.co_people) ? d.settings.co_people : []).filter(x => x && typeof x.name === "string" && typeof x.company === "string");
     // v1.26 진행 메모: 업무(제안) → 묶음 → 업무 만든 뒤 붙은 단계(알림만 포함), 최근 10개, 글은 escape
     const propById = {}; props.forEach(p => { propById[p.id] = p; });
     const memoOf = t => {
@@ -798,7 +800,7 @@
     const org0 = (d.settings && d.settings.org) || {};
     out.org = { factories: orgList(org0.factories), companies: orgList(org0.companies) };
     // 날짜별 통합: 묶음 날짜별 카드
-    const ST = { "제안됨": "승인 대기", "미확인": "승인 대기(미확인)", "등록됨": "업무 등록됨", "거절": "거절", "대체됨": "변경됨" };
+    const ST = { "제안됨": "승인 대기", "미확인": "승인 대기(미확인)", "등록됨": "업무 등록됨", "거절": "거절", "대체됨": "변경됨", "연락정리": "연락 정리로 넘김" };
     out.integratedByDate = {};
     (d.cases || []).forEach(c => {
       if (c.hidden_at && Date.parse(c.hidden_at) >= Date.parse(c.updated_at || 0)) return;   // v1.9.5 지운 묶음(지운 뒤 새 메시지로 바뀌면 다시 보임)
@@ -1093,6 +1095,13 @@
     },
     reject(id) { return rpc("reject_proposal", { p_id: id }); },
     restore(id) { return rpc("restore_proposal", { p_id: id }); },
+    moveToContacts(id) { return rpc("move_to_contacts", { p_id: id }); },   // v1.39
+    async setCoPerson(name, company) {   // v1.39 인수자 → 회사 기억(company 빈 값 = 지우기)
+      if (!sb || !user) throw new Error("로그인 필요");
+      const { data, error } = await sb.rpc("set_co_person", { p_name: name, p_company: company || null });
+      if (error) throw new Error(friendly(error));
+      return data;
+    },
     cancelTask(id, restoreProposal) { return rpc("cancel_task", { p_id: id, p_restore_proposal: !!restoreProposal }); },
     restoreTask(id) { return rpc("restore_task", { p_id: id }); },   // v1.34 등록 취소 되돌리기
     setTaskCheck(id, step, on) { return rpc("set_task_check", { p_id: id, p_step: step, p_on: on, p_auto: false }); },   // v1.35 준이 누름

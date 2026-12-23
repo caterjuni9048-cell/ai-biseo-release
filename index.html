@@ -967,6 +967,25 @@
     .talk-row { display: flex; }
     .talk-row.me { justify-content: flex-end; }
     .ai-para { margin: 4px 0 8px; line-height: 1.55; }
+    /* v1.39 비서 전화 글(밝은 바탕 기준, 폰 어두운 화면은 폰이 뒤집음) */
+    .cc { line-height: 1.6; }
+    .ct-routed { display:inline-block; font-size:13px; font-weight:700; padding:2px 8px; border-radius:8px; background:#ede9fe; color:#5b21b6; }
+    .cc-title { font-weight: 800; font-size: 16px; margin-bottom: 6px; }
+    .cc-sec { font-weight: 800; margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid #d1d5db; }
+    .cc-sub { font-weight: 700; margin: 8px 0 4px; color: #1d4ed8; }
+    .cc-p { margin: 4px 0; color: #6b7280; font-size: 14px; }
+    .cc-ship { background: #ffffff; border: 1px solid #9ca3af; border-left: 5px solid #2563eb; border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; }
+    .cc-ship.done { border-left-color: #16a34a; }
+    .cc-head { font-weight: 800; font-size: 16px; margin-bottom: 6px; }
+    .cc-no { display:inline-block; font-size:13px; font-weight:800; padding:1px 8px; margin-right:6px; border-radius:8px; background:rgba(120,140,255,.18); color:#4f46e5; }
+    .cc-row { display: flex; gap: 10px; padding: 2px 0; }
+    .cc-k { flex: 0 0 76px; color: #6b7280; font-size: 14px; white-space: nowrap; }
+    .cc-v { flex: 1 1 auto; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+    .cc-steps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .cc-step { font-size: 13px; padding: 3px 9px; border-radius: 999px; background: #e5e7eb; color: #4b5563; white-space: nowrap; }
+    .cc-step.on { background: #dcfce7; color: #15803d; font-weight: 700; }
+    .cc-dup { margin-top: 6px; color: #b45309; font-size: 14px; font-weight: 700; }
+    .cc-item { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; background: #fffbeb; border: 1px solid #fcd34d; border-left: 4px solid #f59e0b; }
     .ai-day { margin: 12px 0 6px; font-weight: 800; font-size: 15px; color: #1d4ed8; }
     .ai-item { background: #ffffff; border: 1px solid #9ca3af; border-left: 5px solid #2563eb; border-radius: 10px; padding: 9px 12px; margin: 0 0 8px; line-height: 1.55; }
     .ai-item-name { font-weight: 800; margin-bottom: 2px; }
@@ -1321,6 +1340,7 @@
           <button class="chip-btn" data-arch="보낸" onclick="setArchiveFilter('보낸')">📤 내가 보낸</button>
           <button class="chip-btn" data-arch="완료" onclick="setArchiveFilter('완료')">완료</button>
           <button class="chip-btn" data-arch="거절" onclick="setArchiveFilter('거절')">거절</button>
+          <button class="chip-btn" data-arch="연락정리" onclick="setArchiveFilter('연락정리')">📒 연락 정리로</button>
         </div>
         <!-- v1.8.1 내가 보낸: 카톡 / 문자 / AI 정리 요약 -->
         <div class="filter-row" id="sent-sub" style="display:none;">
@@ -1479,6 +1499,7 @@
           <label for="org-companies">회사</label>
           <textarea id="org-companies" class="input" rows="3" style="width:100%;"></textarea>
           <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="saveOrgCard()">목록 저장</button></div>
+          <div style="margin-top:10px;"><b>👤 기억한 인수자 → 회사</b><div class="muted" style="font-size:13px;">회사 이름 없이 온 주문에 이 인수자가 있으면 회사를 채웁니다(참조사항에 '인수자 기준' 표시).</div><div id="co-people"></div></div>
           <div class="card-title" style="margin-top:12px; font-size:16px;">기존 업무 칸 나누기</div>
           <div class="muted" style="font-size:14px;">아직 칸이 없는 등록 업무를 AI가 읽고 상태/공장/회사·제품·도착일시·도착지·인수자·참조사항 칸으로 나눕니다. 업무 내용·날짜·거래처는 바꾸지 않습니다. 글에 없는 칸은 비워 둡니다.</div>
           <div id="detfill-status" class="muted" style="margin-top:6px;"></div>
@@ -1962,6 +1983,7 @@
             ${approveButtons(p)}
             <button class="btn btn-sm" onclick="openEditProposal(${idArg(p.id)})">수정</button>
             <button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button>
+            ${CLOUD() ? `<button class="btn btn-sm route-btn" onclick="routeToContacts(${idArg(p.id)}, this)">📒 연락 정리로</button>` : ""}
           </div>
         </div>
       `; }).join("");
@@ -2300,6 +2322,24 @@
       return "";
     }
     const DET_LABEL = { factory: "공장", company: "회사", product: "제품", arrive: "도착일시", dest: "도착지", receiver: "인수자", phone: "전화", note: "참조사항" };
+    // ---- v1.39 인수자 → 회사 기억(준 지시 12/23: 회사 이름 없이 온 주문이 '미확인') ----
+    let coPeople = [];
+    /** 인수자 칸 → 이름(번호·괄호·직함·님 뺀 한글 2~4자). 아니면 "" (서버 coPersonName과 같은 규칙, 시험 표 tests/data/co_person_cases.json) */
+    function coPersonName(raw) {
+      const t = String(raw || "").replace(/\+?\d[\d\s.\-]{5,}\d/g, " ").replace(/\([^)]*\)/g, " ").trim();
+      const first = t.split(/\s+/)[0] || "";
+      const nm = first.replace(/(?:본부장|사무장|이사|과장|부장|차장|대리|주임|소장|실장|팀장|사장|대표|상무|전무|반장|기사)?님?$/, "");
+      return /^[가-힣]{2,4}$/.test(nm) && !/^(현장|담당|담당자|관리|관리자|공사|사무실|경비|직원|본사|창고|인수자|받는분|고객)$/.test(nm) ? nm : "";
+    }
+    function coOfEdit(vendor, det) { const v = String(vendor || "").trim() || String((det && det.company) || "").trim(); return v && v !== "미확인" ? v.slice(0, 40) : ""; }
+    async function coPersonDel(name) {
+      try { coPeople = await Store.setCoPerson(name, null) || coPeople; renderCoPeople(); showToast(`인수자 ${name} 기억을 지웠습니다`); } catch (e) {}
+    }
+    function renderCoPeople() {
+      const el = document.getElementById("co-people"); if (!el) return;
+      el.innerHTML = coPeople.length ? coPeople.map(x => `<div class="co-row"><span>${escText(x.name)} → <b>${escText(x.company)}</b></span> <button class="btn btn-sm" onclick="coPersonDel('${escText(x.name)}')">지우기</button></div>`).join("")
+        : `<div class="muted">아직 없습니다. 업무 [✏️ 고치기]에서 회사를 고치면 그 업무의 인수자를 기억합니다.</div>`;
+    }
     async function confirmEditedItem(mode) {
       if (!editContext) return;
       if (CLOUD()) {
@@ -2321,8 +2361,15 @@
             if (!sameBody) await Store.editTaskFull(ctx.id, d, v, s, cat, det);   // v1.12 내용·칸 한 번에
             if (tm !== b.time) await Store.setTaskTime(ctx.id, tm);   // v1.27 알림 시각
             closeEditModal();
-            const msg = sameBody ? (tm ? `알림 시각을 ${tm}로 맞췄습니다` : "알림을 지웠습니다") : "업무를 고쳤습니다";
-            showToast(msg, { label: "되돌리기", ms: 5000, run: async () => { try { if (!sameBody) await Store.editTaskFull(ctx.id, b.date, b.vendor, b.content, b.category, b.details); if (tm !== b.time) await Store.setTaskTime(ctx.id, b.time); showToast("되돌렸습니다"); } catch (e) {} } });
+            // v1.39 회사를 고쳤고 인수자가 있으면 인수자 → 회사 기억(다음에 회사 없이 온 주문 채우기)
+            let co = null;
+            const coNew = coOfEdit(v, det), coOld = coOfEdit(b.vendor, b.details), pn = coPersonName((det && det.receiver) || (b.details && b.details.receiver));
+            if (coNew && coNew !== coOld && pn) {
+              const prev = (coPeople.find(x => x.name === pn) || {}).company || "";
+              if (prev !== coNew) { try { coPeople = await Store.setCoPerson(pn, coNew) || coPeople; co = { pn, prev }; } catch (e) {} }
+            }
+            const msg = (sameBody ? (tm ? `알림 시각을 ${tm}로 맞췄습니다` : "알림을 지웠습니다") : "업무를 고쳤습니다") + (co ? ` · 인수자 ${co.pn} = ${coNew} 기억함` : "");
+            showToast(msg, { label: "되돌리기", ms: 5000, run: async () => { try { if (!sameBody) await Store.editTaskFull(ctx.id, b.date, b.vendor, b.content, b.category, b.details); if (tm !== b.time) await Store.setTaskTime(ctx.id, b.time); if (co) coPeople = await Store.setCoPerson(co.pn, co.prev) || coPeople; showToast("되돌렸습니다"); } catch (e) {} } });
           } catch (e) {}
           return;
         }
@@ -2527,6 +2574,7 @@
         if (g.room) name = "💛 " + name;
         const props = []; g.items.forEach(i => (byId[i.id] || []).forEach(p => { if (!props.includes(p)) props.push(p); }));
         const pend = props.filter(p => p.status === "제안됨" || p.status === "미확인");
+        const routed = props.filter(p => p.status === "연락정리");   // v1.39 승인 대기에서 넘어온 카드
         const vc = {}; props.forEach(p => { const v = p.vendor.trim(); if (v && v !== "미확인") vc[v] = (vc[v] || 0) + 1; });
         const vTop = Object.keys(vc).sort((a, b) => vc[b] - vc[a])[0] || "";
         const nk = ctNorm(name), mk = ctMergeKey(name.replace(/^💛 /, ""));
@@ -2536,9 +2584,9 @@
         const day = days[dayName] || { done: false, hidden: false, memo: "" };
         const cnt = s => g.items.filter(i => i.source === s).length;
         const times = [...g.items.map(i => i.time), ...g.manuals.map(m => m.time)].sort();
-        const off = !g.unknown && !g.manuals.length && !pend.length && tlGroups(g.items).every(x => x.hideable);
-        return Object.assign(g, { name, dayName, vendor, pend, day, call: cnt("call"), sms: cnt("sms"), kakao: cnt("kakao"), first: times[0] || "", last: times[times.length - 1] || "", off });
-      }).sort((a, b) => (b.unknown - a.unknown) || (b.pend.length > 0) - (a.pend.length > 0) || Number(a.day.done) - Number(b.day.done) || b.last.localeCompare(a.last) || a.name.localeCompare(b.name));
+        const off = !g.unknown && !g.manuals.length && !pend.length && !routed.length && tlGroups(g.items).every(x => x.hideable);
+        return Object.assign(g, { name, dayName, vendor, pend, routed, day, call: cnt("call"), sms: cnt("sms"), kakao: cnt("kakao"), first: times[0] || "", last: times[times.length - 1] || "", off });
+      }).sort((a, b) => (b.unknown - a.unknown) || (b.routed.length > 0 && !b.day.done) - (a.routed.length > 0 && !a.day.done) || (b.pend.length > 0) - (a.pend.length > 0) || Number(a.day.done) - Number(b.day.done) || b.last.localeCompare(a.last) || a.name.localeCompare(b.name));
     }
     function ctLineHtml(x, idx) {
       const f = x.first, line = x.lines.slice(0, 2).join(" · ") || "(내용 없음)";
@@ -2551,7 +2599,7 @@
       const all = contactGroups(ctData), vis = all.filter(g => !g.day.hidden), main = vis.filter(g => !g.off), offs = vis.filter(g => g.off), hid = all.filter(g => g.day.hidden);
       const its = ctData.tl.items, n = s => its.filter(i => i.source === s).length;
       const ppl = vis.filter(g => !g.unknown);
-      sumEl.innerHTML = `사람 ${ppl.length} · 📞 ${n("call")} · 💬 ${n("sms")} · 💛 ${n("kakao")}${ctData.manuals.length ? ` · ✍ 직접 ${ctData.manuals.length}` : ""}<br>⏳ 승인 대기 ${vis.reduce((a, g) => a + g.pend.length, 0)} · ✔ 정리 끝 ${ppl.filter(g => g.day.done).length}/${ppl.length}`
+      sumEl.innerHTML = `사람 ${ppl.length} · 📞 ${n("call")} · 💬 ${n("sms")} · 💛 ${n("kakao")}${ctData.manuals.length ? ` · ✍ 직접 ${ctData.manuals.length}` : ""}<br>⏳ 승인 대기 ${vis.reduce((a, g) => a + g.pend.length, 0)} · 📒 넘어옴 ${vis.filter(g => !g.day.done).reduce((a, g) => a + g.routed.length, 0)} · ✔ 정리 끝 ${ppl.filter(g => g.day.done).length}/${ppl.length}`
         + (ctData.tl.more ? `<br>⚠ 하루 400건까지만 보입니다` : "");
       // 사람 지정 목록: 그날 사람 + 최근 연락 이름 + 별칭 이름
       const names = [...new Set([...ppl.filter(g => !g.room).map(g => g.name), ...(contacts || []).map(c => c.name), ...Object.values(ctData.aliases || {}).map(a => a.name)].filter(Boolean))].slice(0, 200);
@@ -2573,6 +2621,7 @@
         const counts = [g.call ? `📞 ${g.call}` : "", g.sms ? `💬 ${g.sms}` : "", g.kakao ? `💛 ${g.kakao}` : "", g.manuals.length ? `✍ ${g.manuals.length}` : ""].filter(Boolean).join(" · ");
         return `<div class="ct-card${g.day.done ? " done" : ""}" data-ct="${idx}">
           <div class="ct-head"><b>${g.day.done ? "✔ " : ""}${vd}${nm}</b> <span class="muted">${counts}${g.first ? ` · ${g.first}${g.last !== g.first ? "~" + g.last : ""}` : ""}</span>
+            ${g.routed.length && !g.day.done ? `<span class="ct-routed">📒 승인에서 넘어옴 ${g.routed.length}</span>` : ""}
             ${g.pend.length ? `<button class="btn btn-sm ct-pend" onclick="ctGoPending(${idx})">⏳ 승인 대기 ${g.pend.length}</button>` : ""}</div>
           <div class="ct-lines">${sec.join("")}</div>
           <div class="ct-note-box"><div class="ct-sec-h">📝 내 정리</div>
@@ -3870,6 +3919,18 @@
       renderArchive();
     }
 
+    // v1.39 승인 대기 → 연락 정리로 넘기기(준 지시 12/23). 거절과 달리 AI '업무 아님' 학습엔 안 씀
+    let routeBusy = new Set();
+    async function routeToContacts(id, btn) {
+      if (!CLOUD() || routeBusy.has(id)) return;
+      routeBusy.add(id);
+      const card = btn && btn.closest(".card, .p-card, div"); if (card) card.querySelectorAll("button").forEach(b => { b.disabled = true; });
+      try {
+        await Store.moveToContacts(id);
+        showToast("연락 정리로 넘겼습니다 (업무 > 연락 정리에서 정리)", { label: "되돌리기", ms: 4000, run: async () => { try { await Store.restore(id); showToast("승인 대기로 되돌렸습니다"); } catch (e) {} } });
+      } catch (e) { if (card) card.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
+      finally { routeBusy.delete(id); }
+    }
     async function restoreRejectedItem(id) {
       if (CLOUD()) { try { await Store.restore(id); showToast("승인 대기로 복구했습니다"); } catch (e) {} return; }
       const idx = rejectedItems.findIndex(r => r.id === id);
@@ -4055,8 +4116,8 @@
 
       rejectedItems.forEach(r => {
         combined.push({
-          kind: "거절",
-          icon: "⛔",
+          kind: r.routed ? "연락정리" : "거절",   // v1.39
+          icon: r.routed ? "📒" : "⛔",
           date: r.date,
           vendor: r.vendor,
           text: r.summary,
@@ -4287,7 +4348,7 @@
             : `<div class="msg-meta">${m.status === "등록" ? "✅ 반영 완료" : m.status === "취소" ? "취소됨 (반영 안 함)" : ""}</div>`;
           card = `<div class="confirm-box">${rows}${st}</div>`;
         }
-        html += `<div class="msg msg-ai" id="cm-${m.id}">${fmtAiText(m.text)}${card}${draftsHtml(m)}${m.ai ? `<div class="msg-meta">${m.ai} · ${m.time}</div>` : ""}</div>` + delBtn(m);
+        html += `<div class="msg msg-ai" id="cm-${m.id}">${isCallText(m.text) ? fmtCallText(m.text) : fmtAiText(m.text)}${card}${draftsHtml(m)}${m.ai ? `<div class="msg-meta">${m.ai} · ${m.time}</div>` : ""}</div>` + delBtn(m);
       });
       if (chatPendingText !== null) html += `<div class="msg msg-user">${Store.esc(chatPendingText)}</div><div class="msg msg-ai">답을 만드는 중… (보통 5~20초)</div>`;
       box.innerHTML = html;
@@ -4713,7 +4774,47 @@
       return t.replace(/(^|[^\d])(0\d{1,2}-\d{3,4}-\d{4})(?!\d)/g, (a, pre, num) => `${pre}<a class="ai-tel" href="tel:${num.replace(/\D/g, "")}">${num}</a>`);
     }
     // v1.22 한 줄 안에 ①②가 붙어 오면 ① 앞에서 줄을 나눔
-    function splitCircled(t) { return String(t || "").replace(/([^\n(])[ \t]*(?=[\u2460-\u2473]\s*\S)/g, "$1\n"); }
+    function splitCircled(t) { return String(t || "").replace(/([^\n(])[ \t]*(?=[\u2460-\u2473](?![✓–-])\s*\S)/g, "$1\n"); }   // v1.39 ①✓·①–(단계 표시)는 안 나눔
+    // ---- v1.39 비서 전화 글(⏰ 비서 전화 —) 전용 그리기(준 지시 12/23: 상자로 쪼개짐·다닥다닥). 글은 이미 이스케이프됨 ----
+    function isCallText(t) { return /^⏰[^\n]{0,12}비서 전화 —/.test(String(t || "")); }
+    const STEP_LABEL = ["배차 신청", "배차 확인", "출고 완료"];
+    function callShipCard(no, line) {
+      let t = line, dup = "", steps = null;
+      const dm = t.match(/\s*⚠\s*(\d+)건 등록됨[^\n]*$/); if (dm) { dup = dm[0].trim(); t = t.slice(0, dm.index); }
+      const sm = t.match(/\s*·\s*①([✓–-])②([✓–-])③([✓–-])\s*$/); if (sm) { steps = [sm[1], sm[2], sm[3]].map(x => x === "✓"); t = t.slice(0, sm.index); }
+      const parts = t.split(" · ").map(x => x.trim()).filter(Boolean);
+      let head = parts.shift() || "", done = false;
+      if (head.startsWith("✓ ")) { done = true; head = head.slice(2); }
+      const facs = ((orgData && orgData.factories) || []).flatMap(f => [f.name, ...(f.alias || [])]).filter(x => x && x.length >= 2);
+      const rows = parts.map(x => {
+        if (/^도착\s/.test(x)) return ["🕕", "도착", x.replace(/^도착\s+/, "")];
+        if (/^배차/.test(x)) return ["🚛", "배차", x];
+        if (facs.some(f => x.includes(f))) return ["🏭", "공장", x];
+        return ["📍", "도착지", x];
+      });
+      const chips = steps ? `<div class="cc-steps">${steps.map((on, i) => `<span class="cc-step${on ? " on" : ""}">${"①②③"[i]} ${STEP_LABEL[i]} ${on ? "✓" : "–"}</span>`).join("")}</div>` : "";
+      return `<div class="cc-ship${done ? " done" : ""}"><div class="cc-head"><span class="cc-no">${no}</span>${done ? "✅ " : ""}${telLinks(head)}</div>`
+        + rows.map(r => `<div class="cc-row"><span class="cc-k">${r[0]} ${r[1]}</span><span class="cc-v">${telLinks(r[2])}</span></div>`).join("")
+        + chips + (dup ? `<div class="cc-dup">${dup}</div>` : "") + `</div>`;
+    }
+    function fmtCallText(text) {
+      const lines = String(text || "").split("\n");
+      let out = "", first = true;
+      lines.forEach(raw => {
+        const l = raw.trim(); if (!l) return;
+        if (first) { first = false; out += `<div class="cc-title">${telLinks(l)}</div>`; return; }
+        let m = l.match(/^(\d{1,2})\)\s+(.*)$/);
+        if (m) { out += callShipCard(m[1], m[2]); return; }
+        m = l.match(/^(날씨|생산|확인 필요|주의|[가-힣]{1,6})\s(\d{1,2})\)\s+(.*)$/);
+        if (m) { out += `<div class="cc-item"><span class="cc-no">${m[1]} ${m[2]}</span>${telLinks(m[3])}</div>`; return; }
+        if (/^(🚚|☔|🏭|📞|📅)/.test(l)) {
+          const sec = /^🏭/.test(l) && !/생산/.test(l) && !/:/.test(l) ? "cc-sub" : "cc-sec";
+          out += `<div class="${sec}">${telLinks(l)}</div>`; return;
+        }
+        out += `<div class="cc-p">${telLinks(l)}</div>`;
+      });
+      return `<div class="cc">${out}</div>`;
+    }
     function fmtAiText(text) {
       const lines = splitCircled(text).split("\n");
       const KIND_NO = /^\s*([가-힣A-Za-z]{1,6})\s?(\d{1,2})\)\s+(?=\S)/;   // v1.25 "출고 1) …"
@@ -5315,6 +5416,7 @@
       document.body.classList.add("cloud");
       pendingProposals = d.pendingProposals;
       rejectedItems = d.rejectedItems;
+      coPeople = d.coPeople || []; renderCoPeople();   // v1.39
       approvedTasks = d.approvedTasks;
       callPerm = d.callPerm || null;   // v1.27
       dayCheck = d.dayCheck || null; stocks = d.stocks || []; dayChecks = d.dayChecks || [];   // v1.28
