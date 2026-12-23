@@ -1099,6 +1099,8 @@
     .stock-row .stk-stat { font-size:14px; }
     .stock-row .stk-stat.short { color:#ffb36b; font-weight:700; }
     .time-chip.warn { border-color:#e0a800; color:#ffd166; }
+    .diff-line { font-weight:800; margin-top:4px; overflow-wrap:anywhere; } .diff-warn { font-size:14px; font-weight:700; color:#b45309; margin-top:4px; }
+    .talk-saved { margin-top:6px; font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
     .remind-line { font-size:14px; color:#9db8ff; margin-top:2px; overflow-wrap:anywhere; }
     .drafts { margin-top:8px; }
     .draft-box { border:1px solid #4b5875; border-radius:10px; padding:8px 10px; margin-top:6px; }
@@ -4849,7 +4851,7 @@
             <div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" onclick="dismissChatCard('${m.id}')">취소</button></div></div>`;
         } else if (m.items.length) {
           const pickable = m.status === "대기";
-          const rows = m.items.map((it, i) => `<div class="confirm-row"><span class="badge badge-type">${ACT[it.type] || "?"}</span> ${it.before ? it.before + " → " : ""}<strong>${it.after}</strong>${it.remind ? `<div class="remind-line">${it.remind}</div>` : ""}`
+          const rows = m.items.map((it, i) => `<div class="confirm-row"><span class="badge badge-type">${ACT[it.type] || "?"}</span> ${it.diff && it.diff.length ? `${it.title}${it.diff.map(d => `<div class="diff-line">${d}</div>`).join("")}${it.warn ? `<div class="diff-warn">${it.warn}</div>` : ""}` : `${it.before ? it.before + " → " : ""}<strong>${it.after}</strong>${it.remind ? `<div class="remind-line">${it.remind}</div>` : ""}`}`
             + (pickable && (it.type || "add") === "add" ? ` <span class="cat-pick">종류 ${catPickSelect(`cc-${m.id}-${i}`, chatCatPick[m.id + ":" + i] || "자동", `chatCatPick['${m.id}:${i}']=v`)}</span>` : "") + `</div>`).join("");
           const st = m.status === "대기"
             ? `<div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm btn-primary" onclick="confirmChatCard('${m.id}', this)">등록</button><button class="btn btn-sm" onclick="dismissChatCard('${m.id}')">취소</button></div>`
@@ -5329,7 +5331,8 @@
     function isTalkLog(t) { return /^📞 음성 대화 · /.test(String(t || "")); }
     function fmtTalkLog(m) {
       const [h, ...ls] = String(m.text).split("\n");
-      return `<details class="talk-log"${talkLogOpen.has(m.id) ? " open" : ""} ontoggle="talkLogOpen[this.open ? 'add' : 'delete']('${m.id}')"><summary>${h}</summary>${ls.map(l => { const x = l.match(/^(준|비서): (.*)$/); return x ? `<div class="tl ${x[1] === "준" ? "me" : "ai"}"><b>${x[1]}</b> ${x[2]}</div>` : `<div class="tl muted">${l}</div>`; }).join("")}</details>`;
+      const sv = ls.filter(l => l.startsWith("✅ ")), tl = ls.filter(l => !l.startsWith("✅ "));
+      return `<details class="talk-log"${talkLogOpen.has(m.id) ? " open" : ""} ontoggle="talkLogOpen[this.open ? 'add' : 'delete']('${m.id}')"><summary>${h}</summary>${tl.map(l => { const x = l.match(/^(준|비서): (.*)$/); return x ? `<div class="tl ${x[1] === "준" ? "me" : "ai"}"><b>${x[1]}</b> ${x[2]}</div>` : `<div class="tl muted">${l}</div>`; }).join("")}</details>${sv.map(l => `<div class="talk-saved">${l}</div>`).join("")}`;   // v1.52 저장된 것은 펼치지 않아도 보임
     }
     function isCallText(t) { return /^⏰[^\n]{0,12}비서 전화 —/.test(String(t || "")); }
     const STEP_LABEL = ["배차 신청", "배차 확인", "출고 완료"];
@@ -5645,6 +5648,7 @@
       return items.map((it, i) => {
         const a = it && it.action ? it.action : it;
         const head = (items.length > 1 ? `${i + 1}번, ` : "") + (ACT[a && a.type] || "추가");
+        if (a && a.type === "change" && Array.isArray(a.diff) && a.diff.length) return `${head}. ${a.title}. ${a.diff.map(d => String(d).replace(" → ", "에서 ") + (String(d).includes(" → ") ? "로" : "")).join(", ")}${a.warn ? ". " + String(a.warn).replace("⚠ ", "") : ""}`;   // v1.52 바뀐 칸만
         return a && a.type === "change" && a.before ? `${head}. ${a.before}에서 ${a.after}로` : `${head}. ${(a && a.after) || ""}`;
       });
     }

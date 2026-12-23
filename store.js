@@ -901,7 +901,8 @@
       ai: m.role === "assistant" && m.ai_provider ? esc((AI_NAME[m.ai_provider] || m.ai_provider) + (m.ai_fallback ? " (대체)" : "")) : "",
       items: Array.isArray(m.confirm) ? m.confirm.map(x => {
         const a = x && x.action ? x.action : x;
-        return { label: esc(x && x.label ? x.label : ""), type: a && a.type, before: esc(a && a.before || ""), after: esc(a && a.after || ""), remind: esc(a && a.remind_text || "") };
+        return { label: esc(x && x.label ? x.label : ""), type: a && a.type, before: esc(a && a.before || ""), after: esc(a && a.after || ""), remind: esc(a && a.remind_text || ""),
+          title: esc(a && a.title || ""), diff: Array.isArray(a && a.diff) ? a.diff.map(d => esc(String(d))) : [], warn: esc(a && a.warn || "") };   // v1.52 바뀐 칸만
       }) : [],
       // v1.27 문자 초안(화면 글은 escape, raw = 복사·문자 앱용 원래 글)
       drafts: Array.isArray(m.drafts) ? m.drafts.filter(x => x && typeof x.text === "string" && x.text).slice(0, 4).map(x => ({ to: esc(String(x.to || "받는 곳 미정")), text: esc(x.text), raw: String(x.text) })) : []
