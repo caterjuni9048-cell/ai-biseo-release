@@ -1110,8 +1110,10 @@
     .draft-edited { font-size:12px; color:#f5c451; margin-left:6px; font-weight:400; }
     .msg-btns { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 2px; }
     .msg-btns .btn { flex:1; white-space:nowrap; }
-    .msg-btns.three { flex-wrap:nowrap; }
-    .msg-btns.three .btn { min-width:0; padding-left:6px; padding-right:6px; }
+    .msg-btns.n3, .msg-btns.n4 { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); }   /* v1.54 문자 단추 3개 한 줄, 입차까지 4개면 2개씩 두 줄 */
+    .msg-btns.n4 { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .msg-btns.n3 .btn, .msg-btns.n4 .btn { min-width:0; padding-left:4px; padding-right:4px; }
+    @media (max-width:379px) { .msg-btns.n3 .btn { font-size:12px; padding-left:1px; padding-right:1px; } }
     .msg-saved { font-size:13px; color:#9fd3a8; margin:2px 0 4px; }
     .modal-box > .btn-row.msg-acts { flex-direction:column; align-items:stretch; gap:8px; }
     .msg-row { display:flex; gap:8px; }
@@ -4095,11 +4097,10 @@
     }
     const taskGK = t => ({ group: groupOf(t.category, t.tag, t.rawContent || t.summary), cat: t.category, date: t.date, arrive: t.details && t.details.arrive, vendor: t.vendor, factory: (t.rawDetails || t.details || {}).factory, id: t.id });
     const propGK = p => ({ group: propGroup(p), cat: propHeadCat(p), date: p.date, arrive: p.details && p.details.arrive, vendor: p.vendor, factory: (p.rawDetails || p.details || {}).factory, id: p.id });
-    // v1.31 출고·배차 묶음 안 공장 작은 제목(공장이 2곳 이상이거나 미확인이 섞일 때만)
+    // v1.31 출고·배차 묶음 안 공장 작은 제목. v1.54 공장이 1곳뿐인 날도 늘 보임(준 12/24)
     function facTitles(g, ts, row) {
       if (g !== "출고" && g !== "배차") return ts.map(row).join("");
       const fk = t => facNorm((t.rawDetails || t.details || {}).factory);
-      if (new Set(ts.map(fk)).size < 2) return ts.map(row).join("");
       let last = null;
       return ts.map(t => { const f = fk(t); let h = ""; if (f !== last) { const n = ts.filter(x => fk(x) === f).length; h = `<div class="fac-sub">🏭 ${escText(f ? BiseoMsg.factoryLabel(f, orgData.factories || []).label : "공장 미확인")} ${n}건</div>`; last = f; } return h + row(t); }).join("");
     }
@@ -4925,8 +4926,8 @@
     function taskMsgBtns(t) {
       if (!shipTask(t) || t.done || t.status !== "정상") return "";
       const car = carMatch && carMatch.byTask.has(t.id);
-      const w = car ? "" : " 문자";   // 버튼 3개면 짧게(412px 한 줄)
-      return `<div class="msg-btns${car ? " three" : ""}"><button class="btn btn-sm" onclick="openConfirmMsg('t', ${idArg(t.id)})">✉️ 확인${w}</button><button class="btn btn-sm" onclick="openDispatchMsg(${idArg(t.id)})">🚚 배차${w}</button>${car ? `<button class="btn btn-sm" onclick="openIpchaMsg('t', ${idArg(t.id)})">🚗 입차</button>` : ""}</div>`;
+      const b = (fn, nm) => `<button class="btn btn-sm" onclick="${fn}">${nm}</button>`, id = idArg(t.id);
+      return `<div class="msg-btns n${car ? 4 : 3}">${b(`openConfirmMsg('t', ${id})`, "✉️ 확인 문자")}${b(`openFactoryMsg(${id})`, "🏭 공장 문자")}${b(`openDispatchMsg(${id})`, "🚚 배차 문자")}${car ? b(`openIpchaMsg('t', ${id})`, "🚗 입차 문자") : ""}</div>`;
     }
     // v1.29.1 문자 창 저장(이 기기 localStorage, 최근 50개, 2000자). key = p:제안 / t:업무 / d:배차(업무)
     const MSG_EDIT_KEY = "biseo_msg_edits";
@@ -5015,6 +5016,7 @@
       document.getElementById("msg-to").textContent = to ? "받는 곳: " + to : "";
       const w = document.getElementById("msg-warn"); w.textContent = warn || ""; w.style.display = warn ? "" : "none";
       document.getElementById("msg-text").value = text;
+      ["msg-kroom", "msg-kroom-name"].forEach(i => { document.getElementById(i).style.display = msgCur && msgCur.noRoom ? "none" : ""; });   // 공장 글은 차량 오더 방으로 안 보냄
       document.getElementById("msg-kroom-name").textContent = "붙여 넣을 방: " + kroomName() + " (설정에서 바꿈)";
       msgModeRow();
       msgSavedLine();
@@ -5085,6 +5087,21 @@
       const to = dispatchTo();
       if (k.how === "word") warn.unshift(`도착 시각이 없어 업무 글의 '${k.mode}' 말로 정했습니다`);
       openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), make(), { key: "d:" + id + (ex ? "|추가" : ""), keys: ["d:" + id + (ex ? "|추가" : "")], make, smsTo: to && to.num, modeTs: grp, reopen: () => openDispatchMsg(id) });
+    }
+    // v1.54 공장 출고 문자(준 12/24): 같은 상차일·공장·야상/당착 건을 한 통으로. 전송은 준이 함
+    function openFactoryMsg(id) {
+      const x = approvedTasks.find(y => y.id === id); if (!x) return;
+      const me = msgTask(x), all = approvedTasks.filter(shipTask).map(msgTask), k = BiseoMsg.loadKey(me), grp = BiseoMsg.dispatchGroup(me, all);
+      const same = k.factory ? all.filter(y => { if (y.done || y.status !== "정상") return false; const z = BiseoMsg.loadKey(y); return z.day === k.day && z.factory === k.factory && z.mode === k.mode; }).length : 1;
+      const r = BiseoMsg.factoryText(grp), warn = [];
+      if (r.need.length) warn.push(`확인할 것: ${r.need.join(", ")}`);
+      if (!k.factory) warn.push("출고 공장이 미확인이라 이 업무만 넣었습니다");
+      if (same > grp.length) warn.push(`같은 묶음 ${same}건 중 ${grp.length}건만 넣었습니다. 나머지는 그 업무에서 다시 누르세요`);
+      const inv = grp.map(t => BiseoMsg.invoiceTons((t.details || {}).note)).filter(v => v !== null);
+      if (inv.length) warn.push(`송장 표기 ${inv.join("·")}톤은 이 글에 없습니다. 필요하면 적어 주세요`);
+      warn.push("맨 아래 @ 두 줄(송장 팩스·차량 수배)은 실제로 했는지 보고 보내세요");
+      const fl = BiseoMsg.factoryLabel(k.factory, orgData.factories || []);
+      openMsgModal("🏭 공장 출고 문자", `${k.factory ? fl.label : "공장 미확인"} (번호는 문자 앱에서 고름)`, warn.join(" · "), r.text, { key: "f:" + id, keys: ["f:" + id], make: () => BiseoMsg.factoryText(grp).text, modeTs: grp, reopen: () => openFactoryMsg(id), noRoom: true });
     }
     // ---- v1.30 입차 문자 · 보낼 배차 문자 · 배차 받는 번호 ----
     let carMsgs = [], contacts = [], propCars = {}, carMatch = null;
