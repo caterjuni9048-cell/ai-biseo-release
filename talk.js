@@ -161,12 +161,17 @@ const Talk = (() => {
     const c = m.serverContent; if (!c) return;
     if (c.interrupted) { flushPlay(s); turnEnd(s); const l = s.lines[s.lines.length - 1]; if (l && l.who === "ai") l.end = true; }
     if (c.inputTranscription && c.inputTranscription.text) heard(s, c.inputTranscription.text);
-    if (c.outputTranscription && c.outputTranscription.text) { s.aiTurn = true; s.aiSince = true; addLine(s, "ai", c.outputTranscription.text); if (s.card && !s.card.wait) { s.card.said += c.outputTranscription.text; if (!s.card.armed && cardRead(s.card)) s.card.armed = true; } }
+    if (c.outputTranscription && c.outputTranscription.text) { s.aiTurn = true; s.aiSince = true; addLine(s, "ai", c.outputTranscription.text); if (s.card && !s.card.wait) { s.card.said += c.outputTranscription.text; if (s.card.armed) s.card.after = (s.card.after || "") + c.outputTranscription.text; else if (cardRead(s.card)) { s.card.armed = true; s.card.fresh = true; } } }
     ((c.modelTurn && c.modelTurn.parts) || []).forEach(p => { if (p.inlineData && p.inlineData.data) { s.aiTurn = true; s.last = Date.now(); play(s, p.inlineData.data, p.inlineData.mimeType); } });
     if (c.turnComplete) { turnEnd(s); const l = s.lines[s.lines.length - 1]; if (l && l.who === "ai") l.end = true; }
     paint();
   }
-  function turnEnd(s) { s.aiTurn = false; if (s.card) s.card.wait = false; }
+  function turnEnd(s) {
+    s.aiTurn = false; const c = s.card; if (!c) return; c.wait = false;
+    // 카드를 읽은 다음 차례에 저장 말 없이 다른 이야기로 넘어갔으면 저장 문을 닫음(다음 질문의 "응"이 앞 카드를 저장하지 않게). 다시 읽어야 열림
+    if (c.armed && !c.fresh && c.after && !/저장/.test(c.after)) { c.armed = false; c.said = ""; }
+    c.fresh = false; c.after = "";
+  }
   function heard(s, text) {
     const now = Date.now();
     // 비서가 말한 뒤 2초 넘어 들어온 말은 새 대답. 그 안이면 늦게 온 같은 말의 뒷부분
@@ -289,6 +294,7 @@ const Talk = (() => {
     if (!c) return no("기다리는 확인 카드가 없습니다");
     if (c.voiceOff) return no("이 카드는 화면에서 눌러야 합니다. 다시 말로 하려면 지시를 한 번 더 받으세요");
     if (c.busy) return no("이미 처리하고 있습니다");
+    if (a.decision === "cancel" && !(s.ans && s.ans.card === c.id && answerOf(s.ans.text, 0).d === "save")) { s.ans = null; return await act(s, c, "cancel", 0, r => reply(s, call, r), call); }   // 취소는 아무것도 안 바꾸므로 바로 받음
     const t0 = Date.now();   // 받아쓴 글이 도구 호출보다 늦게 올 수 있어 최대 3초 기다림
     while (Date.now() - t0 < 3000 && !(s.ans && s.ans.card === c.id && Date.now() - s.ans.at > 400)) { await sleep(100); if (s.over || s.card !== c) return; }
     const ans = s.ans && s.ans.card === c.id ? s.ans : null; s.ans = null;
