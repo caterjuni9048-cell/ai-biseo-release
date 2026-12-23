@@ -1522,6 +1522,18 @@
       if (!res.ok) throw new Error(body.error || "받아쓰기 실패 — 다시 말해 주세요");
       return { text: String(body.text || ""), decision: body.decision || null, pick: Number.isInteger(body.pick) ? body.pick : null };
     },
+    // v1.49 비서와 통화: talk-start(입장권)·talk-now(새 자료)·talk-end(기록 저장)
+    async talk(path, payload) {
+      if (!needOnline()) throw new Error("인터넷 연결이 필요합니다");
+      const { data } = await sb.auth.getSession();
+      const token = data && data.session && data.session.access_token;
+      const res = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/" + path, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, apikey: CFG.anonKey }, body: JSON.stringify(payload || {})
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(body.error || "서버 오류 — 잠시 뒤 다시 해 주세요"), { quota: !!body.quota, server: true });
+      return body;
+    },
     dismissChat(id) { return rpc("dismiss_chat", { p_chat_id: id }); },
     // ---- v1.1 수집 앱 ----
     createPairCode() { return rpc("create_pair_code", {}); },

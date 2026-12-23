@@ -7,6 +7,9 @@
   "background_color": "#f3f5f8",
   "theme_color": "#1d4ed8",
   "lang": "ko",
+  "shortcuts": [
+    { "name": "비서와 통화", "short_name": "비서와 통화", "url": "./index.html#talk", "icons": [{ "src": "icons/app-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ],
   "icons": [
     { "src": "icons/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }

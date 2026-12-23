@@ -2,7 +2,7 @@
  * 버전 원본은 version.json 하나. 이 파일의 APP_VERSION, sw.js의 VERSION은
  * tools/bump_version.py 가 같이 바꾼다. (손으로 고치지 말 것)
  */
-const APP_VERSION = "1.48.0";
+const APP_VERSION = "1.49.0";
 
 const Updater = (() => {
   const CHECK_EVERY_MS = 10 * 60 * 1000; // 10분마다
@@ -53,7 +53,7 @@ const Updater = (() => {
     if (pendingReload) return;
     pendingReload = true;
     const go = () => {
-      if (typing()) { setTimeout(go, 3000); return; } // 글자 입력 중이면 미룸
+      if (typing() || (typeof Talk !== "undefined" && Talk.active())) { setTimeout(go, 3000); return; } // 글자 입력 중이면 미룸
       if (latest) localStorage.setItem(LS_JUST, latest.version);
       location.reload();
     };
