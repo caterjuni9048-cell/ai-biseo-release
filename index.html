@@ -2,14 +2,14 @@
 <html lang="ko">
 <head>
   <script>
-    // v1.43 PC(윈도우·맥, 리눅스는 마우스)면 폰과 같은 화면. 안드로이드·아이폰·아이패드는 아님
+    // v1.43 PC(윈도우·맥, 리눅스는 마우스)인지 표시. 기본은 넓은 화면, 설정에서 [폰과 똑같이]를 고르면 좁은 한 줄. 안드로이드·아이폰·아이패드는 아님
     (function () {
       try {
         var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
         var pc = !/Android|iPhone|iPad|Mobile/i.test(ua) && !touchMac && (/Windows|Macintosh/.test(ua) || (/Linux|CrOS/.test(ua) && matchMedia("(pointer: fine)").matches));
         if (!pc) return;
         document.documentElement.classList.add("pc-dev");
-        if (localStorage.getItem("biseo_pc_wide") !== "1") document.documentElement.classList.add("pc");
+        if (localStorage.getItem("biseo_pc_phone") === "1") document.documentElement.classList.add("pc");
       } catch (e) {}
     })();
   </script>
@@ -271,7 +271,7 @@
       }
     }
 
-    /* v1.43 PC = 폰과 같은 한 줄 화면(가운데 560px, 위 제목줄·아래 메뉴). 설정에서 [넓은 화면]으로 바꿀 수 있음 */
+    /* v1.43 PC = 폰과 같은 한 줄 화면(가운데 560px, 위 제목줄·아래 메뉴). 설정에서 [폰과 똑같이]를 골랐을 때만 */
     html.pc .app-shell { max-width: 560px; margin: 0 auto; box-shadow: 0 0 0 1px var(--border); background: var(--bg); }
     html.pc .bottom-nav { left: 50%; right: auto; width: 100%; max-width: 560px; transform: translateX(-50%); border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
     html.pc #toast { max-width: min(90%, 520px) !important; }
@@ -940,6 +940,13 @@
     .late-tx { font-size: 15px; word-break: keep-all; overflow-wrap: anywhere; }
     .late-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .late-more { margin-top: 6px; }
+    /* v1.43.1 컴퓨터 넓은 화면: 큰 모니터에서 본문을 넓게, 지난 업무 단추는 글 오른쪽에 */
+    @media (min-width: 1280px) {
+      html.pc-dev:not(.pc) .main-content { max-width: 1640px; }
+      html.pc-dev:not(.pc) .late-row { display: flex; align-items: center; gap: 12px; }
+      html.pc-dev:not(.pc) .late-tx { flex: 1; min-width: 0; }
+      html.pc-dev:not(.pc) .late-btns { flex-wrap: nowrap; flex-shrink: 0; margin-top: 0; }
+    }
     .home-loose { display: block; width: 100%; text-align: left; white-space: normal; margin-bottom: 14px; border-color: #c4b5fd; background: #f5f3ff; color: #5b21b6; font-weight: 800; }
     /* v1.41 거르기 접기(폰 자리 줄이기) */
     .wf-box { margin-bottom: 10px; }
@@ -1442,8 +1449,8 @@
 
         <div class="card pc-only" id="pcview-card">
           <div class="card-title">🖥 컴퓨터 화면 모양</div>
-          <label class="radio-option"><input type="radio" name="pcView" value="phone" onchange="setPcWide(false)" /> 폰과 똑같이 (기본)</label>
-          <label class="radio-option"><input type="radio" name="pcView" value="wide" onchange="setPcWide(true)" /> 넓은 화면 (왼쪽 메뉴·2단, 예전 모양)</label>
+          <label class="radio-option"><input type="radio" name="pcView" value="wide" onchange="setPcWide(true)" /> 넓은 화면 (기본, 컴퓨터 화면에 맞게)</label>
+          <label class="radio-option"><input type="radio" name="pcView" value="phone" onchange="setPcWide(false)" /> 폰과 똑같이 (좁은 한 줄)</label>
         </div>
 
         <div class="card cloud-only block" id="backup-card">
@@ -5924,7 +5931,7 @@
       b.disabled = false; b.textContent = "⬇ 백업 파일 받기";
     }
     function setPcWide(on) {   // 이 컴퓨터에만
-      try { localStorage.setItem("biseo_pc_wide", on ? "1" : "0"); } catch (e) {}
+      try { localStorage.setItem("biseo_pc_phone", on ? "0" : "1"); } catch (e) {}
       document.documentElement.classList.toggle("pc", !on); renderPcView();
     }
     function renderPcView() { const w = !document.documentElement.classList.contains("pc"); document.querySelectorAll("input[name=pcView]").forEach(r => { r.checked = (r.value === "wide") === w; }); }
