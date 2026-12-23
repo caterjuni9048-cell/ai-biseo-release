@@ -869,7 +869,7 @@
       id: x.id, product: esc(x.product), rawProduct: x.product, aliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string").map(esc),
       rawAliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string"), factory: x.factory ? esc(x.factory) : "", rawFactory: x.factory || "",
       tons: Number(x.tons), asOf: x.as_of ? kst(x.as_of) : null }));
-    out.dayChecks = (d.day_checks || []).filter(c => !(c && typeof c.slot === "string" && c.slot.startsWith("놓침"))).map(cleanDayCheck).filter(Boolean).slice(0, 5);   // v1.35 놓친 업무 전화 행은 점검 아님
+    out.dayChecks = (d.day_checks || []).filter(c => !(c && ((typeof c.slot === "string" && c.slot.startsWith("놓침")) || (c.production && c.production.kind === "지남")))).map(cleanDayCheck).filter(Boolean).slice(0, 5);   // v1.35 놓친 업무 전화 행은 점검 아님
     out.missCall = missCallCfg(d.settings && d.settings.miss_call);   // v1.35
     out.ttsVoice = /^F[1-5]$/.test(String(d.settings && d.settings.tts_voice || "")) ? d.settings.tts_voice : "phone";   // v1.38 비서 전화 여자 목소리(Supertonic)
     // v1.12 공장·회사 목록 (글은 escape)
@@ -1533,6 +1533,12 @@
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw Object.assign(new Error(body.error || "서버 오류 — 잠시 뒤 다시 해 주세요"), { quota: !!body.quota, server: true });
       return body;
+    },
+    // v1.51 출고 도착 확인: 업무 id마다 확인한 도착 시각(due)을 적음. due null이면 지움
+    async arriveOk(id, due) {
+      if (!needOnline()) throw new Error("오프라인");
+      const { error } = await sb.rpc("ui_state_put", { p_items: [{ k: "arrive_ok|" + id, v: due ? { due, at: new Date().toISOString() } : null, at: Date.now() }] });
+      if (error) throw error;
     },
     dismissChat(id) { return rpc("dismiss_chat", { p_chat_id: id }); },
     // ---- v1.1 수집 앱 ----

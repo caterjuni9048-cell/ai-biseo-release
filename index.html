@@ -1160,6 +1160,10 @@
     .talk-name { font-size: 22px; font-weight: 800; margin-top: 12px; }
     .talk-time { font-size: 20px; font-weight: 700; color: #475569; min-height: 1.4em; font-variant-numeric: tabular-nums; }
     .talk-state { font-size: 16px; color: #1d4ed8; font-weight: 700; min-height: 1.5em; text-align: center; word-break: keep-all; max-width: 420px; }
+    .talk-vol { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 380px; flex-shrink: 0; margin-top: 8px; }
+    .talk-vol button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #e2e8f0; color: #1e293b; font-size: 26px; font-weight: 700; line-height: 1; cursor: pointer; flex-shrink: 0; }
+    .talk-vol label { flex: 1; min-width: 0; text-align: center; font-size: 15px; font-weight: 700; color: #334155; } .talk-vol input { display: block; width: 100%; height: 28px; margin: 0; accent-color: #1d4ed8; }
+    .talk-ov.ended .talk-vol { display: none; }
     .talk-lines { flex: 1; min-height: 0; width: 100%; max-width: 560px; overflow-y: auto; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
     .talk-lines > :first-child { margin-top: auto; }
     .talk-line { max-width: 88%; padding: 10px 14px; border-radius: 16px; font-size: 17px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
@@ -1555,6 +1559,7 @@
           </div>
           <div class="miss-box">
             <label class="switch-row" style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="mc-on" /> 놓친 새 업무 전화: 새 업무가 생긴 뒤 앱을 안 열면 전화</label>
+            <div class="muted">같은 시간대에, 정한 시각이나 도착 시각이 지났는데 안 끝난 업무도 전화로 알려 줍니다(업무마다 1번, 하루 3번까지).</div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;">
               <span>기다릴 시간</span><select id="mc-wait" class="input" style="width:auto;"></select>
               <span>받는 시간</span><select id="mc-from" class="input" style="width:auto;"></select><span>~</span><select id="mc-to" class="input" style="width:auto;"></select>
@@ -1833,6 +1838,9 @@
     <div class="talk-name">업무비서</div>
     <div class="talk-time" id="talk-time"></div>
     <div class="talk-state" id="talk-state" aria-live="polite"></div>
+    <div class="talk-vol" id="talk-vol-row"><button type="button" aria-label="비서 소리 작게" onclick="Talk.setVol(Talk.vol() - 10)">−</button>
+      <label><span id="talk-vol-t">비서 소리</span><input type="range" id="talk-vol" min="0" max="100" step="5" aria-label="비서 소리 크기" oninput="Talk.setVol(this.value)"></label>
+      <button type="button" aria-label="비서 소리 크게" onclick="Talk.setVol(Talk.vol() + 10)">+</button></div>
     <div class="talk-lines" id="talk-lines"></div>
     <div class="talk-card" id="talk-card" style="display:none"></div>
     <div class="talk-btns" id="talk-btns">
@@ -6017,6 +6025,7 @@
       if (callLinkPending) setTimeout(handleCallLink, 0);   // v1.27 비서 전화 [대화 이어 하기]
       if (linkPending) setTimeout(handleLink, 0);   // v1.21 알림에서 열림
       if (voiceLinkPending) { voiceLinkPending = false; setTimeout(() => voiceStart(true), 300); }   // v1.20 "업무 말로 저장" 바로가기
+      Talk.onData();   // v1.51 통화 중 새 소식
       Talk.onReady();   // v1.49 못 보낸 통화 기록·#talk 바로가기
       renderCollectors(d.collectors || []);
       srcDotsTick();   // v1.40 문자·카톡·통화 표시 = 실제 마지막 수집 시각
