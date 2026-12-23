@@ -819,6 +819,7 @@
       border-bottom: 1px solid #e5e7eb;
     }
 
+    label.switch-row { justify-content: flex-start; }   /* v1.48 짧은 글이 오른쪽 끝으로 밀리던 것 */
     .switch-row:last-child {
       border-bottom: none;
     }
@@ -1394,9 +1395,9 @@
         <div id="ai-sub-summary" style="display:none;">
           <div class="card" style="padding:12px 16px;">
             <div class="cal-header" style="margin-bottom:0;">
-              <button class="btn btn-sm" onclick="moveIntegratedDate(-1)">◀ 이전 날짜</button>
+              <button class="btn btn-sm" onclick="moveIntegratedDate(-1)">◀ 이전</button>
               <strong style="font-size:18px;" id="integrated-date-label">2026-12-14 (예시)</strong>
-              <button class="btn btn-sm" onclick="moveIntegratedDate(1)">다음 날짜 ▶</button>
+              <button class="btn btn-sm" onclick="moveIntegratedDate(1)">다음 ▶</button>
             </div>
           </div>
           <div id="integrated-cards"></div>
@@ -1489,27 +1490,29 @@
           </div>
           <div id="brief-days" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
           <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="saveBrief()">브리핑 설정 저장</button></div>
-          <div class="muted" style="font-size:14px;margin-top:6px;">휴대폰 반영은 최대 1시간 걸립니다(수집 앱에서 [지금 보내기]를 누르면 바로). 수집 앱 1.7.0 이상이 필요합니다.</div>
+          <div class="muted" style="font-size:14px;margin-top:6px;">휴대폰 반영은 최대 1시간 걸립니다(수집 앱에서 [지금 보내기]를 누르면 바로).</div>
         </div>
 
         <div class="card cloud-only block" id="alert-card">
           <div class="card-title">🔔 업무 알림 (휴대폰 알림)</div>
           <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="alert-on" checked onchange="saveAlertOn()" /> 업무로 판단된 문자·카톡·통화가 오면 바로 알림 받기</label>
-          <div class="muted" style="font-size:14px;">AI가 업무로 판단해 승인 대기에 올리거나 바로 등록한 건만 알립니다(광고·개인 연락은 알리지 않음). 보통 받은 뒤 1~2분 안에 옵니다. 한꺼번에 4건 이상이면 알림 1개로 묶습니다. 수집 앱 1.9.0 이상이 필요합니다.</div>
+          <div class="muted" style="font-size:14px;">AI가 업무로 판단해 승인 대기에 올리거나 바로 등록한 건만 알립니다(광고·개인 연락은 알리지 않음). 보통 받은 뒤 1~2분 안에 옵니다. 한꺼번에 4건 이상이면 알림 1개로 묶습니다.</div>
         </div>
 
         <div class="card cloud-only block" id="call-card">
           <div class="card-title">📞 비서 전화 (알림 시각에 전화처럼 울림)</div>
-          <div class="muted" style="font-size:14px;">AI 대화에서 "내일 아침 7시 반에 ○○ 알려 줘"라고 하거나 업무 [✏️ 고치기]에서 알림 시각을 넣으면, 그 시각에 수집 앱이 전화처럼 울립니다. [받기]를 누르면 내용을 읽어 주고, 문자 초안이 필요한 일은 AI 대화에 초안을 만들어 둡니다(보내기는 직접). 수집 앱 1.16.0 이상이 필요합니다.</div>
+          <div class="muted" style="font-size:14px;">AI 대화에서 "내일 아침 7시 반에 ○○ 알려 줘"라고 하거나 업무 [✏️ 고치기]에서 알림 시각을 넣으면, 그 시각에 수집 앱이 전화처럼 울립니다. [받기]를 누르면 내용을 읽어 주고, 문자 초안이 필요한 일은 AI 대화에 초안을 만들어 둡니다(보내기는 직접).</div>
           <div id="call-perm" class="call-perm"></div>
-          <div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" id="ring-sound-btn" onclick="openRingSound()">🔔 벨소리 바꾸기</button> <button class="btn btn-sm" id="tts-voice-btn" onclick="openTtsVoice()">⬇ 폰에 목소리 받기</button></div>
-          <div class="muted" style="font-size:13px;">벨소리: 폰 벨소리 목록에서 골라 비서 전화 소리로 씁니다(수집 앱 1.18.0 이상, 고른 뒤 폰 상태에 이름이 보이기까지 최대 15분). 목소리 받기: 폰에 여자 목소리 파일(약 400MB)을 받고 빠르기를 정합니다(수집 앱 1.21.0 이상).</div>
+          <div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" id="ring-sound-btn" onclick="openRingSound()">🔔 벨소리 바꾸기</button></div>
+          <div class="muted" style="font-size:13px;">폰 벨소리 목록에서 골라 비서 전화 소리로 씁니다(고른 뒤 폰 상태에 이름이 보이기까지 최대 15분).</div>
           <div class="tv-box" id="tv-box">
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><b>🎙 비서 전화 목소리</b>
-              <select id="tv-voice" class="input" style="width:auto;"><option value="phone" disabled hidden id="tv-ph">— 고르세요 (지금: 폰 목소리) —</option><option value="F1">여자 1</option><option value="F2">여자 2</option><option value="F3">여자 3</option><option value="F4">여자 4</option><option value="F5">여자 5</option></select>
-              <button class="btn btn-sm" onclick="saveTtsVoiceSel()">저장</button></div>
-            <div class="btn-row tv-try" style="margin-top:8px;"><span class="muted" style="font-size:13px;">들어 보기</span> <button class="btn btn-sm" data-tv="F1" onclick="tvTry('F1')">▶ 1</button> <button class="btn btn-sm" data-tv="F2" onclick="tvTry('F2')">▶ 2</button> <button class="btn btn-sm" data-tv="F3" onclick="tvTry('F3')">▶ 3</button> <button class="btn btn-sm" data-tv="F4" onclick="tvTry('F4')">▶ 4</button> <button class="btn btn-sm" data-tv="F5" onclick="tvTry('F5')">▶ 5</button></div>
-            <div class="muted" style="font-size:13px;margin-top:4px;">▶ 1~5는 같은 목소리로 미리 만든 약 10초 견본입니다(파일 받기 전에도 들림). 여자 1~5는 무료 목소리(Supertonic 3)로 폰 안에서 만듭니다. 처음 한 번 폰에서 [⬇ 폰에 목소리 받기] → [⬇ 목소리 파일 받기](약 400MB, 와이파이 권장)를 눌러야 들립니다. 파일이 없거나 4초 안에 못 만들면 폰 목소리로 읽습니다. 수집 앱 1.21.0 이상. 목소리: Supertonic 3 (Supertone, OpenRAIL-M 무료) — 사람을 속이거나 해치는 데 쓰면 안 되는 등 사용 제한이 있습니다. <a href="https://huggingface.co/supertone-oss-archive/supertonic-3/blob/aafc6e32416a594460b32413efc49d7fe4ce6d46/LICENSE" target="_blank" rel="noopener">라이선스 보기</a></div>
+            <b>🎙 비서 목소리</b>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:6px;">
+              <select id="tv-voice" class="input" style="flex:1;min-width:0;" onchange="tvStop()"><option value="phone" disabled hidden id="tv-ph">고르세요</option><option value="F1">여자 1</option><option value="F2">여자 2</option><option value="F3">여자 3</option><option value="F4">여자 4</option><option value="F5">여자 5</option></select>
+              <button class="btn btn-sm" id="tv-play" onclick="tvPlay()">▶ 듣기</button>
+              <button class="btn btn-sm btn-primary" onclick="saveTtsVoiceSel()">저장</button></div>
+            <div id="tv-get"></div>
+            <div class="muted" style="font-size:13px;margin-top:4px;">비서 전화를 받으면 이 목소리로 읽습니다. 제때 못 만들면 폰 목소리로 대신 읽습니다. 목소리: Supertonic 3 (Supertone, OpenRAIL-M 무료) — 사람을 속이거나 해치는 데 쓰면 안 되는 등 사용 제한이 있습니다. <a href="https://huggingface.co/supertone-oss-archive/supertonic-3/blob/aafc6e32416a594460b32413efc49d7fe4ce6d46/LICENSE" target="_blank" rel="noopener">라이선스 보기</a></div>
           </div>
           <div class="miss-box">
             <label class="switch-row" style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="mc-on" /> 놓친 새 업무 전화: 새 업무가 생긴 뒤 앱을 안 열면 전화</label>
@@ -1536,7 +1539,7 @@
           <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="saveDayCheck()">점검 설정 저장</button><button class="btn btn-sm" id="dc-now-btn" onclick="dayCheckNow()">지금 점검</button></div>
           <div id="dc-key" class="call-perm"></div>
           <div id="dc-result" class="dc-result"></div>
-          <div class="muted" style="font-size:14px;margin-top:6px;">점검 시각마다 오늘 남은 출고와 내일 출고·배차 업무의 상차 공장과 도착지를 봅니다(두 시각은 3시간 이상 떨어져야 함). 비·눈 예보가 있거나, 생산이 필요해 보이면 점검 시각에 비서 전화로 울립니다(없으면 울리지 않음). 업무 내용은 바꾸지 않습니다. 날씨: 기상청. 수집 앱 1.16.0 이상이 필요합니다.</div>
+          <div class="muted" style="font-size:14px;margin-top:6px;">점검 시각마다 오늘 남은 출고와 내일 출고·배차 업무의 상차 공장과 도착지를 봅니다(두 시각은 3시간 이상 떨어져야 함). 비·눈 예보가 있거나, 생산이 필요해 보이면 점검 시각에 비서 전화로 울립니다(없으면 울리지 않음). 업무 내용은 바꾸지 않습니다. 날씨: 기상청.</div>
         </div>
 
         <div class="card cloud-only block" id="stock-card">
@@ -1559,20 +1562,12 @@
             <select id="eve-time" class="input" style="width:auto;"></select>
             <button class="btn btn-sm btn-primary" onclick="saveEve()">시각 저장</button>
           </div>
-          <div class="muted" style="font-size:14px;margin-top:6px;">매일(주말 포함) 이 시각에 오늘 하루 연락을 거래처별로 정리해 알려 줍니다. 끌 수 없습니다. 알림을 누르면 [📝 하루 요약]이 열립니다. 휴대폰 반영은 최대 1시간 걸립니다. 수집 앱 1.10.0 이상이 필요합니다.</div>
+          <div class="muted" style="font-size:14px;margin-top:6px;">매일(주말 포함) 이 시각에 오늘 하루 연락을 거래처별로 정리해 알려 줍니다. 끌 수 없습니다. 알림을 누르면 [📝 하루 요약]이 열립니다. 휴대폰 반영은 최대 1시간 걸립니다.</div>
         </div>
 
         <div class="card cloud-only block" id="voice-card">
           <div class="card-title">🎤 말로 저장 (운전 중)</div>
           <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="voice-speak" checked onchange="saveVoiceSpeak()" /> AI 답을 소리로 읽어 주고, "저장/취소"를 말로 받기</label>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
-            <span>빠르기</span><select id="vs-rate" class="input" style="width:auto;" onchange="saveVoicePick()"><option value="0.8">느리게</option><option value="0.9">보통</option><option value="1.05">빠르게</option></select>
-            <span>느낌</span><select id="vs-pitch" class="input" style="width:auto;" onchange="saveVoicePick()"><option value="0.9">부드럽게</option><option value="1">보통</option><option value="1.1">밝게</option></select>
-            <span id="vs-name-box"><span>목소리</span> <select id="vs-name" class="input" style="width:auto;max-width:220px;" onchange="saveVoicePick()"></select></span>
-            <button class="btn btn-sm" onclick="previewVoice()">▶ 미리 듣기</button>
-          </div>
-          <div id="vs-one" class="muted" style="font-size:13px;margin-bottom:8px;display:none;">이 폰 브라우저는 한국어 목소리를 1개만 씁니다. 목소리를 바꾸려면 아래 [📱 폰 목소리 설정 열기]에서 엔진(삼성·구글)이나 목소리를 바꾸세요. 비서 전화 목소리는 '비서 전화' 카드의 '🎙 비서 전화 목소리'에서 따로 고릅니다.</div>
-          <div class="btn-row" style="margin-bottom:8px;"><button class="btn btn-sm" id="tts-settings-btn" onclick="openTtsSettings()">📱 폰 목소리 설정 열기</button></div>
           <div class="muted" style="font-size:14px;">AI 대화나 홈의 🎤를 누르고 말하면 받아써서 AI에게 보냅니다. 확인 카드는 읽어 준 뒤 "저장"이라고 말하면 등록, "취소"라고 하면 반영하지 않습니다. 못 알아들으면 카드는 화면에 남습니다. 녹음은 듣는 동안만 하고 저장하지 않습니다. 끄면 받아쓰기만 하고 읽기·말로 확인은 하지 않습니다.</div>
         </div>
 
@@ -1617,7 +1612,7 @@
 
         <div class="card block" id="kroom-card">
           <div class="card-title">💬 문자 붙여 넣을 카톡방</div>
-          <div class="muted">확인·배차 문자 창의 [💬 카톡방으로]를 누르면 수집 앱이 카카오톡을 열고 이 방을 찾아 입력칸에 글을 넣습니다. 전송은 하지 않습니다(직접 누름). 수집 앱 1.17.0 이상과 접근성 '보낸 카톡 읽기'가 켜져 있어야 하며, 이 방을 채팅 목록 맨 위에 고정해 두면 잘 찾습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
+          <div class="muted">확인·배차 문자 창의 [💬 카톡방으로]를 누르면 수집 앱이 카카오톡을 열고 이 방을 찾아 입력칸에 글을 넣습니다. 전송은 하지 않습니다(직접 누름). 수집 앱의 접근성 '보낸 카톡 읽기'가 켜져 있어야 하며, 이 방을 채팅 목록 맨 위에 고정해 두면 잘 찾습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
           <div id="kroom-now" class="muted" style="margin-top:6px;"></div>
           <div class="btn-row" style="flex-wrap:wrap;">
             <input type="text" id="kroom-input" class="input" placeholder="카톡방 이름" maxlength="40" style="flex:1;min-width:160px;" />
@@ -1656,7 +1651,7 @@
         </div>
         <div class="card cloud-only block" id="gcal-card">
           <div class="card-title">📅 구글 캘린더 연결</div>
-          <div class="muted">업무를 구글 캘린더 "업무비서" 캘린더에 5분마다 넣습니다. 출고 빨강 · 입고(원료·액상·지대) 노랑 · 생산 파랑 · 기타 녹색. 기본 캘린더 화면에서 다른 일정과 함께 보입니다.</div>
+          <div class="muted">업무를 구글 캘린더 "업무비서" 캘린더에 5분마다 넣습니다. 출고 빨강 · 입고(원료·액상·지대) 노랑 · 생산 파랑 · 배차 보라 · 기타 녹색. 기본 캘린더 화면에서 다른 일정과 함께 보입니다.</div>
           <div class="muted" id="gcal-status" style="margin-top:6px;">연결 안 됨</div>
           <label style="display:flex;gap:8px;align-items:center;margin-top:8px;"><input type="checkbox" id="gcal-past" onchange="saveGcalPast()" /> 지난 업무도 넣기</label>
           <div class="btn-row">
@@ -1755,7 +1750,7 @@
   <div id="edit-modal" class="modal-backdrop">
     <div class="modal-box">
       <div class="card-title" id="edit-title">내용 수정 후 등록</div>
-      <label for="edit-vendor">거래처</label>
+      <label for="edit-vendor">거래처 (회사)</label>
       <input type="text" id="edit-vendor" class="input" style="width:100%;" />
       <label for="edit-summary">업무 내용</label>
       <textarea id="edit-summary" class="input" rows="3" style="width:100%;"></textarea>
@@ -1767,7 +1762,7 @@
         <div class="muted" style="font-size:14px;">업무 칸 (비워 두면 안 보임)</div>
         <div class="det-form">
           <label for="ed-factory">공장</label><select id="ed-factory" class="input"></select>
-          <label for="ed-company">회사</label><input type="text" id="ed-company" class="input" maxlength="200" list="ed-company-list" /><datalist id="ed-company-list"></datalist>
+          <label for="ed-company" id="ed-company-lb">회사</label><input type="text" id="ed-company" class="input" maxlength="200" autocomplete="off" />
           <label for="ed-product">제품</label><input type="text" id="ed-product" class="input" maxlength="200" placeholder="예: 제품A 20톤" />
           <label for="ed-arrive">도착일시</label><input type="text" id="ed-arrive" class="input" maxlength="200" placeholder="예: 12/18(금) 오전 6시" />
           <label for="ed-dest">도착지</label><input type="text" id="ed-dest" class="input" maxlength="200" />
@@ -2457,13 +2452,23 @@
       if (d.factory && !fs.includes(d.factory)) fs.push(d.factory);
       const sel = document.getElementById("ed-factory");
       sel.innerHTML = `<option value="">(없음)</option>` + fs.map(n => `<option value="${Store.esc(n)}">${Store.esc(n)} 공장</option>`).join("");
-      document.getElementById("ed-company-list").innerHTML = (orgData.companies || []).map(c => `<option value="${Store.esc(c.rawName)}"></option>`).join("");
       DET_FORM.forEach(k => { document.getElementById("ed-" + k).value = d[k] || ""; });
+      const dup = coDup(editContext && editContext.before ? editContext.before.vendor : "", d.company);
+      ["ed-company", "ed-company-lb"].forEach(x => { document.getElementById(x).style.display = dup ? "none" : ""; });
       box.style.display = "";
+    }
+    // v1.48 회사 칸은 거래처와 다른 이름이 적혀 있을 때만 보임(같은 칸이 2개 → 거래처 하나로)
+    // 거래처 칸이 공장 이름이면(생산·입고) 회사 칸을 비어 있어도 보임
+    function coDup(vendor, company) {
+      const v = String(vendor || "").trim(), c = String(company || "").trim();
+      return c ? c === v : !(v && BiseoMsg.factoryOfName(v, orgSet()));
     }
     function readDetForm() {
       const o = {};
       DET_FORM.forEach(k => { const v = document.getElementById("ed-" + k).value.trim(); if (v) o[k] = v; });
+      if (o.company && document.getElementById("ed-company").style.display === "none") {   // 숨긴 회사 칸은 거래처를 따라감
+        const v = document.getElementById("edit-vendor").value.trim(); if (v) o.company = v; else delete o.company;
+      }
       return o;
     }
     function sameDet(a, b) { return DET_FORM.every(k => (a[k] || "") === (b[k] || "")); }
@@ -3736,7 +3741,6 @@
     // ---- v1.35 벨소리 바꾸기(수집 앱 1.18.0 biseo://ring-sound) · 놓친 새 업무 전화 설정 · 앱 본 시각 ----
     function colIntent(host, oldTag) { return "intent://" + host + "#Intent;scheme=biseo;package=" + COLLECTOR_PKG + ";S.browser_fallback_url=" + encodeURIComponent(location.href.split("#")[0] + "#col-old-" + oldTag) + ";end"; }
     function openRingSound() { location.href = colIntent("ring-sound", "ring"); }
-    function openTtsSettings() { location.href = colIntent("tts-settings", "tts2"); }   // v1.35.2 폰 텍스트 음성 변환 설정(수집 앱 1.20.0)
     // v1.35.1 비서 전화 목소리(수집 앱 1.19.0). v1.38.1: 폰 상태에 수집 앱 버전이 없으면(1.22.0 아래) 먼저 업데이트 안내 후 2.5초 뒤 엶
     function openTtsVoice() {
       const go = () => { location.href = colIntent("tts-voice", "tts"); };
@@ -3744,10 +3748,10 @@
       go();
     }
     function colOld() {   // 수집 앱이 낮아 창을 못 열면 돌아옴
-      const m = location.hash.match(/^#col-old-(ring|tts2|tts|room-read)$/); if (!m) return;
+      const m = location.hash.match(/^#col-old-(ring|tts|room-read)$/); if (!m) return;
       if (linkFromPop()) return;
       takeLinkHash();
-      showToast(`수집 앱이 ${({ tts: "1.19.0", tts2: "1.20.0", ring: "1.18.0", "room-read": "1.25.0" })[m[1]]}보다 낮거나 없어 열지 못했습니다. 설정 > 수집 앱을 업데이트한 뒤 다시 누르세요`);
+      showToast(`수집 앱이 ${({ tts: "1.19.0", ring: "1.18.0", "room-read": "1.25.0" })[m[1]]}보다 낮거나 없어 열지 못했습니다. 설정 > 수집 앱을 업데이트한 뒤 다시 누르세요`);
     }
     window.addEventListener("hashchange", colOld);
     setTimeout(colOld, 0);
@@ -3756,7 +3760,16 @@
     function renderTtsVoice() { const el = document.getElementById("tv-voice"); if (!el || tvForm === ttsVoice) return; tvForm = ttsVoice; const ph = document.getElementById("tv-ph"); if (ph) ph.hidden = ttsVoice !== "phone"; el.value = ttsVoice; }
     // v1.38.1 여자 1~5 견본 듣기(미리 만든 mp3, 파일 받기 전에도 들림). 소리 1개만, 같은 번호 다시 누르면 멈춤
     let tvAudio = null, tvPlaying = "";
-    function tvMark() { document.querySelectorAll(".tv-try button[data-tv]").forEach(b => { b.textContent = (b.dataset.tv === tvPlaying ? "■ " : "▶ ") + b.dataset.tv.slice(1); }); }
+    function tvMark() { const b = document.getElementById("tv-play"); if (b) b.textContent = tvPlaying ? "■ 멈춤" : "▶ 듣기"; }
+    function tvPlay() { const v = document.getElementById("tv-voice").value; if (!/^F[1-5]$/.test(v)) { showToast("여자 1~5 중에서 고르세요"); return; } tvTry(v); }
+    // v1.48 목소리 파일(약 400MB)은 비서 전화용으로 처음 한 번만: 폰이 '받음'이라고 알리면 단추를 숨김
+    function renderTvGet() {
+      const el = document.getElementById("tv-get"); if (!el) return;
+      const st = callPerm && callPerm.st, dl = st === "dl", and = /Android/i.test(navigator.userAgent || "");
+      el.innerHTML = st === "ready" ? "" : and
+        ? `<div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" id="tts-voice-btn" onclick="openTtsVoice()">${dl ? "목소리 파일 받는 중 · 보기" : "⬇ 목소리 파일 받기 (처음 한 번, 약 400MB)"}</button></div>`
+        : `<div class="muted" style="font-size:13px;margin-top:6px;">${dl ? "폰에서 목소리 파일을 받는 중입니다." : "폰에서 이 화면을 열어 목소리 파일을 받아야 비서 전화가 이 목소리로 읽습니다."}</div>`;
+    }
     function tvStop() { if (tvAudio) { try { tvAudio.pause(); } catch (e) {} tvAudio = null; } tvPlaying = ""; tvMark(); }
     function tvTry(v) {
       if (!/^F[1-5]$/.test(v)) return;
@@ -3769,7 +3782,7 @@
     }
     async function saveTtsVoiceSel() {
       const v = document.getElementById("tv-voice").value; if (!/^F[1-5]$/.test(v)) { showToast("여자 1~5 중에서 고르세요"); return; }
-      try { await Store.saveSettingsChecked({ tts_voice: v }); ttsVoice = v; tvForm = v; showToast(v === "phone" ? "비서 전화를 폰 목소리로 읽습니다" : `저장했습니다: 비서 전화 = 여자 ${v.slice(1)}(폰에서 목소리 파일을 받아야 들립니다)`); }
+      try { await Store.saveSettingsChecked({ tts_voice: v }); ttsVoice = v; tvForm = v; showToast(`저장했습니다: 비서 목소리 = 여자 ${v.slice(1)}` + (callPerm && callPerm.st === "ready" ? "" : "(폰에서 목소리 파일을 받아야 들립니다)")); }
       catch (e) { showToast("저장하지 못했습니다: " + (e.message || e)); }
     }
     let missCall = null, mcFormCfg = "";
@@ -3804,8 +3817,9 @@
     document.addEventListener("visibilitychange", () => { if (!document.hidden) appSeenTick(true); });
     setInterval(() => appSeenTick(false), 120000);
     function renderCallPerm() {
+      renderTvGet();
       const el = document.getElementById("call-perm"); if (!el) return;
-      if (!callPerm) { el.textContent = "폰 상태: 아직 받은 적 없음(수집 앱 1.16.0 이상에서 확인됩니다)"; el.className = "call-perm"; return; }
+      if (!callPerm) { el.textContent = "폰 상태: 아직 받은 적 없음(수집 앱을 설치·연결하면 보입니다)"; el.className = "call-perm"; return; }
       const mk = (k, n) => `${n} ${callPerm[k] === true ? "✓" : callPerm[k] === false ? "✗" : "?"}`;
       const w = callPermWarn();
       const snd = typeof callPerm.sound === "string" && callPerm.sound.trim() ? ` · 벨소리: ${callPerm.sound.trim().slice(0, 40)}` : "";   // v1.35 수집 앱 1.18.0
@@ -5441,7 +5455,7 @@
     if (voiceLinkPending) takeLinkHash();   // v1.35.1 처음 열림: 바로 지움(voiceStart 앞 검사에서 멈춰도 안 남게)
     window.addEventListener("hashchange", () => { if (location.hash === "#voice") { if (linkFromPop()) return; clearVoiceHash(); if (CLOUD()) { clearVoiceHash(); voiceStart(true); } else voiceLinkPending = true; } });
     function clearVoiceHash() { if (location.hash === "#voice") takeLinkHash(); }
-    // ---- v1.35.1 읽어 주기 빠르기·목소리(이 기기에만 저장) ----
+    // ---- AI 답 읽어 주기 빠르기·목소리: v1.48 고르는 칸 없앰(비서 목소리 한 곳만). 전에 이 기기에서 고른 값이 있으면 그대로 씀 ----
     const VOICE_RATES = ["0.8", "0.9", "1.05"];
     const VOICE_PITCHES = ["0.9", "1", "1.1"];
     function voicePitch() { let r = null; try { r = localStorage.getItem("biseo.voicePitch"); } catch (e) {} return VOICE_PITCHES.includes(r) ? +r : 1; }
@@ -5452,36 +5466,8 @@
       let n = null; try { n = localStorage.getItem("biseo.voiceName"); } catch (e) {}
       return vs.find(x => x.name === n) || vs.find(x => /google|natural|neural|online/i.test(x.name)) || vs[0];
     }
-    function renderVoicePick() {
-      const r = document.getElementById("vs-rate"), sel = document.getElementById("vs-name"); if (!r || !sel) return;
-      r.value = String(voiceRate()).replace(/^1$/, "1.05");
-      if (!VOICE_RATES.includes(r.value)) r.value = "0.9";
-      const p = document.getElementById("vs-pitch"); if (p) p.value = String(voicePitch());
-      const vs = koVoices(), cur = pickVoice();
-      const one = vs.length <= 1, box = document.getElementById("vs-name-box"), note = document.getElementById("vs-one");   // v1.35.2 크롬 안드로이드 = 언어당 1개
-      if (box) box.style.display = one ? "none" : ""; if (note) note.style.display = one ? "" : "none";
-      sel.innerHTML = "";
-      if (!vs.length) { sel.add(new Option("폰 기본 목소리", "")); sel.disabled = true; return; }
-      sel.disabled = false;
-      vs.forEach((v, i) => sel.add(new Option(`목소리 ${i + 1}${v.localService ? "" : " · 인터넷"}`, v.name)));
-      if (cur) sel.value = cur.name;
-    }
-    function saveVoicePick() {
-      const r = document.getElementById("vs-rate").value, n = document.getElementById("vs-name").value, pt = document.getElementById("vs-pitch").value;
-      try { if (VOICE_PITCHES.includes(pt)) localStorage.setItem("biseo.voicePitch", pt); if (VOICE_RATES.includes(r)) localStorage.setItem("biseo.voiceRate", r); if (n) localStorage.setItem("biseo.voiceName", n.slice(0, 200)); } catch (e) {}
-      showToast("읽어 주기 목소리를 저장했습니다(이 기기)");
-    }
-    function previewVoice() {
-      const ss = window.speechSynthesis; if (!ss) { showToast("이 브라우저는 읽기 기능이 없습니다"); return; }
-      try { ss.cancel(); } catch (e) {}
-      const u = new SpeechSynthesisUtterance("준님, 출고 점검입니다. 오늘 출고 두 건이 있습니다."); u.lang = "ko-KR";
-      u.rate = +document.getElementById("vs-rate").value || 0.9; u.pitch = +document.getElementById("vs-pitch").value || 1;
-      const n = document.getElementById("vs-name").value, v = koVoices().find(x => x.name === n) || pickVoice(); if (v) try { u.voice = v; } catch (e) {}
-      ss.speak(u);
-    }
-    try { if (window.speechSynthesis) speechSynthesis.addEventListener("voiceschanged", renderVoicePick); } catch (e) {}
     function voiceSpeakOn() { try { return localStorage.getItem("biseo.voiceSpeak") !== "0"; } catch (e) { return true; } }
-    function renderVoiceSpeak() { const el = document.getElementById("voice-speak"); if (el) el.checked = voiceSpeakOn(); renderVoicePick(); }
+    function renderVoiceSpeak() { const el = document.getElementById("voice-speak"); if (el) el.checked = voiceSpeakOn(); }
     function saveVoiceSpeak() {
       const on = document.getElementById("voice-speak").checked;
       try { localStorage.setItem("biseo.voiceSpeak", on ? "1" : "0"); } catch (e) {}
