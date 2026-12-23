@@ -269,7 +269,7 @@ const Talk = (() => {
     if (s.ctx) { try { s.ctx.close(); } catch (e) {} } if (s.wake) { try { s.wake.release(); } catch (e) {} }
     if (s.t0) { keep(s, true); flushLogs(); }
     const ok = why === "bye" || why === "user", talked = !!s.t0;
-    if (talked) { switchScreen("ai"); setAiSub("chat"); }
+    if (talked) { switchScreen("ai"); setAiSub("chat"); const cb = $("chat-box"); if (cb) cb.scrollTop = cb.scrollHeight; }   // 맨 아래(방금 통화 기록)부터 보이게
     if (ok) { if (!talked) { hide(); return; } $("talk-time").textContent = mmss(secOf(s)); $("talk-state").textContent = "통화 종료"; $("talk-btns").style.visibility = "hidden"; setTimeout(() => { if (S === s) hide(); }, 1200); return; }
     const ov = $("talk-ov"); ov.classList.remove("mini"); ov.classList.add("open", "ended");
     $("talk-time").textContent = talked ? mmss(secOf(s)) : ""; $("talk-state").textContent = msg || WHY[why] || WHY.fail;
