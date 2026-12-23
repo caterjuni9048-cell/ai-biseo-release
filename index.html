@@ -1,6 +1,18 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+  <script>
+    // v1.43 PC(윈도우·맥, 리눅스는 마우스)면 폰과 같은 화면. 안드로이드·아이폰·아이패드는 아님
+    (function () {
+      try {
+        var ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+        var pc = !/Android|iPhone|iPad|Mobile/i.test(ua) && !touchMac && (/Windows|Macintosh/.test(ua) || (/Linux|CrOS/.test(ua) && matchMedia("(pointer: fine)").matches));
+        if (!pc) return;
+        document.documentElement.classList.add("pc-dev");
+        if (localStorage.getItem("biseo_pc_wide") !== "1") document.documentElement.classList.add("pc");
+      } catch (e) {}
+    })();
+  </script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="manifest" href="manifest.webmanifest" />
@@ -163,15 +175,15 @@
 
     /* 폴드 펼친 화면(700px+): 왼쪽 좁은 메뉴 + 2단 배치 */
     @media (min-width: 700px) {
-      .app-shell {
+      :where(html:not(.pc)) .app-shell {
         flex-direction: row;
       }
 
-      .topbar {
+      :where(html:not(.pc)) .topbar {
         display: none;
       }
 
-      .sidebar {
+      :where(html:not(.pc)) .sidebar {
         display: flex;
         flex-direction: column;
         width: 210px;
@@ -184,7 +196,7 @@
         height: 100vh;
       }
 
-      .sidebar-header {
+      :where(html:not(.pc)) .sidebar-header {
         font-size: 19px;
         font-weight: 800;
         margin-bottom: 20px;
@@ -194,13 +206,13 @@
         justify-content: space-between;
       }
 
-      .side-nav {
+      :where(html:not(.pc)) .side-nav {
         display: flex;
         flex-direction: column;
         gap: 6px;
       }
 
-      .side-btn {
+      :where(html:not(.pc)) .side-btn {
         background: none;
         border: none;
         border-radius: 12px;
@@ -215,20 +227,20 @@
         text-align: left;
       }
 
-      .side-btn.active {
+      :where(html:not(.pc)) .side-btn.active {
         background: var(--primary-soft);
         color: var(--primary);
       }
 
-      .bottom-nav {
+      :where(html:not(.pc)) .bottom-nav {
         display: none;
       }
 
-      .main-content {
+      :where(html:not(.pc)) .main-content {
         padding: 22px 24px 44px;
       }
 
-      .two-col-fold {
+      :where(html:not(.pc)) .two-col-fold {
         display: grid;
         grid-template-columns: 1fr 1.15fr;
         gap: 16px;
@@ -238,26 +250,32 @@
 
     /* 폴드 펼침(700~1099px): 왼쪽 메뉴를 아이콘형으로 좁혀 본문 2단 공간 확보 (Claude 보정) */
     @media (min-width: 700px) and (max-width: 1099px) {
-      .sidebar { width: 84px; padding: 16px 6px; }
-      .sidebar-header { display: none; }
-      .side-btn { flex-direction: column; gap: 4px; padding: 10px 4px; font-size: 13px; text-align: center; line-height: 1.25; }
-      .side-btn .nav-icon { font-size: 22px; }
-      .main-content { padding: 18px 16px 40px; }
-      .two-col-fold { grid-template-columns: 1fr 1fr; gap: 12px; }
+      :where(html:not(.pc)) .sidebar { width: 84px; padding: 16px 6px; }
+      :where(html:not(.pc)) .sidebar-header { display: none; }
+      :where(html:not(.pc)) .side-btn { flex-direction: column; gap: 4px; padding: 10px 4px; font-size: 13px; text-align: center; line-height: 1.25; }
+      :where(html:not(.pc)) .side-btn .nav-icon { font-size: 22px; }
+      :where(html:not(.pc)) .main-content { padding: 18px 16px 40px; }
+      :where(html:not(.pc)) .two-col-fold { grid-template-columns: 1fr 1fr; gap: 12px; }
     }
 
     /* PC(1280px+): 더 넓은 2단 배치 */
     @media (min-width: 1280px) {
-      .sidebar {
+      :where(html:not(.pc)) .sidebar {
         width: 245px;
         padding: 24px 16px;
       }
 
-      .two-col-fold {
+      :where(html:not(.pc)) .two-col-fold {
         grid-template-columns: 420px 1fr;
         gap: 22px;
       }
     }
+
+    /* v1.43 PC = 폰과 같은 한 줄 화면(가운데 560px, 위 제목줄·아래 메뉴). 설정에서 [넓은 화면]으로 바꿀 수 있음 */
+    html.pc .app-shell { max-width: 560px; margin: 0 auto; box-shadow: 0 0 0 1px var(--border); background: var(--bg); }
+    html.pc .bottom-nav { left: 50%; right: auto; width: 100%; max-width: 560px; transform: translateX(-50%); border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+    html.pc #toast { max-width: min(90%, 520px) !important; }
+    html:not(.pc-dev) .pc-only { display: none !important; }
 
     .screen {
       display: none;
@@ -897,7 +915,7 @@
     /* === v0.9: 홈 대시보드 + A스타일 그림 타일 === */
     .nav-img { width:28px; height:28px; display:inline-block; vertical-align:middle; mix-blend-mode:multiply; }
     .tile-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px; }
-    @media (min-width:700px){ .tile-grid{ grid-template-columns:repeat(6,1fr); } }
+    @media (min-width:700px){ :where(html:not(.pc)) .tile-grid{ grid-template-columns:repeat(6,1fr); } }
     .tile { background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:10px 6px 12px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:4px; transition:transform .12s, box-shadow .12s; font-family:inherit; }
     .tile:hover { transform:translateY(-2px); box-shadow:0 6px 16px rgba(29,78,216,.12); border-color:#bfdbfe; }
     .tile:active { transform:scale(.97); }
@@ -905,13 +923,24 @@
     .tile-label { font-size:15px; font-weight:800; color:var(--text); }
     .tile-sub { font-size:13px; font-weight:700; color:var(--primary); }
     .home-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
-    @media (min-width:700px){ .home-grid{ grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; } }
+    @media (min-width:700px){ :where(html:not(.pc)) .home-grid{ grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; } }
     .home-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--border); }
     .home-row:last-child { border-bottom:none; }
     .ub-btn { flex-shrink:0; }
       /* v1.5 */
     .done-group-title { margin: 14px 0 4px; font-weight: 800; color: var(--muted, #6b7280); font-size: 14px; }
     .work-chips { margin-bottom: 8px; }
+    /* v1.43 날짜 지난 안 끝난 업무·맞출 배차 문자 */
+    .late-box { border: 1px solid #fca5a5; background: #fff7f7; }
+    details.late-box { border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; }
+    .late-box > summary, #home-late-t { color: #b91c1c; font-weight: 800; }
+    .late-box > summary { cursor: pointer; }
+    .late-row { padding: 8px 0; border-bottom: 1px solid #fee2e2; }
+    .late-row:last-child { border-bottom: none; }
+    .late-tx { font-size: 15px; word-break: keep-all; overflow-wrap: anywhere; }
+    .late-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .late-more { margin-top: 6px; }
+    .home-loose { display: block; width: 100%; text-align: left; white-space: normal; margin-bottom: 14px; border-color: #c4b5fd; background: #f5f3ff; color: #5b21b6; font-weight: 800; }
     /* v1.41 거르기 접기(폰 자리 줄이기) */
     .wf-box { margin-bottom: 10px; }
     .wf-box > summary { list-style: none; cursor: pointer; display: inline-block; font-size: 14px; font-weight: 700; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
@@ -1154,6 +1183,8 @@
           <button class="tile" onclick="switchScreen('archive')"><img src="icons/A_archive.png" alt=""><span class="tile-label">보관함</span><span class="tile-sub" id="home-archive">0건</span></button>
           <button class="tile" onclick="switchScreen('settings')"><img src="icons/A_settings.png" alt=""><span class="tile-label">설정</span><span class="tile-sub" id="home-version">v</span></button>
         </div>
+        <div class="card late-box" id="home-late" style="display:none;"><div class="card-title" id="home-late-t"></div><div id="home-late-list"></div></div>
+        <button class="btn home-loose" id="home-loose" type="button" style="display:none;" onclick="goLoose()"></button>
         <div class="home-grid">
           <div>
             <div class="card">
@@ -1268,7 +1299,7 @@
                 <button class="btn btn-sm" id="dtodo-toggle" type="button">접기</button>
               </div>
               <div id="dtodo-body">
-                <div class="muted" style="font-size:13px;">아직 배차 문자를 안 보낸 출고입니다. 누르면 글이 만들어지고, 전송은 직접 누릅니다. 필요 없으면 [✕ 빼기](목록에서만 빠짐, 업무는 그대로, 이 기기에만 기억).</div>
+                <div class="muted" style="font-size:13px;">아직 배차 문자를 안 보낸 출고입니다. 누르면 글이 만들어지고, 전송은 직접 누릅니다. 필요 없으면 [✕ 빼기](목록에서만 빠짐, 업무는 그대로, 다른 기기에도 같이 적용).</div>
                 <div id="dtodo-list" style="margin-top:6px;"></div>
               </div>
             </div>
@@ -1299,6 +1330,7 @@
               <button class="chip-btn cat-etc" data-wcat="기타" onclick="setWorkFilter('cat','기타')">📌 기타</button>
             </div>
             </details>
+            <details class="late-box" id="work-late" style="display:none;"><summary id="work-late-sum"></summary><div id="work-late-list"></div></details>
             <div id="approved-work-list"></div>
           </div>
         </div>
@@ -1406,6 +1438,19 @@
             GPT
           </label>
           <div class="muted cloud-only block" style="font-size:14px; margin-top:8px;">Gemini는 무료 키라 문자·카톡 요약 내용도 구글 서비스 개선에 쓰일 수 있습니다. GPT는 키·모델 이름이 등록돼 있어야 하며, 없으면 Claude가 대신 처리합니다(화면에 "(대체)" 표시).</div>
+        </div>
+
+        <div class="card pc-only" id="pcview-card">
+          <div class="card-title">🖥 컴퓨터 화면 모양</div>
+          <label class="radio-option"><input type="radio" name="pcView" value="phone" onchange="setPcWide(false)" /> 폰과 똑같이 (기본)</label>
+          <label class="radio-option"><input type="radio" name="pcView" value="wide" onchange="setPcWide(true)" /> 넓은 화면 (왼쪽 메뉴·2단, 예전 모양)</label>
+        </div>
+
+        <div class="card cloud-only block" id="backup-card">
+          <div class="card-title">🗄 백업</div>
+          <div class="muted">업무·메시지·설정 전체를 하루 1번 자동으로 따로 저장합니다(14일치). 자동 백업은 같은 클라우드 안에 있으니, 가끔 파일로도 받아 두면 더 안전합니다. 파일에는 거래처·전화번호가 들어 있으니 다른 사람에게 보내지 마세요.</div>
+          <div id="backup-info" style="margin:8px 0;font-size:14px;"></div>
+          <button class="btn btn-primary" id="backup-btn" type="button" onclick="downloadBackup()">⬇ 백업 파일 받기</button>
         </div>
 
         <div class="card">
@@ -1554,7 +1599,7 @@
 
         <div class="card block" id="kroom-card">
           <div class="card-title">💬 문자 붙여 넣을 카톡방</div>
-          <div class="muted">확인·배차 문자 창의 [💬 카톡방으로]를 누르면 수집 앱이 카카오톡을 열고 이 방을 찾아 입력칸에 글을 넣습니다. 전송은 하지 않습니다(직접 누름). 수집 앱 1.17.0 이상과 접근성 '보낸 카톡 읽기'가 켜져 있어야 하며, 이 방을 채팅 목록 맨 위에 고정해 두면 잘 찾습니다. 이 기기에만 저장됩니다.</div>
+          <div class="muted">확인·배차 문자 창의 [💬 카톡방으로]를 누르면 수집 앱이 카카오톡을 열고 이 방을 찾아 입력칸에 글을 넣습니다. 전송은 하지 않습니다(직접 누름). 수집 앱 1.17.0 이상과 접근성 '보낸 카톡 읽기'가 켜져 있어야 하며, 이 방을 채팅 목록 맨 위에 고정해 두면 잘 찾습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
           <div id="kroom-now" class="muted" style="margin-top:6px;"></div>
           <div class="btn-row" style="flex-wrap:wrap;">
             <input type="text" id="kroom-input" class="input" placeholder="카톡방 이름" maxlength="40" style="flex:1;min-width:160px;" />
@@ -1565,7 +1610,7 @@
 
         <div class="card cloud-only block" id="dto-card">
           <div class="card-title">🚚 배차 문자 받는 곳</div>
-          <div class="muted">배차 문자 창의 [문자 앱으로]를 누르면 이 번호가 받는 사람으로 채워집니다(전송은 직접). 비워 두면 통화 기록에서 '전진물류'가 들어간 번호를 자동으로 찾습니다. 이 기기에만 저장됩니다.</div>
+          <div class="muted">배차 문자 창의 [문자 앱으로]를 누르면 이 번호가 받는 사람으로 채워집니다(전송은 직접). 비워 두면 통화 기록에서 '전진물류'가 들어간 번호를 자동으로 찾습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
           <div id="dto-now" class="muted" style="margin-top:6px;"></div>
           <div class="btn-row" style="flex-wrap:wrap;">
             <input type="tel" id="dto-input" class="input" placeholder="010-0000-0000" maxlength="13" style="flex:1;min-width:160px;" />
@@ -1929,10 +1974,16 @@
       ]
     };
 
+    // v1.43 화면에서 고른 것(숨김·거르기·접기·고친 글…): 이 기기에 저장 + 다른 기기에도 맞춤(Store가 바뀐 항목만 올림). 저장 못 하면 throw
+    function prefSet(k, v) {
+      const old = localStorage.getItem(k);
+      if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v);
+      try { if (window.Store && Store.uiChanged) Store.uiChanged(k, old, v == null ? null : String(v)); } catch (e) { console.error("ui sync", e); }
+    }
     let excludes = ["가족 단톡방 (예시)", "010-1234-5678 (예시)"];
 
     // UI 상태
-    const TODAY = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+    let TODAY = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
     let calYear = parseInt(TODAY.slice(0, 4), 10);
     let calMonth = parseInt(TODAY.slice(5, 7), 10) - 1;
     let selectedDate = TODAY;
@@ -1941,6 +1992,49 @@
     function todayStr() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
     function addDays(ds, n) { const d = new Date(ds + "T00:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
     function dayLabel(ds) { const d = new Date(ds + "T00:00:00"); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${"일월화수목금토"[d.getDay()]})`; }
+    // v1.43 앱을 켜 둔 채 날짜가 바뀌면 오늘을 다시 계산. 보던 날이 '어제가 된 오늘'일 때만 새 오늘로 옮김(다른 날을 보고 있으면 그대로)
+    function dayTick() {
+      const n = todayStr(); if (n === TODAY) return false;
+      const old = TODAY; TODAY = n;
+      if (selectedDate === old) {
+        if (calYear === +old.slice(0, 4) && calMonth === +old.slice(5, 7) - 1) { calYear = +n.slice(0, 4); calMonth = +n.slice(5, 7) - 1; }
+        selectedDate = n;
+      }
+      if (sentDay === old) sentDay = n;
+      if (tlDate === old) { tlDate = n; if (workPeriod === "timeline") loadTimeline(); }
+      if (ctDate === old && !ctDirty.size) { ctDate = n; if (workPeriod === "contacts") loadContacts(true); }
+      renderPending(); renderCalendar(); renderWorkList(); renderArchive(); renderHome();
+      return true;
+    }
+    setInterval(dayTick, 30000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) dayTick(); });
+    window.addEventListener("focus", () => dayTick());
+    // v1.43 날짜 지난 안 끝난 업무(최근 60일, 최근 날짜 먼저). 자동으로 완료·이동하지 않음
+    function lateTasks() {
+      if (!CLOUD()) return [];
+      const t = todayStr(), from = addDays(t, -60);
+      return approvedTasks.filter(x => x.status === "정상" && !x.done && x.date && x.date < t && x.date >= from).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+    }
+    function lateRow(t) {
+      return `<div class="late-row"><div class="late-tx"><b>${mdw(t.date)}</b> ${WG_ICON[taskGK(t).group]} <b>${t.vendor}</b> ${escText(unesc(t.summary).replace(/\s+/g, " ").slice(0, 70))}</div>`
+        + `<div class="late-btns"><button class="btn btn-sm btn-primary" type="button" onclick="toggleTaskDone(${idArg(t.id)})">완료</button><button class="btn btn-sm" type="button" onclick="lateToToday(${idArg(t.id)})">오늘로 옮기기</button><button class="btn btn-sm" type="button" onclick="goTask(${idArg(t.id)})">업무 보기</button></div></div>`;
+    }
+    let lateAll = false;
+    function lateHtml(list) {
+      const n = lateAll ? list.length : 5;
+      return list.slice(0, n).map(lateRow).join("") + (list.length > 5 ? `<button class="btn btn-sm late-more" type="button" onclick="lateAll=!lateAll;renderHome();renderWorkList()">${lateAll ? "5건만 보기" : `나머지 ${list.length - 5}건 더 보기`}</button>` : "");
+    }
+    async function lateToToday(id) {
+      const t = approvedTasks.find(x => x.id === id); if (!t) return;
+      const from = t.date, to = todayStr();
+      let r; try { r = await Store.moveTaskDate(id, from, to); } catch (e) { showToast("옮기지 못했습니다: " + (e.message || e)); return; }
+      if (r === "skip") { showToast("그사이 날짜가 바뀌어 옮기지 않았습니다"); return; }
+      showToast(`${mdw(from)} 업무를 오늘로 옮겼습니다`, { label: "되돌리기", ms: 6000, run: async () => { try { const u = await Store.moveTaskDate(id, to, from); showToast(u === "skip" ? "그사이 날짜가 바뀌어 되돌리지 않았습니다" : "되돌렸습니다"); } catch (e) { showToast("되돌리지 못했습니다"); } } });
+    }
+    function goTask(id) { linkPending = "#p=" + id; handleLink(); }
+    function goLoose() {   // 홈 → 맞출 배차 문자
+      switchScreen("work"); setTimeout(() => { const el = document.getElementById("dmatch-card"); if (el && el.style.display !== "none") linkFlash(el); }, 50);
+    }
     let pendingCollapsed = false;
     let archiveFilter = "all";
     let editContext = null; // { mode: 'proposal'|'chatConfirm', id or data }
@@ -1971,7 +2065,7 @@
     }
     function switchScreen(name, fromPop) {
       if (name === "settings") renderVoiceSpeak();   // v1.20 읽어 주기 설정은 이 폰에만 저장
-      if (name === "settings") { renderKroom(); renderDtoSetting(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
+      if (name === "settings") { renderBackup(); renderPcView(); renderKroom(); renderDtoSetting(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
       if (!fromPop) {
         const inSub = history.state && history.state.biseo === "sub";
         if (name !== "home" && !inSub) {
@@ -3132,12 +3226,18 @@
       }
       const t = approvedTasks.find(x => String(x.id).toLowerCase() === id) || approvedTasks.find(x => String(x.proposalId || "").toLowerCase() === id && x.status !== "취소됨");   // v1.33 배차 완료 알림 = 업무 id
       if (t) {
-        workSrc = []; workCat = []; localStorage.setItem("biseo-work-src", "all"); localStorage.setItem("biseo-work-cat", "all");
+        workSrc = []; workCat = []; prefSet("biseo-work-src", "all"); prefSet("biseo-work-cat", "all");
         workPeriod = "today"; selectedDate = t.date; dayPick = null;
         calYear = parseInt(t.date.slice(0, 4), 10); calMonth = parseInt(t.date.slice(5, 7), 10) - 1;
         document.querySelectorAll("[data-period]").forEach(b => b.classList.toggle("active", b.dataset.period === "today"));
         renderCalendar(); renderWorkList();
         if (linkFlash(document.getElementById("trow-" + t.id))) { ipchaAuto(t.proposalId); return; }
+      }
+      if ((carMsgs || []).some(m => m.jj && m.id.toLowerCase() === id)) {   // v1.43 '어느 업무 차인지 확인' 알림
+        setWorkPeriod("today"); const el = document.getElementById("dmatch-card");
+        renderDispMatch();
+        if (el && el.style.display !== "none" && dmItems.some(x => x.m.id.toLowerCase() === id)) { linkFlash(el); return; }
+        showToast("이 배차 문자는 이미 업무에 붙었거나 숨긴 것입니다"); return;
       }
       if (propCars[id] && ipchaAuto(id)) return;   // v1.30 배차 카드가 이미 정리됐어도 차량 정보면 입차 문자 창
       showToast("이미 처리된 알림입니다 (거절했거나 찾을 수 없음)");
@@ -3349,8 +3449,8 @@
     }
     function markNotDup(a, b) {
       const v = notDup().filter(x => x !== dupKey(a, b)); v.push(dupKey(a, b));
-      try { localStorage.setItem("biseo_notdup", JSON.stringify(v.slice(-200))); } catch (e) {}
-      renderWorkList(); showToast("같은 건 아님으로 기억했습니다(이 폰)");
+      try { prefSet("biseo_notdup", JSON.stringify(v.slice(-200))); } catch (e) {}
+      renderWorkList(); showToast("같은 건 아님으로 기억했습니다");
     }
     // v1.33.2 제품 줄이 차 여러 대 분량이면 줄별 업무로 나누기(누를 때만, 자동 등록 업무는 서버가 다음 문자 때 자동으로)
     function taskSplitLines(t) {
@@ -3605,7 +3705,20 @@
         + taskDispRow(t)   // v1.42.1 제품·도착지 상자 아래
         + `<details class="det-orig"><summary>원래 글</summary><div style="white-space:pre-wrap;">${t.summary}</div></details>`;
     }
+    function renderLate() {
+      const list = lateTasks(), box = document.getElementById("work-late");
+      const on = list.length > 0 && workPeriod === "today" && selectedDate === TODAY;
+      box.style.display = on ? "" : "none"; if (!on) return;
+      document.getElementById("work-late-sum").textContent = `⏰ 날짜 지난 안 끝난 업무 ${list.length}건`;
+      document.getElementById("work-late-list").innerHTML = lateHtml(list);
+    }
+    (function lateInit() {   // 펼침이 기본, 접으면 기억(다른 기기에도)
+      const box = document.getElementById("work-late"); if (!box) return;
+      box.open = localStorage.getItem("biseo_late_fold") !== "1";
+      box.addEventListener("toggle", () => { try { prefSet("biseo_late_fold", box.open ? "0" : "1"); } catch (e) {} });
+    })();
     function renderWorkList() {
+      renderLate();
       recalcCars(); setTimeout(renderDispatchTodo, 0); setTimeout(renderDispMatch, 0);   // v1.30 입차 맞추기·보낼 배차 문자 / v1.33 맞출 배차 문자
       const titleEl = document.getElementById("work-list-title");
       const listEl = document.getElementById("approved-work-list");
@@ -3848,7 +3961,7 @@
     (function wfInit() {   // 펼침/접힘 이 기기에 기억(기본 접힘)
       const box = document.getElementById("work-filter"); if (!box) return;
       box.open = localStorage.getItem("biseo-wf-open") === "1";
-      box.addEventListener("toggle", () => { try { localStorage.setItem("biseo-wf-open", box.open ? "1" : "0"); } catch (e) {} });
+      box.addEventListener("toggle", () => { try { prefSet("biseo-wf-open", box.open ? "1" : "0"); } catch (e) {} });
     })();
     function setWorkFilter(kind, val) {   // 누를 때마다 켜짐/꺼짐, [전체]·[모든 종류]는 그 줄 선택 풀기
       const allowed = kind === "src" ? SRC_KEYS : CATS;
@@ -3856,8 +3969,8 @@
       if (val === "all") cur = [];
       else cur = cur.includes(val) ? cur.filter(x => x !== val) : allowed.filter(x => x === val || cur.includes(x));
       if (cur.length >= allowed.length) cur = [];
-      if (kind === "src") { workSrc = cur; localStorage.setItem("biseo-work-src", cur.length ? cur.join(",") : "all"); }
-      else { workCat = cur; localStorage.setItem("biseo-work-cat", cur.length ? cur.join(",") : "all"); }
+      if (kind === "src") { workSrc = cur; prefSet("biseo-work-src", cur.length ? cur.join(",") : "all"); }
+      else { workCat = cur; prefSet("biseo-work-cat", cur.length ? cur.join(",") : "all"); }
       renderWorkList();
     }
     function catSelect(t) {
@@ -4308,7 +4421,7 @@
       archiveVisible = filtered.filter(e => e.hid && CLOUD()).map(e => ({ k: e.hk, id: e.hid }));
       renderArchiveTools();
       if (filtered.length === 0) {
-        box.innerHTML = `<div class="card muted" style="text-align:center;">표시할 기록이 없습니다.</div>`;
+        box.innerHTML = `<div class="card muted" style="text-align:center;">${CLOUD() && Store.hasOlder ? "불러온 기록에는 없습니다. 아래 단추로 이전 기록을 더 찾아보세요." : "표시할 기록이 없습니다."}</div>` + olderBtnHtml();
         return;
       }
 
@@ -4330,7 +4443,21 @@
             <div style="margin-top:4px;">${entry.talk ? `<div class="muted">${entry.time}</div>` + ptsHtml(entry.points) + talkHtml(entry.text) : entry.text}</div>
           </div>
         `).join("")}
-      `).join("");
+      `).join("") + olderBtnHtml();
+    }
+    // v1.43 처음엔 최근 500건, 누를 때마다 500건씩 더(문자·카톡·통화·보낸 것)
+    let olderBusy = false;
+    function olderBtnHtml() {
+      if (!CLOUD() || !["all", "문자", "카톡", "통화", "보낸"].includes(archiveFilter)) return "";
+      const last = archiveLogs.length ? archiveLogs[archiveLogs.length - 1].date : "";
+      if (!Store.hasOlder) return archiveLogs.length ? `<div class="muted older-end" style="text-align:center;padding:10px 0;">처음 기록까지 모두 불러왔습니다 (${archiveLogs.length}건)</div>` : "";
+      return `<button class="btn older-btn" id="older-btn" type="button" style="width:100%;margin:6px 0 14px;" ${olderBusy ? "disabled" : ""} onclick="loadOlder()">${olderBusy ? "불러오는 중…" : `⬇ 이전 기록 더 보기 (지금 ${archiveLogs.length}건, ${last}까지)`}</button>`;
+    }
+    async function loadOlder() {
+      if (olderBusy) return; olderBusy = true; renderArchive();
+      try { const n = await Store.loadOlder(); showToast(n ? `이전 기록 ${n}건을 더 불러왔습니다` : "더 이전 기록은 없습니다"); }
+      catch (e) { showToast("더 불러오지 못했습니다: " + ((e && e.message) || e)); }
+      olderBusy = false; renderArchive(); renderHome();
     }
 
     // v1.9.5 지우기 = 숨기기. items = [{k, id}] (k: msg|case|task|proposal|chat). 되돌리기는 방금 지운 그 id만
@@ -4465,8 +4592,15 @@
       document.getElementById("home-pending").textContent = pendingProposals.length + "건";
       document.getElementById("home-today").textContent = `${todays.filter(t => t.done).length}/${todays.length}`;
       document.getElementById("home-merged").textContent = merged.length + "건";
-      document.getElementById("home-archive").textContent = archiveLogs.length + "건";
+      document.getElementById("home-archive").textContent = archiveLogs.length + (CLOUD() && Store.hasOlder ? "건+" : "건");
       document.getElementById("home-version").textContent = "v" + APP_VERSION;
+      {   // v1.43 날짜 지난 안 끝난 업무 · 못 맞춘 배차 문자
+        const late = lateTasks(), lb = document.getElementById("home-late");
+        lb.style.display = late.length ? "" : "none";
+        if (late.length) { document.getElementById("home-late-t").textContent = `⏰ 날짜 지난 안 끝난 업무 ${late.length}건`; document.getElementById("home-late-list").innerHTML = lateHtml(late); }
+        const lo = document.getElementById("home-loose"); let n = 0; try { n = CLOUD() ? dmList().length : 0; } catch (e) {}
+        lo.style.display = n ? "" : "none"; lo.textContent = `🚚 맞출 배차 문자 ${n}건 — 어느 업무 차인지 골라 주세요 ▶`;
+      }
       document.getElementById("home-pending-list").innerHTML = pendingProposals.length
         ? sortWork(pendingProposals, propGK).slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong class="p-head">${propHead(p)}</strong>${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}<div>${fmtSum(p.summary)}</div><div class="muted">${p.date}</div></div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">${approveButtons(p)}<button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button></div></div>`).join("")
@@ -4551,7 +4685,7 @@
       if (text == null) delete o[k]; else o[k] = { t: String(text).slice(0, 1000), at: Date.now() };
       const keys = Object.keys(o).sort((a, b) => (o[b].at || 0) - (o[a].at || 0));
       keys.slice(50).forEach(x => delete o[x]);   // 오래 고친 것부터 지움
-      try { localStorage.setItem(DRAFT_EDIT_KEY, JSON.stringify(o)); } catch (e) { showToast("이 기기에 저장하지 못했습니다"); }
+      try { prefSet(DRAFT_EDIT_KEY, JSON.stringify(o)); } catch (e) { showToast("이 기기에 저장하지 못했습니다"); }
     }
     let draftEditing = null;   // {mid, i, v} 고치는 중인 초안
     function editDraft(mid, i, keep) {
@@ -4567,7 +4701,7 @@
       const mk = (label, fn, cls) => { const b = document.createElement("button"); b.className = "btn btn-sm" + (cls ? " " + cls : ""); b.textContent = label; b.addEventListener("click", fn); row.appendChild(b); };
       mk("취소", () => { draftEditing = null; renderCloudChat(); });
       if (ed != null) mk("원래 초안으로", () => { draftEditing = null; draftEditSet(mid, i, null); renderCloudChat(); showToast("원래 초안으로 되돌렸습니다"); });
-      mk("저장", () => { const v = ta.value.replace(/\r/g, ""); if (!v.trim()) { showToast("빈 글은 저장할 수 없습니다"); return; } draftEditing = null; draftEditSet(mid, i, v === d.raw ? null : v); renderCloudChat(); showToast("고친 초안을 이 기기에 저장했습니다"); }, "btn-primary");
+      mk("저장", () => { const v = ta.value.replace(/\r/g, ""); if (!v.trim()) { showToast("빈 글은 저장할 수 없습니다"); return; } draftEditing = null; draftEditSet(mid, i, v === d.raw ? null : v); renderCloudChat(); showToast("고친 초안을 저장했습니다"); }, "btn-primary");
       box.appendChild(ta); box.appendChild(row); if (keep == null) ta.focus();
     }
     function draftSmsCopy(mid, i) {   // 문자 앱이 긴 글을 못 받아도 붙여넣을 수 있게 먼저 복사(이동은 막지 않음)
@@ -4580,7 +4714,7 @@
     function shipTask(t) { return catKey(t.category || "기타") === "출고" && t.tag !== "배차"; }
     // v1.30.1 야상·당착 고른 것(시각·말이 없을 때만 씀) = 폰 localStorage biseo_dispatch_mode {업무id: "야상"|"당착"}
     function modePicks() { try { return JSON.parse(localStorage.getItem("biseo_dispatch_mode") || "{}") || {}; } catch (e) { return {}; } }
-    function setModePick(ids, m) { const p = modePicks(); ids.forEach(id => { delete p[id]; p[id] = m; }); const ks = Object.keys(p); ks.slice(0, Math.max(0, ks.length - 200)).forEach(k => delete p[k]); try { localStorage.setItem("biseo_dispatch_mode", JSON.stringify(p)); } catch (e) {} }
+    function setModePick(ids, m) { const p = modePicks(); ids.forEach(id => { delete p[id]; p[id] = m; }); const ks = Object.keys(p); ks.slice(0, Math.max(0, ks.length - 200)).forEach(k => delete p[k]); try { prefSet("biseo_dispatch_mode", JSON.stringify(p)); } catch (e) {} }
     function msgTask(t) { const mp = modePicks()[t.id]; return { id: t.id, date: t.date, status: t.status, done: !!t.done, vendor: t.rawVendor || "", content: t.rawContent || "", modePick: mp === "야상" || mp === "당착" ? mp : "", isShip: shipTask(t), details: t.rawDetails || {}, dispatch: t.dispatch || null }; }
     function taskMsgBtns(t) {
       if (!shipTask(t) || t.done || t.status !== "정상") return "";
@@ -4596,7 +4730,7 @@
       const o = msgEdits();
       if (text == null) delete o[k]; else o[k] = { t: String(text).slice(0, 2000), at: Date.now() };
       Object.keys(o).sort((a, b) => (o[b].at || 0) - (o[a].at || 0)).slice(50).forEach(x => delete o[x]);
-      try { localStorage.setItem(MSG_EDIT_KEY, JSON.stringify(o)); return true; } catch (e) { return false; }
+      try { prefSet(MSG_EDIT_KEY, JSON.stringify(o)); return true; } catch (e) { return false; }
     }
     let msgCur = null;   // { key, keys(읽기 순서), make() }
     function msgSavedLine() {
@@ -4614,7 +4748,7 @@
       const v = document.getElementById("msg-text").value.replace(/\r/g, "");
       if (!v.trim()) { showToast("빈 글은 저장할 수 없습니다"); return; }
       if (!msgEditSet(msgCur.key, v)) { showToast("이 기기에 저장하지 못했습니다"); return; }
-      msgSavedLine(); showToast("저장했습니다(이 기기)");
+      msgSavedLine(); showToast("저장했습니다");
     }
     async function shareKakao(text) {
       if (navigator.share) {
@@ -4660,7 +4794,7 @@
     function saveKroom(reset) {
       const v = reset ? "" : document.getElementById("kroom-input").value.trim();
       if (!reset && (!v || v.length > 40 || /[\u0000-\u001f]/.test(v))) { showToast("방 이름은 1~40자로 적어 주세요"); return; }
-      try { if (reset || v === KROOM_DEFAULT) localStorage.removeItem(KROOM_KEY); else localStorage.setItem(KROOM_KEY, v); } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return; }
+      try { if (reset || v === KROOM_DEFAULT) prefSet(KROOM_KEY, null); else prefSet(KROOM_KEY, v); } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return; }
       renderKroom(); showToast("저장했습니다: " + kroomName());
     }
     function draftKakao(mid, i) {
@@ -4700,7 +4834,7 @@
       const re = msgCur.reopen; closeMsgModal(); re();   // 야상·당착이 바뀌면 묶음도 바뀜 → 창을 새로 엶
       showToast(`${m}으로 다시 만들었습니다`); setTimeout(renderDispatchTodo);
     }
-    document.getElementById("dtodo-toggle").addEventListener("click", () => { const f = localStorage.getItem("biseo_dtodo_fold") === "1"; localStorage.setItem("biseo_dtodo_fold", f ? "0" : "1"); renderDispatchTodo(); });
+    document.getElementById("dtodo-toggle").addEventListener("click", () => { const f = localStorage.getItem("biseo_dtodo_fold") === "1"; prefSet("biseo_dtodo_fold", f ? "0" : "1"); renderDispatchTodo(); });
     document.getElementById("msg-mode-y").addEventListener("click", () => msgPickMode("야상"));
     document.getElementById("msg-mode-d").addEventListener("click", () => msgPickMode("당착"));
     function closeMsgModal() { document.getElementById("msg-modal").classList.remove("open"); msgCur = null; }
@@ -4818,16 +4952,16 @@
       if (inp && document.activeElement !== inp) inp.value = t && !t.auto ? BiseoMsg.phoneFmt(t.num) : "";
     }
     function saveDto(clear) {
-      if (clear) { try { localStorage.removeItem(DTO_KEY); } catch (e) {} renderDtoSetting(); showToast("지웠습니다(자동 찾기로 돌아감)"); return; }
+      if (clear) { try { prefSet(DTO_KEY, null); } catch (e) {} renderDtoSetting(); showToast("지웠습니다(자동 찾기로 돌아감)"); return; }
       const num = document.getElementById("dto-input").value.replace(/\D/g, "");
       if (!/^01[016789]\d{7,8}$/.test(num)) { showToast("휴대폰 번호(010…)로 넣어 주세요"); return; }
-      try { localStorage.setItem(DTO_KEY, JSON.stringify({ name: DTO_WORD, num })); } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return; }
+      try { prefSet(DTO_KEY, JSON.stringify({ name: DTO_WORD, num })); } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return; }
       renderDtoSetting(); showToast("저장했습니다");
     }
     // v1.33 맞출 배차 문자(최근 2일 전진물류 차량, 붙은 차·숨긴 것 빼고)
     const DM_HIDE = "biseo_dmatch_hide";
     function dmHidden() { try { const a = JSON.parse(localStorage.getItem(DM_HIDE) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-    function dmSetHidden(list) { try { localStorage.setItem(DM_HIDE, JSON.stringify(list.slice(-100))); return true; } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return false; } }
+    function dmSetHidden(list) { try { prefSet(DM_HIDE, JSON.stringify(list.slice(-100))); return true; } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return false; } }
     let dmItems = [], dmHid = [], dmShowHidden = false;
     /** v1.42 최근 3일 전진물류 차량 전부(최신 먼저): 붙은 업무·숨김·차량 변경 표시 */
     function carItems() {
@@ -4888,7 +5022,7 @@
       // v1.42 숨긴 것 다시 꺼내기
       if (!dmHid.length) { dmShowHidden = false; return; }
       const tg = document.createElement("button"); tg.type = "button"; tg.className = "btn btn-sm dmatch-hidden-toggle"; tg.style.marginTop = "8px";
-      tg.textContent = dmShowHidden ? "숨긴 배차 문자 접기" : `숨긴 배차 문자 ${dmHid.length}건 보기 (이 기기에서 숨긴 것)`;
+      tg.textContent = dmShowHidden ? "숨긴 배차 문자 접기" : `숨긴 배차 문자 ${dmHid.length}건 보기`;
       tg.addEventListener("click", () => { dmShowHidden = !dmShowHidden; renderDispMatch(); }); box.appendChild(tg);
       if (!dmShowHidden) return;
       dmHid.forEach(it => {
@@ -4897,7 +5031,7 @@
         const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-sm"; b.textContent = "다시 꺼내기"; b.addEventListener("click", () => dmUnhide(it.key));
         row.append(tx, b); box.appendChild(row);
       });
-      const nt = document.createElement("div"); nt.className = "muted"; nt.style.fontSize = "12px"; nt.textContent = "숨기기는 이 기기에서만 적용됩니다. 문자 원문은 지워지지 않습니다."; box.appendChild(nt);
+      const nt = document.createElement("div"); nt.className = "muted"; nt.style.fontSize = "12px"; nt.textContent = "숨기기는 폰과 컴퓨터에 같이 적용됩니다. 문자 원문은 지워지지 않습니다."; box.appendChild(nt);
     }
     function dmHide(key) {
       if (!dmSetHidden([...dmHidden().filter(k => k !== key), key])) return;
@@ -5016,7 +5150,7 @@
       if (keep.length !== a.length) { try { localStorage.setItem(DT_HIDE, JSON.stringify(keep)); } catch (e) {} }
       return keep;
     }
-    function dtSetHidden(list) { try { localStorage.setItem(DT_HIDE, JSON.stringify(list.slice(-300))); return true; } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return false; } }
+    function dtSetHidden(list) { try { prefSet(DT_HIDE, JSON.stringify(list.slice(-300))); return true; } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return false; } }
     function dtLive() { const h = new Set(dtHidden().map(x => x.id)); return shipLive().filter(t => !h.has(t.id)); }
     function dtHideGroup(key, btn) {
       const g = BiseoMsg.pendingDispatch(dtLive(), TODAY, sentDispatch, orgData.factories || []).find(x => x.key === key); if (!g) return;
@@ -5759,6 +5893,41 @@
         el.title = t ? `${NM[k]} 마지막 수집 ${new Date(t).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}${fresh ? "" : " (하루 넘게 없음)"}` : `${NM[k]} 수집 기록 없음`;
       });
     }
+    // v1.43 다른 기기에서 바꾼 숨김·거르기·접기·고친 글을 받았을 때
+    function uiPulled(render) {
+      workSrc = loadChipSet("biseo-work-src", SRC_KEYS); workCat = loadChipSet("biseo-work-cat", CATS);
+      const wf = document.getElementById("work-filter"); if (wf) wf.open = localStorage.getItem("biseo-wf-open") === "1";
+      const lf = document.getElementById("work-late"); if (lf) lf.open = localStorage.getItem("biseo_late_fold") !== "1";
+      renderKroom(); renderDtoSetting();
+      if (render) { renderWorkList(); renderHome(); if (cloudChat.length) renderCloudChat(); }
+    }
+    window.uiPulled = uiPulled;
+    // ---- v1.43 백업 ----
+    async function renderBackup() {
+      const el = document.getElementById("backup-info"); if (!el || !CLOUD()) return;
+      let r = null; try { r = await Store.backupInfo(); } catch (e) {}
+      if (!r) { el.textContent = "백업 상태를 읽지 못했습니다."; return; }
+      const d = (r.days || [])[0];
+      el.textContent = (d ? `마지막 자동 백업: ${d.day.slice(5).replace("-", "/")} ${hm(d.made_at).split(" ")[1]} (업무 ${d.tasks}건 · 메시지 ${d.messages}건), 보관 중 ${r.days.length}일치` : "자동 백업: 아직 없음 (폰 수집 앱이 연결되면 하루 1번 만들어집니다)")
+        + ` · 파일로 받은 날: ${r.file_at ? hm(r.file_at) : "아직 없음"}`;
+    }
+    async function downloadBackup() {
+      const b = document.getElementById("backup-btn"); if (b.disabled) return;
+      b.disabled = true; b.textContent = "만드는 중…";
+      try {
+        const j = await Store.backupFile();
+        const a = document.createElement("a"), url = URL.createObjectURL(new Blob([JSON.stringify(j)], { type: "application/json" }));
+        a.href = url; a.download = `업무비서_백업_${todayStr()}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+        showToast(`백업 파일을 만들었습니다: 업무 ${(j.data.tasks || []).length}건 · 메시지 ${(j.data.raw_messages || []).length}건`);
+        renderBackup();
+      } catch (e) { showToast("백업 파일을 만들지 못했습니다: " + ((e && e.message) || e)); }
+      b.disabled = false; b.textContent = "⬇ 백업 파일 받기";
+    }
+    function setPcWide(on) {   // 이 컴퓨터에만
+      try { localStorage.setItem("biseo_pc_wide", on ? "1" : "0"); } catch (e) {}
+      document.documentElement.classList.toggle("pc", !on); renderPcView();
+    }
+    function renderPcView() { const w = !document.documentElement.classList.contains("pc"); document.querySelectorAll("input[name=pcView]").forEach(r => { r.checked = (r.value === "wide") === w; }); }
     function setCloudData(d) {
       document.body.classList.add("cloud");
       pendingProposals = d.pendingProposals;
