@@ -4,7 +4,7 @@
 const Talk = (() => {
   const $ = id => document.getElementById(id);
   const Q_KEY = "biseo_talk_q", IDLE_MS = 120000, WARN_SEC = 1440, MAX_TRY = 3;
-  const GREET = "(통화가 연결됐습니다. '준님,' 하고 [시작 브리핑]을 그대로 말한 뒤, 이어서 [일정 확인 - 물어볼 것] 1번을 물어보세요. 물어볼 것이 없으면 브리핑 뒤에 더 확인할 것이 있는지만 물어보세요. 한국어로만 말하세요.)";
+  const GREET = "(통화가 연결됐습니다. '준님,' 하고 [시작 브리핑]을 그대로 말한 뒤, 이어서 [일정 확인 - 물어볼 것] 1번을 물어보세요. 완료로 되어 있는 건은 다시 묻지 마세요. 물어볼 것이 없으면 브리핑 뒤에 더 확인할 것이 있는지만 물어보세요. 한국어로만 말하세요.)";
   const USED_KEY = "biseo_talk_used";
   const VOL_KEY = "biseo_talk_vol", NEWS_MS = 60000;
   const WARM_MS = 180000, WARM_HOUR = 12, WARM_REST = 600000, WARM_KEEP = 90000;   // 구글은 2분 동안 아무것도 안 보내면 끊음(12/24 실측) → 90초에 무음 0.1초 한 번
