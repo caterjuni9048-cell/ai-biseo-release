@@ -1114,6 +1114,13 @@
     .msg-btns.n4 { grid-template-columns:repeat(2, minmax(0, 1fr)); }
     .msg-btns.n3 .btn, .msg-btns.n4 .btn { min-width:0; padding-left:4px; padding-right:4px; }
     @media (max-width:379px) { .msg-btns.n3 .btn { font-size:12px; padding-left:1px; padding-right:1px; } }
+    /* v1.60 고친 글 기억 */
+    .learn-box { font-size:14px; line-height:1.45; }
+    #msg-learn { margin:6px 0; padding:8px 10px; border:1px dashed #6a8cff; border-radius:10px; }
+    .learn-box label { display:block; margin:6px 0; overflow-wrap:anywhere; font-weight:400; }
+    .learn-q { font-weight:700; } .learn-sc { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; } .learn-n { font-size:13px; margin-top:4px; }
+    .learn-g { font-weight:700; margin-top:10px; } .learn-r { display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid rgba(128,128,128,.25); }
+    .learn-t { flex:1; min-width:0; overflow-wrap:anywhere; } .learn-r .btn { flex-shrink:0; white-space:nowrap; }
     .msg-saved { font-size:13px; color:#9fd3a8; margin:2px 0 4px; }
     .modal-box > .btn-row.msg-acts { flex-direction:column; align-items:stretch; gap:8px; }
     .msg-row { display:flex; gap:8px; }
@@ -1722,6 +1729,12 @@
           </div>
         </div>
 
+        <div class="card block" id="learn-card">
+          <div class="card-title">🧠 기억한 문자 고침</div>
+          <div class="muted">문자 창에서 글을 고치고 [다음에도]를 누른 것입니다. 다음 글을 만들 때 그대로 씁니다. 날짜·톤수·차량번호·전화번호·주소는 기억하지 않습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
+          <div id="learn-list" style="margin-top:6px;"></div>
+        </div>
+
         <div class="card cloud-only block" id="dto-card">
           <div class="card-title">🚚 배차 문자 받는 곳</div>
           <div class="muted">배차 문자 창의 [문자 앱으로]를 누르면 이 번호가 받는 사람으로 채워집니다(전송은 직접). 비워 두면 통화 기록에서 '전진물류'가 들어간 번호를 자동으로 찾습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
@@ -1986,7 +1999,9 @@
       <div class="msg-mode" id="msg-intake" style="display:none;"></div>
       <div class="msg-saved" id="msg-saved" style="display:none;"></div>
       <label for="msg-text">글 (바로 고칠 수 있습니다)</label>
+      <div class="msg-saved" id="msg-learned" style="display:none;"></div>
       <textarea id="msg-text" class="input" maxlength="2000"></textarea>
+      <div id="msg-learn" class="learn-box" style="display:none;"></div>
       <div class="muted" style="font-size:13px;">자동으로 보내지 않습니다. 받는 사람·내용을 확인하고 직접 보내 주세요.</div>
       <div class="muted" id="msg-kroom-name" style="font-size:12px;margin-top:4px;"></div>
       <div class="btn-row msg-acts">
@@ -2002,6 +2017,12 @@
         </div>
         <div class="msg-row" id="msg-mark-row" style="display:none;"><button class="btn" id="msg-mark" onclick="msgMark()">✅ 발송함 (다른 곳에서 이미 보냈을 때)</button></div>
       </div>
+    </div>
+  </div>
+  <div id="learn-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-title">🧠 고친 글 기억</div>
+      <div id="learn-body" class="learn-box"></div>
     </div>
   </div>
   <div id="ds-edit-modal" class="modal-backdrop">
@@ -2025,6 +2046,7 @@
     </div>
   </div>
 
+  <script src="learn.js"></script>
   <script src="ship.js"></script>
   <script src="intake.js"></script>
   <script>
@@ -2225,7 +2247,7 @@
     }
     function switchScreen(name, fromPop) {
       if (name === "settings") renderVoiceSpeak();   // v1.20 읽어 주기 설정은 이 폰에만 저장
-      if (name === "settings") { renderBackup(); renderPcView(); renderKroom(); renderDtoSetting(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
+      if (name === "settings") { renderBackup(); renderPcView(); renderKroom(); renderDtoSetting(); renderLearn(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
       if (!fromPop) {
         const inSub = history.state && history.state.biseo === "sub";
         if (name !== "home" && !inSub) {
@@ -4897,8 +4919,8 @@
     function draftsHtml(m) {
       const ds = m.drafts || [];
       if (!ds.length) return "";
-      return `<div class="drafts">${ds.map((d, i) => { const ed = draftEditGet(m.id, i), txt = ed != null ? ed : d.raw;
-        return `<div class="draft-box" id="dr-${m.id}-${i}"><div class="draft-to">✉️ ${d.to}${ed != null ? `<span class="draft-edited">고침</span>` : ""}</div><div class="draft-text">${ed != null ? Store.esc(ed) : d.text}</div>`
+      return `<div class="drafts">${ds.map((d, i) => { const ed = draftEditGet(m.id, i), txt = ed != null ? ed : learnDraft(d.raw);
+        return `<div class="draft-box" id="dr-${m.id}-${i}"><div class="draft-to">✉️ ${d.to}${ed != null ? `<span class="draft-edited">고침</span>` : ""}</div><div class="draft-text">${Store.esc(txt)}</div>`
         + `<div class="btn-row"><button class="btn btn-sm" onclick="copyDraft('${m.id}', ${i})">복사</button><a class="btn btn-sm" href="sms:?body=${encodeURIComponent(txt)}" onclick="draftSmsCopy('${m.id}', ${i})">문자 앱으로</a><button class="btn btn-sm" onclick="draftKakao('${m.id}', ${i})">카톡으로</button><button class="btn btn-sm" onclick="editDraft('${m.id}', ${i})">수정</button></div></div>`; }).join("")}`
         + `<div class="muted" style="font-size:13px;">초안만 만들었습니다. 받는 사람·내용을 확인하고 직접 보내 주세요.</div></div>`;
     }
@@ -4906,7 +4928,7 @@
       const m = cloudChat.find(x => x.id === mid), d = m && (m.drafts || [])[i];
       if (!d) return;
       const ed = draftEditGet(mid, i);
-      try { await navigator.clipboard.writeText(ed != null ? ed : d.raw); showToast("초안을 복사했습니다"); }
+      try { await navigator.clipboard.writeText(ed != null ? ed : learnDraft(d.raw)); showToast("초안을 복사했습니다"); }
       catch (e) { showToast("복사하지 못했습니다. 글을 길게 눌러 복사해 주세요"); }
     }
     // ---- v1.29 AI 초안 [수정]: 고친 글은 이 기기에만(localStorage, 최근 50개, 1000자). DB는 그대로 ----
@@ -4926,7 +4948,7 @@
       if (!d || !box) return;
       if (draftEditing && (draftEditing.mid !== mid || draftEditing.i !== i)) { draftEditing = null; renderCloudChat(); return editDraft(mid, i); }
       const ed = draftEditGet(mid, i);
-      draftEditing = { mid, i, v: keep != null ? keep : (ed != null ? ed : d.raw) };
+      draftEditing = { mid, i, v: keep != null ? keep : (ed != null ? ed : learnDraft(d.raw)) };
       box.querySelector(".draft-text").style.display = "none";
       box.querySelector(".btn-row").style.display = "none";
       const ta = document.createElement("textarea"); ta.className = "input draft-edit"; ta.maxLength = 1000; ta.value = draftEditing.v; ta.addEventListener("input", () => { if (draftEditing) draftEditing.v = ta.value; });
@@ -4934,12 +4956,12 @@
       const mk = (label, fn, cls) => { const b = document.createElement("button"); b.className = "btn btn-sm" + (cls ? " " + cls : ""); b.textContent = label; b.addEventListener("click", fn); row.appendChild(b); };
       mk("취소", () => { draftEditing = null; renderCloudChat(); });
       if (ed != null) mk("원래 초안으로", () => { draftEditing = null; draftEditSet(mid, i, null); renderCloudChat(); showToast("원래 초안으로 되돌렸습니다"); });
-      mk("저장", () => { const v = ta.value.replace(/\r/g, ""); if (!v.trim()) { showToast("빈 글은 저장할 수 없습니다"); return; } draftEditing = null; draftEditSet(mid, i, v === d.raw ? null : v); renderCloudChat(); showToast("고친 초안을 저장했습니다"); }, "btn-primary");
+      mk("저장", () => { const v = ta.value.replace(/\r/g, ""); if (!v.trim()) { showToast("빈 글은 저장할 수 없습니다"); return; } draftEditing = null; draftEditSet(mid, i, v === learnDraft(d.raw) ? null : v); renderCloudChat(); showToast("고친 초안을 저장했습니다"); learnDraftSaved(d.raw, v, d.to); }, "btn-primary");
       box.appendChild(ta); box.appendChild(row); if (keep == null) ta.focus();
     }
     function draftSmsCopy(mid, i) {   // 문자 앱이 긴 글을 못 받아도 붙여넣을 수 있게 먼저 복사(이동은 막지 않음)
       const m = cloudChat.find(x => x.id === mid), d = m && (m.drafts || [])[i]; if (!d) return;
-      const ed = draftEditGet(mid, i); try { navigator.clipboard.writeText(ed != null ? ed : d.raw).catch(() => {}); } catch (e) {}
+      const ed = draftEditGet(mid, i); try { navigator.clipboard.writeText(ed != null ? ed : learnDraft(d.raw)).catch(() => {}); } catch (e) {}
     }
     // ---- v1.29 출고 발주 확인·배차 문자 (업무 칸 값으로 만듦, 수정 칸, 자동 발송 없음) ----
     let sentDispatch = [];
@@ -4974,7 +4996,7 @@
       const d = new Date(hit.at), p = n => String(n).padStart(2, "0");
       el.appendChild(document.createTextNode(`💾 저장한 글 (${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())})`));
       const b = document.createElement("button"); b.className = "btn btn-sm"; b.textContent = "칸으로 다시 만들기";
-      b.addEventListener("click", () => { msgCur.keys.forEach(k => msgEditSet(k, null)); document.getElementById("msg-text").value = msgCur.make(); msgSavedLine(); msgModeRow(); showToast("칸 값으로 다시 만들었습니다"); });
+      b.addEventListener("click", () => { msgCur.keys.forEach(k => msgEditSet(k, null)); document.getElementById("msg-text").value = msgCur.make(); msgSavedLine(); msgModeRow(); learnBase(); showToast("칸 값으로 다시 만들었습니다"); });
       el.appendChild(b); el.style.display = "";
     }
     function msgSave() {
@@ -4982,7 +5004,7 @@
       const v = document.getElementById("msg-text").value.replace(/\r/g, "");
       if (!v.trim()) { showToast("빈 글은 저장할 수 없습니다"); return; }
       if (!msgEditSet(msgCur.key, v)) { showToast("이 기기에 저장하지 못했습니다"); return; }
-      msgSavedLine(); showToast("저장했습니다");
+      msgSavedLine(); msgCur.usedText = true; showToast("저장했습니다");
     }
     async function shareKakao(text) {
       if (navigator.share) {
@@ -4993,7 +5015,7 @@
     }
     // v1.30.2 야상·당착을 안 골라 글이 비었으면 보내기·복사 막고 안내
     function msgEmpty() { const v = document.getElementById("msg-text").value; if (/야상\/당착 확인/.test(v)) { showToast("글에 '야상/당착 확인'이 남아 있습니다. 🌙 야상 / ☀️ 당착을 골라 주세요"); return true; } if (v.trim()) return false; showToast(document.getElementById("msg-mode").style.display === "" ? "먼저 🌙 야상 / ☀️ 당착을 골라 주세요" : "글이 비었습니다"); return true; }
-    async function msgKakao() { if (msgEmpty()) return; const c = msgCur; if (await shareKakao(document.getElementById("msg-text").value) && msgCur === c) msgLogged("app"); }
+    async function msgKakao() { if (msgEmpty()) return; const c = msgCur; if (c) c.usedText = true; if (await shareKakao(document.getElementById("msg-text").value) && msgCur === c) msgLogged("app"); }
     // v1.29.1 카톡방 자동 이동: 수집 앱 1.17.0(biseo://kakao-room)이 방을 찾아 입력칸에 붙여 넣음(전송 안 함). 안 되면 [카톡 공유]
     const KROOM_KEY = "biseo_kakao_room", KROOM_DEFAULT = "차량 오더 / E.T.C", COLLECTOR_PKG = "kr.srtnc.biseo.collector";
     function kroomName() { let v = ""; try { v = (localStorage.getItem(KROOM_KEY) || "").trim(); } catch (e) {} return v || KROOM_DEFAULT; }
@@ -5006,7 +5028,7 @@
     function msgKakaoRoom() {
       const v = document.getElementById("msg-text").value.replace(/\r/g, "");
       if (msgEmpty()) return;
-      const room = kroomName();
+      const room = kroomName(); if (msgCur) msgCur.usedText = true;
       try { navigator.clipboard.writeText(v).catch(() => {}); } catch (e) {}
       if (!/Android/i.test(navigator.userAgent || "")) { showToast("휴대폰(안드로이드)에서만 카톡방으로 갑니다. 글은 복사했습니다"); return; }
       showToast(`카톡 「${room}」 방으로 갑니다. 글은 복사해 두었습니다(전송은 직접)`);
@@ -5034,11 +5056,12 @@
     }
     function draftKakao(mid, i) {
       const m = cloudChat.find(x => x.id === mid), d = m && (m.drafts || [])[i]; if (!d) return;
-      const ed = draftEditGet(mid, i); shareKakao(ed != null ? ed : d.raw);
+      const ed = draftEditGet(mid, i); shareKakao(ed != null ? ed : learnDraft(d.raw));
     }
     function openMsgModal(title, to, warn, text, cur) {
       msgCur = cur || null; if (msgCur) { msgCur.sid = newSid(); msgCur.sent = false; }   // v1.56 창 하나 = 발송 기록 하나
       const saved = msgCur && msgCur.keys.map(msgEditGet).find(Boolean);
+      text = learnOpen(msgCur, text, !!saved);   // v1.60 기억한 고침 입히기
       if (saved) text = saved.t;
       document.getElementById("msg-title").textContent = title;
       document.getElementById("msg-to").textContent = to ? "받는 곳: " + to : "";
@@ -5051,6 +5074,8 @@
       if (msgCur && msgCur.toEdit && !saved) msgAgainRow(); else if (msgCur && msgCur.toEdit) { msgAgainRow(); document.getElementById("msg-text").value = saved.t; } else document.getElementById("msg-again").style.display = "none";
       document.getElementById("msg-parts").style.display = document.getElementById("msg-intake").style.display = "none"; ipchaRow();
       document.getElementById("msg-mark-row").style.display = msgCur && msgCur.log ? "" : "none";
+      if (msgCur && msgCur.toEdit && !msgCur.ip) msgCur.base = msgCur.pick && !saved ? document.getElementById("msg-text").value : msgCur.base;
+      learnRow();
       document.getElementById("msg-modal").classList.add("open");
     }
     // v1.30.1 배차 문자: 도착 시각·'야상/당착' 말이 없으면 준이 고름 → 그 업무들에 기억, 글 다시 만듦
@@ -5070,16 +5095,16 @@
       const c = msgPickable(); if (!c.length || !msgCur.reopen) return;
       setModePick(c.map(t => t.id), m);
       msgCur.keys.forEach(k => msgEditSet(k, null));
-      const re = msgCur.reopen; closeMsgModal(); re();   // 야상·당착이 바뀌면 묶음도 바뀜 → 창을 새로 엶
+      const re = msgCur.reopen; msgCur.usedText = false; closeMsgModal(); re();   // 야상·당착이 바뀌면 묶음도 바뀜 → 창을 새로 엶
       showToast(`${m}으로 다시 만들었습니다`);
     }
     document.getElementById("msg-mode-y").addEventListener("click", () => msgPickMode("야상"));
     document.getElementById("msg-mode-d").addEventListener("click", () => msgPickMode("당착"));
-    function closeMsgModal() { document.getElementById("msg-modal").classList.remove("open"); msgCur = null; }
-    function msgCopy() { if (msgEmpty()) return; copyText(document.getElementById("msg-text").value, "문자를 복사했습니다"); }
+    function closeMsgModal() { const c = msgCur, v = document.getElementById("msg-text").value; document.getElementById("msg-modal").classList.remove("open"); msgCur = null; clearTimeout(learnTimer); learnClose(c, v); }
+    function msgCopy() { if (msgEmpty()) return; if (msgCur) msgCur.usedText = true; copyText(document.getElementById("msg-text").value, "문자를 복사했습니다"); }
     function msgSms() {
       if (msgEmpty()) return;
-      const v = document.getElementById("msg-text").value;
+      const v = document.getElementById("msg-text").value; if (msgCur) msgCur.usedText = true;
       try { navigator.clipboard.writeText(v).catch(() => {}); } catch (e) {}
       showToast(v.length > 1000 ? "글이 길어 문자 앱에서 잘릴 수 있습니다. 복사해 두었으니 잘리면 붙여넣으세요" : "글을 복사해 두었습니다. 문자 앱에 글이 안 보이면 붙여넣으세요");
       const num = msgCur && msgCur.smsTo && (!msgCur.toEdit || msgToName() === msgCur.fresh.to) && /^01[016789]\d{7,8}$/.test(msgCur.smsTo) ? msgCur.smsTo : "";
@@ -5100,7 +5125,7 @@
       }
       const d = t.details || {};
       const miss = [!d.arrive && "도착일시", !d.dest && "납품장소", !d.product && "제품", !d.receiver && !d.phone && "인수자"].filter(Boolean);
-      openMsgModal("✉️ 출고 발주 확인", to ? to + " (발주처)" : "", miss.length ? `칸이 비어 "(확인 필요)"로 둔 것: ${miss.join(", ")}` : "", ...msgOpenArgs(x0, "o", again, { key: keys[0], keys, make: () => BiseoMsg.confirmText(t), log: x0 && useShipCard(x0) ? { kind: "o", tasks: [id], to: to || "" } : null }));
+      openMsgModal("✉️ 출고 발주 확인", to ? to + " (발주처)" : "", miss.length ? `칸이 비어 "(확인 필요)"로 둔 것: ${miss.join(", ")}` : "", ...msgOpenArgs(x0, "o", again, { key: keys[0], keys, make: () => BiseoMsg.confirmText(t), lk: "o", lt: x0 ? [id] : [], ...(x0 ? {} : { ld: t.details, lw: learnCo(to) }), log: x0 && useShipCard(x0) ? { kind: "o", tasks: [id], to: to || "" } : null }));
     }
     /** 문자 창에 넣을 [글, msgCur]. again = 추가 문자(마지막 글 불러오기) */
     function msgOpenArgs(x, k, again, cur) { const last = again && cur.log ? againSetup(x, k, cur) : null; return [last || cur.make(), cur]; }
@@ -5120,7 +5145,7 @@
       const make = () => BiseoMsg.dispatchText(grp, TODAY, orgData.factories || [], sentDispatch, !!ex);
       const to = dispatchTo();
       if (k.how === "word") warn.unshift(`도착 시각이 없어 업무 글의 '${k.mode}' 말로 정했습니다`);
-      openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), ...msgOpenArgs(x, "d", again, { key: "d:" + id + (ex ? "|추가" : ""), keys: ["d:" + id + (ex ? "|추가" : "")], make, smsTo: to && to.num, modeTs: grp, reopen: () => openDispatchMsg(id, again), log: useShipCard(x) ? { kind: "d", tasks: grp.map(t => t.id), to: to ? to.name : "" } : null }));
+      openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), ...msgOpenArgs(x, "d", again, { key: "d:" + id + (ex ? "|추가" : ""), keys: ["d:" + id + (ex ? "|추가" : "")], make, lk: "d", lw: "", lt: grp.map(t => t.id), smsTo: to && to.num, modeTs: grp, reopen: () => openDispatchMsg(id, again), log: useShipCard(x) ? { kind: "d", tasks: grp.map(t => t.id), to: to ? to.name : "" } : null }));
     }
     // v1.54 공장 출고 문자(준 12/24): 같은 상차일·공장·야상/당착 건을 한 통으로. 전송은 준이 함
     function openFactoryMsg(id, again) {
@@ -5135,7 +5160,7 @@
       if (inv.length) warn.push(`송장 표기 ${inv.join("·")}톤은 이 글에 없습니다. 필요하면 적어 주세요`);
       warn.push("맨 아래 @ 두 줄(송장 팩스·차량 수배)은 실제로 했는지 보고 보내세요");
       const fl = BiseoMsg.factoryLabel(k.factory, orgData.factories || []);
-      openMsgModal("🏭 공장 출고 문자", `${k.factory ? fl.label : "공장 미확인"} (번호는 문자 앱에서 고름)`, warn.join(" · "), ...msgOpenArgs(x, "f", again, { key: "f:" + id, keys: ["f:" + id], make: () => BiseoMsg.factoryText(grp).text, modeTs: grp, reopen: () => openFactoryMsg(id, again), noRoom: true, log: useShipCard(x) ? { kind: "f", tasks: grp.map(t => t.id), to: k.factory ? fl.label : "" } : null }));
+      openMsgModal("🏭 공장 출고 문자", `${k.factory ? fl.label : "공장 미확인"} (번호는 문자 앱에서 고름)`, warn.join(" · "), ...msgOpenArgs(x, "f", again, { key: "f:" + id, keys: ["f:" + id], make: () => BiseoMsg.factoryText(grp).text, lk: "f", lw: k.factory || "", lt: grp.map(t => t.id), modeTs: grp, reopen: () => openFactoryMsg(id, again), noRoom: true, log: useShipCard(x) ? { kind: "f", tasks: grp.map(t => t.id), to: k.factory ? fl.label : "" } : null }));
     }
     // ---- v1.30 입차 문자 · 보낼 배차 문자 · 배차 받는 번호 ----
     let carMsgs = [], contacts = [], propCars = {}, carMatch = null;
@@ -5165,7 +5190,7 @@
       const text = on => { const cars = new Map(); on.forEach(c => cars.set(c.task, [...(cars.get(c.task) || []), { ...c.car, no: c.no, of: items.filter(y => y.task === c.task).length }])); return BiseoMsg.ipchaText(group, cars, orgData.factories || [], sentDispatch, left); };
       const make = () => text(items.filter(c => c.on)), gk = "i:" + [...new Set(group.map(BiseoMsg.ipchaGroupKey))].sort().join(",");
       const warn = ["확인한 차만 넣었습니다. 보내기 전에 차량번호·연락처를 한 번 더 보세요"]; if (items.some(c => !c.ok)) warn.push("확인 전인 차는 [맞음]을 누른 뒤 넣을 수 있습니다"); if (fresh.length && fresh.length < items.filter(c => c.ok).length) warn.push("이미 입차 문자를 보낸 차는 빼 두었습니다");
-      openMsgModal("🚗 입차 문자", "카톡방: " + kroomName(), warn.join(" · "), ...msgOpenArgs(x, "i", again, { key: gk, keys: [gk], make, ip: { id, items, text }, log: { kind: "i", tasks: [id], to: kroomName(), cars: [] } }));
+      openMsgModal("🚗 입차 문자", "카톡방: " + kroomName(), warn.join(" · "), ...msgOpenArgs(x, "i", again, { key: gk, keys: [gk], make, lk: "i", lt: group.map(t => t.id), ip: { id, items, text }, log: { kind: "i", tasks: [id], to: kroomName(), cars: [] } }));
     }
     function openIpchaMsg(kind, id, again) {
       if (kind === "t" && useShipCard(shipTaskById(id) || {})) return openIpchaTask(id, again);
@@ -5194,7 +5219,7 @@
         make = () => BiseoMsg.ipchaText(group, cars, orgData.factories || [], sentDispatch);
       }
       const gk = "i:" + [...new Set(group.map(BiseoMsg.ipchaGroupKey))].sort().join(",") + (group.length ? "" : kind + ":" + id);
-      openMsgModal("🚗 입차 문자", "카톡방: " + kroomName(), warn.join(" · "), make(), { key: gk, keys: [gk], make });
+      openMsgModal("🚗 입차 문자", "카톡방: " + kroomName(), warn.join(" · "), make(), { key: gk, keys: [gk], make, lk: "i", lt: group.map(t => t.id) });
     }
     // 배차 받는 번호: 이 기기 설정(localStorage) → 없으면 최근 통화 보낸 이름에 '전진물류'가 들어간 휴대폰 번호
     const DTO_KEY = "biseo_dispatch_to", DTO_WORD = "전진물류";
@@ -6055,7 +6080,7 @@
       workSrc = loadChipSet("biseo-work-src", SRC_KEYS); workCat = loadChipSet("biseo-work-cat", CATS);
       const wf = document.getElementById("work-filter"); if (wf) wf.open = localStorage.getItem("biseo-wf-open") === "1";
       const lf = document.getElementById("work-late"); if (lf) lf.open = localStorage.getItem("biseo_late_fold") !== "1";
-      renderKroom(); renderDtoSetting();
+      renderKroom(); renderDtoSetting(); renderLearn();
       if (render) { renderWorkList(); renderHome(); if (cloudChat.length) renderCloudChat(); }
     }
     window.uiPulled = uiPulled;
@@ -6115,7 +6140,7 @@
       renderVoiceSpeak(); renderCallPerm(); renderMissCall(); renderDayCheck(); renderStocks(); renderDrivers(d.drivers);
       finJust.clear();   // v1.58 새로 불러온 완료 값을 씀
       setTimeout(autoBoxDirect, 1500);   // v1.32.1 직접 등록 업무 칸 정리
-      setTimeout(async () => { await pendFlush(); await autoStepChecks(); }, 2000);   // v1.56 못 남긴 발송 기록 마저 저장 → 앱 밖에서 보낸 배차 문자 찾기(ship.js)
+      setTimeout(async () => { await pendFlush(); await autoStepChecks(); try { if (await Store.uiFresh()) learnKeep(); } catch (e) {} }, 2000);   // v1.56 못 남긴 발송 기록 마저 저장 → 앱 밖에서 보낸 배차 문자 찾기(ship.js)
       if (kmaKey === null) Store.health().then(h => { if (h) { kmaKey = h.kma_key === true; renderKmaKey(); } });
       cloudReady = true;
       if (!seenBoot) { seenBoot = true; appSeenTick(true); }   // v1.35 앱 연 것 = 새 업무 본 것(동기화 때마다는 아님: 켜만 둔 PC가 새 카드를 '본 것'으로 만들지 않게)
@@ -6196,7 +6221,7 @@
     renderExcludes();
     renderHome();
     // v1.32.1 휴대폰 뒤로 가기: 창(배차 문자·고치기·종류·하루 요약 고치기)이 열려 있으면 창만 닫음, 앱은 안 나감
-    const MODAL_CLOSE = { "talk-ov": () => Talk.mini(true), "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
+    const MODAL_CLOSE = { "talk-ov": () => Talk.mini(true), "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "learn-modal": () => closeLearn(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
     let modalStack = [], modalPop = false, modalBack = false;
     const modalState = () => !!(history.state && history.state.biseo === "modal");
     function modalPush() {

@@ -77,7 +77,7 @@ function openIntakeMsg(from, id) {
   const r = BiseoIntake.text(t, k, org), key = "q:" + from + ":" + id;
   const keys = [key].concat(from === "t" && x.proposalId ? ["q:p:" + x.proposalId] : []);   // 승인 전 카드에서 저장한 글 이어 받음
   openMsgModal(`📥 ${k} 입고 요청`, "카톡에서 고름", r.need.length ? `확인할 것: ${r.need.join(", ")}` : "", r.text,
-    { key, keys, make: () => BiseoIntake.text(t, k, org).text, kind: "q", company: r.fac, intake: true });
+    { key, keys, make: () => BiseoIntake.text(t, k, org).text, kind: "q", company: r.fac, ld: t.details, intake: true });
   intakeFacRow();
 }
 /** 문자 창: 받을 공장을 모를 때만 고르는 단추 */
@@ -89,6 +89,8 @@ function intakeFacRow() {
   const q = document.createElement("span"); q.textContent = "받을 공장을 모릅니다. 골라 주세요"; box.appendChild(q);
   (orgData.factories || []).forEach(f => {
     const nm = BiseoMsg.factoryLabel(f.rawName, orgData.factories).short;
-    box.appendChild(mkBtn(nm, () => { const v = BiseoIntake.setFactory(ta.value, nm); if (v === ta.value && !v.includes(`(${nm})`)) showToast("첫 줄 모양이 달라 공장 이름을 못 넣었습니다. 직접 적어 주세요"); ta.value = v; }, "btn btn-sm"));
+    box.appendChild(mkBtn(nm, () => { const c = msgCur, typed = learnTyped(c); c.lw = f.rawName;   // v1.60 고른 공장의 기억으로
+      if (typed === null && c.fromMake && !c.savedView) { ta.value = learnRun(c, BiseoIntake.setFactory(c.learnRaw(), nm)); learnBase(); return; }
+      c.base = BiseoIntake.setFactory(c.base, nm); const v = BiseoIntake.setFactory(ta.value, nm); if (v === ta.value && !v.includes(`(${nm})`)) showToast("첫 줄 모양이 달라 공장 이름을 못 넣었습니다. 직접 적어 주세요"); ta.value = v; }, "btn btn-sm"));
   });
 }
