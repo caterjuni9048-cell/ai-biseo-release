@@ -3903,12 +3903,19 @@
     function tvMark() { const b = document.getElementById("tv-play"); if (b) b.textContent = tvPlaying ? "■ 멈춤" : "▶ 듣기"; }
     function tvPlay() { const v = document.getElementById("tv-voice").value; if (!/^F[1-5]$/.test(v)) { showToast("여자 1~5 중에서 고르세요"); return; } tvTry(v); }
     // v1.48 목소리 파일(약 400MB)은 비서 전화용으로 처음 한 번만: 폰이 '받음'이라고 알리면 단추를 숨김
+    // v1.62 지난 비서 전화에서 받고 첫 소리까지 걸린 시간(수집 앱 1.30.0이 잼)
+    function ringSayLine(p) {
+      if (!p || !Number.isInteger(p.say_ms) || p.say_ms < 0) return "";
+      const by = /^F[1-5]$/.test(p.say_by || "") ? "여자 " + p.say_by.slice(1) : "폰 목소리";
+      return `<div class="muted" style="font-size:13px;margin-top:6px;">지난 비서 전화: 받고 ${(p.say_ms / 1000).toFixed(1)}초 뒤 말 시작 (${by})</div>`;
+    }
     function renderTvGet() {
       const el = document.getElementById("tv-get"); if (!el) return;
       const st = callPerm && callPerm.st, dl = st === "dl", and = /Android/i.test(navigator.userAgent || "");
       el.innerHTML = st === "ready" ? "" : and
         ? `<div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" id="tts-voice-btn" onclick="openTtsVoice()">${dl ? "목소리 파일 받는 중 · 보기" : "⬇ 목소리 파일 받기 (처음 한 번, 약 400MB)"}</button></div>`
         : `<div class="muted" style="font-size:13px;margin-top:6px;">${dl ? "폰에서 목소리 파일을 받는 중입니다." : "폰에서 이 화면을 열어 목소리 파일을 받아야 비서 전화가 이 목소리로 읽습니다."}</div>`;
+      el.innerHTML += ringSayLine(callPerm);
     }
     function tvStop() { if (tvAudio) { try { tvAudio.pause(); } catch (e) {} tvAudio = null; } tvPlaying = ""; tvMark(); }
     function tvTry(v) {
