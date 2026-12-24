@@ -4852,10 +4852,10 @@
             <div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" onclick="dismissChatCard('${m.id}')">취소</button></div></div>`;
         } else if (m.items.length) {
           const pickable = m.status === "대기";
-          const rows = m.items.map((it, i) => `<div class="confirm-row"><span class="badge badge-type">${ACT[it.type] || "?"}</span> ${it.diff && it.diff.length ? `${it.title}${it.diff.map(d => `<div class="diff-line">${d}</div>`).join("")}${it.warn ? `<div class="diff-warn">${it.warn}</div>` : ""}` : `${it.before ? it.before + " → " : ""}<strong>${it.after}</strong>${it.remind ? `<div class="remind-line">${it.remind}</div>` : ""}`}`
+          const rows = m.items.map((it, i) => `<div class="confirm-row"><span class="badge badge-type">${ACT[it.type] || "?"}</span> ${it.diff && it.diff.length ? `${it.title}${it.diff.map(d => `<div class="diff-line">${d}</div>`).join("")}${it.warn ? `<div class="diff-warn">${it.warn}</div>` : ""}` : `${it.before ? it.before + " → " : ""}<strong>${it.after}</strong>${it.det ? `<div class="diff-line">${it.det}</div>` : ""}${it.remind ? `<div class="remind-line">${it.remind}</div>` : ""}`}`
             + (pickable && (it.type || "add") === "add" ? ` <span class="cat-pick">종류 ${catPickSelect(`cc-${m.id}-${i}`, chatCatPick[m.id + ":" + i] || "자동", `chatCatPick['${m.id}:${i}']=v`)}</span>` : "") + `</div>`).join("");
           const st = m.status === "대기"
-            ? `<div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm btn-primary" onclick="confirmChatCard('${m.id}', this)">등록</button><button class="btn btn-sm" onclick="dismissChatCard('${m.id}')">취소</button></div>`
+            ? `<div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm btn-primary" onclick="confirmChatCard('${m.id}', this)">등록</button><button class="btn btn-sm" onclick="dismissChatCard('${m.id}')">취소</button></div><div class="muted" style="font-size:13px;margin-top:6px;">틀린 곳이 있으면 고칠 것만 다시 말해 주세요. 예: "아니, 7시로"</div>`
             : `<div class="msg-meta">${m.status === "등록" ? "✅ 반영 완료" : m.status === "취소" ? "취소됨 (반영 안 함)" : ""}</div>`;
           card = `<div class="confirm-box">${rows}${st}</div>`;
         }
@@ -5649,13 +5649,7 @@
         if (S.abort) return;
         if (!body) { if (speakOn) await vSay(S, "AI 응답에 실패했습니다. 잠시 뒤 다시 해 주세요."); return; }
         if (!speakOn) { voiceUi("✅ 보냈습니다", "🎤 " + heard.text, body.confirm_status ? "확인 카드는 화면에서 눌러 주세요" : ""); return; }
-        const items = Array.isArray(body.confirm) ? body.confirm : [];
-        if (body.confirm_status === "대기" && items.length) { await voiceConfirm(S, body.id, items, body.answer); return; }
-        if (body.confirm_status === "후보" && items.length) { await voicePick(S, body.id, items); return; }
-        const al = ansLines(body.answer);
-        let ans = joinSay(al);
-        if (ans.length > 300) ans = ans.slice(0, 300) + ". 나머지는 화면에 있습니다.";
-        await vSay(S, ans || "답이 없습니다.", al.join("\n") || "답이 없습니다.");
+        await voiceResult(S, body);
       } catch (e) {
         if (!S.abort) { const m = (e && e.message) || "오류"; voiceUi("⚠️ " + m, undefined, ""); if (voiceSpeakOn()) await VoiceIO.speak(m); }
       } finally { voiceEnd(S); }
@@ -5668,6 +5662,25 @@
         if (a && a.type === "change" && Array.isArray(a.diff) && a.diff.length) return `${head}. ${a.title}. ${a.diff.map(d => String(d).replace(" → ", "에서 ") + (String(d).includes(" → ") ? "로" : "")).join(", ")}${a.warn ? ". " + String(a.warn).replace("⚠ ", "") : ""}`;   // v1.52 바뀐 칸만
         return a && a.type === "change" && a.before ? `${head}. ${a.before}에서 ${a.after}로` : `${head}. ${(a && a.after) || ""}`;
       });
+    }
+    async function voiceResult(S, body) {
+      const items = Array.isArray(body.confirm) ? body.confirm : [];
+      if (body.confirm_status === "대기" && items.length) { await voiceConfirm(S, body.id, items, body.answer); return; }
+      if (body.confirm_status === "후보" && items.length) { await voicePick(S, body.id, items); return; }
+      const al = ansLines(body.answer);
+      let ans = joinSay(al);
+      if (ans.length > 300) ans = ans.slice(0, 300) + ". 나머지는 화면에 있습니다.";
+      await vSay(S, ans || "답이 없습니다.", al.join("\n") || "답이 없습니다.");
+    }
+    // v1.55 카드를 읽은 뒤 "아니 7시로"처럼 고치는 말 → AI로 다시 보내 고친 카드를 읽음(한 번 누를 때 3번까지)
+    async function voiceFix(S, text) {
+      S.fixes = (S.fixes || 0) + 1;
+      if (S.fixes > 3) { await vSay(S, "여러 번 고쳐 카드를 화면에 남겨 둡니다. 화면에서 확인해 주세요."); return; }
+      voiceUi("🤖 고치는 중…", "🎤 " + text, "보통 5~20초");
+      const body = await cloudChatSend("🎤 " + text);
+      if (S.abort) return;
+      if (!body) { await vSay(S, "고치지 못했습니다. 카드를 화면에 남겨 둡니다."); return; }
+      await voiceResult(S, body);
     }
     async function voiceConfirm(S, id, items, answer) {
       await vSay(S, `${items.length}건 확인합니다. ${voiceItemsText(items)}. 저장할까요?`, `${items.length}건 확인합니다.\n${voiceItemsLines(items).join("\n")}\n저장할까요?`);
@@ -5684,6 +5697,7 @@
           try { await Store.dismissChat(id); } catch (e) {}
           await vSay(S, "취소했습니다. 반영하지 않았습니다."); return;
         }
+        if (r.decision === "fix") { await voiceFix(S, r.text); return; }
         if (tries === 0) await vSay(S, r.none ? "못 들었습니다. 저장 또는 취소라고 말해 주세요." : "저장 또는 취소라고 말해 주세요.");
       }
       await vSay(S, "확인하지 못해 카드를 화면에 남겨 둡니다.");
@@ -5700,6 +5714,7 @@
           await voiceConfirm(S, nid, [items[r.pick].action || {}]); return;
         }
         if (r.decision === "cancel") { try { await Store.dismissChat(id); } catch (e) {} await vSay(S, "취소했습니다."); return; }
+        if (r.decision === "fix") { await voiceFix(S, r.text); return; }
         if (tries === 0) await vSay(S, "번호나 취소라고 말해 주세요.");
       }
       await vSay(S, "확인하지 못해 카드를 화면에 남겨 둡니다.");
