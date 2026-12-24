@@ -1013,6 +1013,7 @@
     .fac-sub { font-weight: 800; }
     .cat-group-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; margin: 14px 0 6px; padding: 6px 12px; border-radius: 14px;
       box-shadow: inset 0 -3px 0 rgba(0,0,0,.06), 0 3px 8px rgba(80,120,200,.12); }
+    .ship-in { margin: 6px 0; padding: 8px 10px; border-radius: 12px; background: #fef3c7; color: #92400e; font-size: 14px; font-weight: 700; } .ship-in.ok { background: #dcfce7; color: #15803d; } .ship-in .btn { margin-left: 6px; }
     .cat-group-title.cat-출고 { background: #fee2e2; color: #b91c1c; }
     .cat-group-title.cat-생산 { background: #dbeafe; color: #1d4ed8; }
     .cat-group-title.cat-기타 { background: #dcfce7; color: #15803d; }
@@ -2291,6 +2292,7 @@
           </div>
           ${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}
           <div style="font-weight:800; font-size:17px;">${fmtSum(p.summary)}</div>
+          ${shipLinesHtml(p)}
           ${facRowHtml(p)}
           <div id="pdet-${p.id}">${detailsHtml(propDetNoFac(p), p.vendor, facNeeded(p))}</div>
           <div class="muted">날짜: ${p.date || "없음"}${p.ai ? " · 정리: " + p.ai : ""}</div>
@@ -2480,9 +2482,29 @@
       if (propGroup(p) === "배차") return "배차";
       return p.category || (p.target && p.target.category) || null;
     }
+    // v1.61 한 통화에 종류가 섞이면 머리줄에 "생산·출고"(중심 종류 먼저). 줄 앞말 "① 생산: …"에서 읽음
+    function propLines(p) { return String(p.rawSummary || "").split(/(?=[①-⑨])/).map(x => { const m = /^([①-⑨])\s*(출고|생산|(?:원료|액상|지대) 입고):\s*(.+)$/.exec(x.trim()); return m ? { n: m[1], cat: m[2], text: m[3] } : null; }).filter(Boolean); }
+    function propKinds(p) {
+      const BP = window.BiseoPerson, h = propHeadCat(p), main = BP ? BP.catShow(h) : (h || "종류 미정");
+      return h === "배차" ? [main] : [...new Set([main, ...propLines(p).map(x => x.cat)])].filter((c, i, a) => a.length === 1 || c !== "기타").slice(0, 3);
+    }
+    // v1.61 중심이 출고가 아닌 카드에 낀 출고 줄: 이미 등록된 출고인지 찾아 알려 줌(빠뜨리지 않게)
+    function shipLinesHtml(p) {
+      if (["출고", "배차"].includes(propHeadCat(p))) return "";
+      return propLines(p).filter(x => x.cat === "출고" && !/(보류|취소)(?!\s*(해제|아님|없|안))/.test(x.text)).map(x => {
+        const md = /(\d{1,2})\/(\d{1,2})/.exec(x.text), key = md ? `${+md[1]}/${+md[2]}` : "";
+        const mdOf = d => { const m = /^\d{4}-(\d\d)-(\d\d)/.exec(d || ""); return m ? `${+m[1]}/${+m[2]}` : ""; };
+        const hit = key && approvedTasks.find(t => { const pr = prodTok((t.rawDetails || {}).product || t.rawContent); return t.status === "정상" && t.category === "출고" && pr && x.text.includes(pr) && mdOf(t.date) === key; });
+        return hit ? `<div class="ship-in ok">🚚 ${x.n} 출고는 이미 등록된 업무가 있습니다: ${escText(key)} ${escText(prodTok((hit.rawDetails || {}).product || hit.rawContent))}</div>`
+          : `<div class="ship-in">🚚 ${x.n} 출고는 등록된 출고 업무에서 못 찾았습니다. <button class="btn btn-sm" onclick="shipLineAsk(${idArg(p.id)}, '${x.n}')">출고로 따로 등록</button></div>`;
+      }).join("");
+    }
+    function shipLineAsk(id, n) {   // AI 대화에 넣어 등록(대화가 확인 카드를 보여 줌)
+      const p = pendingProposals.find(x => x.id === id), l = p && propLines(p).find(x => x.n === n); if (!l) return;
+      switchScreen("ai"); setAiSub("chat"); askPreset(`출고 업무로 등록해줘: ${l.text}`);
+    }
     function propHead(p) {
-      const BP = window.BiseoPerson;
-      const cat = BP ? BP.catShow(propHeadCat(p)) : (propHeadCat(p) || "종류 미정");
+      const cat = propKinds(p).join("·");
       const vendor = p.vendor && p.vendor !== "미확인" ? p.vendor : "거래처 미확인";
       return `${p.srcIcon || p.icon} ${p.srcName || p.channel}${p.sentByMe ? "(보냄)" : ""} / ${escText(cat)} / ${vendor}${p.person ? " - " + p.person : ""}`
         + (p.room ? ` <span class="p-room">${p.room === "1:1" ? "1:1" : "💬 " + p.room}</span>` : "");
