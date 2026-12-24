@@ -1983,6 +1983,7 @@
       <div id="msg-again" style="display:none;"><div id="msg-from-row">글 <span id="msg-from"></span></div><label for="msg-to-in">받는 곳 (기록에 남는 이름)</label><input type="text" id="msg-to-in" class="input" maxlength="40" style="width:100%;" /></div>
       <div id="msg-cars" style="display:none;"></div>
       <div id="msg-parts" style="display:none;"></div>
+      <div class="msg-mode" id="msg-intake" style="display:none;"></div>
       <div class="msg-saved" id="msg-saved" style="display:none;"></div>
       <label for="msg-text">글 (바로 고칠 수 있습니다)</label>
       <textarea id="msg-text" class="input" maxlength="2000"></textarea>
@@ -2025,6 +2026,7 @@
   </div>
 
   <script src="ship.js"></script>
+  <script src="intake.js"></script>
   <script>
     // 가상 예시 데이터
     let pendingProposals = [
@@ -2280,7 +2282,8 @@
           ${CLOUD() ? `<div class="cat-pick">종류 ${catPickSelect("pc-" + p.id, propCatShown(p), `setPropCat(${idArg(p.id)}, v)`)}</div>` : ""}
           <div id="p-orig-${p.id}" class="origin-box">${foldedOriginHtml(p.origin)}</div>
           ${p.carIds && p.carIds.length ? `<div class="msg-btns" id="pmsg-${p.id}"><button class="btn btn-sm" onclick="openIpchaMsg('p', ${idArg(p.id)})">🚗 입차 문자 만들기</button></div>`
-            : propHeadCat(p) === "출고" ? `<div class="msg-btns" id="pmsg-${p.id}"><button class="btn btn-sm" onclick="openConfirmMsg('p', ${idArg(p.id)})">✉️ 출고 발주 확인 문자</button></div>` : ""}
+            : propHeadCat(p) === "출고" ? `<div class="msg-btns" id="pmsg-${p.id}"><button class="btn btn-sm" onclick="openConfirmMsg('p', ${idArg(p.id)})">✉️ 출고 발주 확인 문자</button></div>`
+            : intakeOfProp(p) ? `<div class="msg-btns" id="pmsg-${p.id}">${intakeBtn("p", p.id)}</div>` : ""}
           <div class="btn-row">
             <button class="btn btn-sm" onclick="togglePOrigin(${idArg(p.id)})">원문</button>
             ${p.unsure && CLOUD() ? `<button class="btn btn-sm" onclick="reprocessProposal(${idArg(p.id)})">다시 처리</button>` : ""}
@@ -4947,6 +4950,7 @@
     function setModePick(ids, m) { const p = modePicks(); ids.forEach(id => { delete p[id]; p[id] = m; }); const ks = Object.keys(p); ks.slice(0, Math.max(0, ks.length - 200)).forEach(k => delete p[k]); try { prefSet("biseo_dispatch_mode", JSON.stringify(p)); } catch (e) {} }
     function msgTask(t) { const mp = modePicks()[t.id]; return { id: t.id, date: t.date, status: t.status, done: !!t.done, vendor: t.rawVendor || "", content: t.rawContent || "", modePick: mp === "야상" || mp === "당착" ? mp : "", isShip: shipTask(t), details: t.rawDetails || {}, dispatch: t.dispatch || null }; }
     function taskMsgBtns(t) {
+      if (intakeOfTask(t)) return `<div class="msg-btns">${intakeBtn("t", t.id)}</div>`;   // v1.59 원료·액상 입고 요청(intake.js)
       if (!shipTask(t) || t.done || t.status !== "정상") return "";
       const car = carMatch && carMatch.byTask.has(t.id);
       const b = (fn, nm) => `<button class="btn btn-sm" onclick="${fn}">${nm}</button>`, id = idArg(t.id);
@@ -5045,7 +5049,7 @@
       msgModeRow();
       msgSavedLine();
       if (msgCur && msgCur.toEdit && !saved) msgAgainRow(); else if (msgCur && msgCur.toEdit) { msgAgainRow(); document.getElementById("msg-text").value = saved.t; } else document.getElementById("msg-again").style.display = "none";
-      document.getElementById("msg-parts").style.display = "none"; ipchaRow();
+      document.getElementById("msg-parts").style.display = document.getElementById("msg-intake").style.display = "none"; ipchaRow();
       document.getElementById("msg-mark-row").style.display = msgCur && msgCur.log ? "" : "none";
       document.getElementById("msg-modal").classList.add("open");
     }
