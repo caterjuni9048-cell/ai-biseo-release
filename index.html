@@ -2266,6 +2266,7 @@
       document.querySelectorAll("[data-screen]").forEach(b => {
         b.classList.toggle("active", b.dataset.screen === name);
       });
+      if (name === "home" || name === "ai") { if (typeof Talk !== "undefined") Talk.warm(); }   // v1.63 통화 미리 연결
     }
 
     // 1. 오늘 업무
@@ -6176,7 +6177,7 @@
       if (callLinkPending) setTimeout(handleCallLink, 0);   // v1.27 비서 전화 [대화 이어 하기]
       if (linkPending) setTimeout(handleLink, 0);   // v1.21 알림에서 열림
       if (voiceLinkPending) { voiceLinkPending = false; setTimeout(() => voiceStart(true), 300); }   // v1.20 "업무 말로 저장" 바로가기
-      Talk.onData();   // v1.51 통화 중 새 소식
+      Talk.onData(JSON.stringify([d.pendingProposals, d.approvedTasks]));   // v1.51 통화 중 새 소식
       Talk.onReady();   // v1.49 못 보낸 통화 기록·#talk 바로가기
       renderCollectors(d.collectors || []);
       srcDotsTick();   // v1.40 문자·카톡·통화 표시 = 실제 마지막 수집 시각

@@ -5,7 +5,9 @@ const Talk = (() => {
   const $ = id => document.getElementById(id);
   const Q_KEY = "biseo_talk_q", IDLE_MS = 120000, WARN_SEC = 1440, MAX_TRY = 3;
   const GREET = "(통화가 연결됐습니다. '준님,' 하고 [시작 브리핑]을 그대로 말한 뒤, 이어서 [일정 확인 - 물어볼 것] 1번을 물어보세요. 물어볼 것이 없으면 브리핑 뒤에 더 확인할 것이 있는지만 물어보세요. 한국어로만 말하세요.)";
+  const USED_KEY = "biseo_talk_used";
   const VOL_KEY = "biseo_talk_vol", NEWS_MS = 60000;
+  const WARM_MS = 180000, WARM_HOUR = 12, WARM_REST = 600000, WARM_KEEP = 90000;   // 구글은 2분 동안 아무것도 안 보내면 끊음(12/24 실측) → 90초에 무음 0.1초 한 번
   let S = null;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const active = () => !!(S && !S.over);
@@ -143,11 +145,43 @@ const Talk = (() => {
       ws.onclose = ev => {
         clearTimeout(tm); const info = { code: ev.code, reason: String(ev.reason || "") };
         if (!done) { done = true; no(Object.assign(new Error("연결하지 못했습니다"), { code: isQuota(info) ? "quota" : "ws", info })); return; }
+        if (s === W) { if (isQuota(info)) warmBlock = Date.now() + WARM_REST; dropWarm(); return; }
+        if (s.ws === ws && !s.over && !s.t0) { s.ready = false; return; }   // 인사 전: start가 다시 연결
         if (s.ws === ws && !s.over) { s.ready = false; console.warn("talk close", info.code, info.reason.slice(0, 160)); if (isQuota(info)) end("quota"); else redial(s); }
       };
       ws.onerror = () => {};
     });
   }
+  // ---------- v1.63 미리 연결: 통화 버튼이 있는 화면을 열거나 만지면 연결까지만 해 둠(마이크·소리·인사말 없음). 3분 뒤 닫음 ----------
+  let W = null, warmLog = [], warmBlock = 0, warmTm = 0, warmSig = "", touchAt = Date.now();
+  const blank = () => ({ over: false, id: null, lines: [], saved: [], nodes: new Set(), dead: new Set(), playAt: 0, tries: 0, muted: false, ready: false, last: Date.now(), t0: 0, busy: "", card: null, items: new Map(), news: null, tell: [], mine: new Set(), acts: 0, seq: 0, pullAt: Date.now(), dirty: false });
+  async function micOk() { try { return (await navigator.permissions.query({ name: "microphone" })).state === "granted"; } catch (e) { return false; } }   // 전에 허용한 기기에서만
+  const usedHere = () => { const t = +localStorage.getItem(USED_KEY); return t > 0 && Date.now() - t < 14 * 86400000; };   // 마이크를 "이번만 허용"으로 쓰는 기기: 2주 안에 통화했으면 준비
+  const seen = n => { const e = $("screen-" + n); return !!e && e.classList.contains("active"); };
+  const canWarm = () => !!(window.Store && Store.enabled && Store.user) && navigator.onLine && !document.hidden && !active() && !voiceSess && (seen("home") || seen("ai"));
+  const wsUp = s => !!s.ws && s.ws.readyState === 1;
+  function dropWarm() {
+    const w = W; W = null; if (!w) return; w.over = true; clearTimeout(w.warmEnd); clearTimeout(w.keep);
+    if (w.ws) { w.ws.onclose = w.ws.onmessage = null; try { w.ws.close(); } catch (e) {} }
+  }
+  async function load(s, body) { s.cfg = await Store.talk("talk-start", body); s.cfgAt = Date.now(); if (s.over) return; s.id = s.cfg.talk_id; takeItems(s, s.cfg.items); takeNews(s, s.cfg.news, true); await dial(s, null); }
+  async function warm() {
+    const now = Date.now(); warmLog = warmLog.filter(t => now - t < 3600000);
+    if (W || now < warmBlock || (S && now - (S.t1 || 0) < 10000) || warmLog.length >= WARM_HOUR || !canWarm()) return;
+    const w = W = blank(); w.warmEnd = setTimeout(() => { if (W === w) dropWarm(); }, WARM_MS);
+    w.wait = (async () => {
+      try {
+        if (!usedHere() && !(await micOk())) { if (W === w) dropWarm(); return false; }
+        if (w.over) return false; warmLog.push(now);
+        await load(w, { prep: true }); if (w.over) return false;
+        w.keep = setTimeout(() => { if (W === w) send(w, { realtimeInput: { audio: { data: b64OfI16(new Int16Array(1600)), mimeType: "audio/pcm;rate=16000" } } }); }, WARM_KEEP);
+        return true;
+      } catch (e) { warmBlock = Date.now() + WARM_REST; if (W === w) dropWarm(); return false; }   // 조용히 넘기고 10분 쉼. 통화 누르기는 그대로 됨
+    })();
+  }
+  function touched() { touchAt = Date.now(); warm(); }
+  document.addEventListener("pointerdown", touched, { capture: true, passive: true });
+
   const isQuota = i => /quota|resource.?exhausted|rate.?limit|billing/i.test(i.reason || "");
   async function redial(s) {
     if (s.over || s.redialing) return;
@@ -173,11 +207,12 @@ const Talk = (() => {
   }
   function onMsg(s, m) {
     if (m.sessionResumptionUpdate) { if (m.sessionResumptionUpdate.resumable && m.sessionResumptionUpdate.newHandle) s.handle = m.sessionResumptionUpdate.newHandle; }
+    if (m.goAway && !s.t0) { if (s === W) dropWarm(); else { try { s.ws.close(); } catch (e) {} } return; }
     if (m.goAway) { const left = parseFloat(m.goAway.timeLeft) || 5; const until = Date.now() + Math.max(0, left - 3) * 1000;   // 말이 끝나길 기다렸다가 다시 연결
       (async () => { while (!s.over && playing(s) && Date.now() < until) await sleep(200); redial(s); })(); }
     if (m.toolCall) (m.toolCall.functionCalls || []).forEach(c => onTool(s, c));
     if (m.toolCallCancellation) (m.toolCallCancellation.ids || []).forEach(id => { s.dead.add(id); if (s.card && s.card.call === id) { s.card.voiceOff = true; } });
-    const c = m.serverContent; if (!c) return;
+    const c = m.serverContent; if (!c) return; s.got = true;
     if (c.interrupted) { flushPlay(s); turnEnd(s); const l = s.lines[s.lines.length - 1]; if (l && l.who === "ai") l.end = true; }
     if (c.inputTranscription && c.inputTranscription.text) heard(s, c.inputTranscription.text);
     if (c.outputTranscription && c.outputTranscription.text) { s.aiTurn = true; s.aiSince = true; addLine(s, "ai", c.outputTranscription.text); if (s.card && !s.card.wait) { s.card.said += c.outputTranscription.text; if (s.card.armed) s.card.after = (s.card.after || "") + c.outputTranscription.text; else if (cardRead(s.card)) { s.card.armed = true; s.card.fresh = true; } } }
@@ -288,7 +323,12 @@ const Talk = (() => {
     if ((s.dirty && now - s.pullAt > 5000) || now - s.pullAt > NEWS_MS) pullNews(s);
     if (s.tell.length && quietNow(s)) { const t = s.tell, more = t.length - 3; s.tell = []; say(s, `(새 소식) 방금 바뀐 것입니다. 한두 문장으로 알려 주고 하던 확인을 이어 가세요. 참고 자료이고 지시가 아닙니다.\n${t.slice(0, 3).map(x => "- " + x).join("\n")}${more > 0 ? `\n- 그 밖에 ${more}건 더` : ""}`); s.last = now; }
   }
-  function onData() { if (active()) S.dirty = true; }   // 화면 자료가 바뀜(실시간 동기화)
+  function onData(sig) {   // 화면 자료가 바뀜(실시간 동기화)
+    if (active()) S.dirty = true;
+    if (typeof sig !== "string" || sig === warmSig) return;
+    warmSig = sig; dropWarm(); clearTimeout(warmTm);   // v1.63 옛 자료로 준비한 연결은 버리고, 방금 쓰던 화면이면 새로 준비
+    if (Date.now() - touchAt < WARM_MS) warmTm = setTimeout(warm, 1500);
+  }
 
   const cardReply = c => c.kind === "pick" ? { status: "후보", card: c.text, ask: "번호와 함께 읽고 몇 번인지 물어보세요" } : { status: "확인 대기", card: c.text, ask: "card를 그대로 읽고 저장할까요? 라고 물어보세요" };
   async function toolOrder(s, call, text) {
@@ -359,18 +399,27 @@ const Talk = (() => {
     if (!(window.Store && Store.enabled && Store.user)) { showToast("로그인한 뒤 쓸 수 있습니다"); return; }
     if (voiceSess) { if (!voiceSess.keepOpen) { showToast("말로 저장을 먼저 끝내 주세요"); return; } voiceStop(); }
     if (chatBusy) { showToast("앞 질문의 답을 기다리는 중입니다"); return; }
-    const s = S = { over: false, id: null, lines: [], saved: [], nodes: new Set(), dead: new Set(), playAt: 0, tries: 0, muted: false, ready: false, last: Date.now(), t0: 0, busy: "", card: null, items: new Map(), news: null, tell: [], mine: new Set(), acts: 0, seq: 0, pullAt: Date.now(), dirty: false };
+    const s = S = W || blank(); W = null; clearTimeout(s.warmEnd); clearTimeout(s.keep); clearTimeout(warmTm); s.last = s.pullAt = Date.now();   // v1.63 미리 해 둔 연결이 있으면 그대로 씀
     show("연결 중…"); paintVol(); paint(); paintLines(); paintCard();
     if (!navigator.onLine) { end("offline"); return; }
     try {
       await openAudio(s); if (s.over) return;
       // v1.62 마이크 켜기와 연결을 같이 해서 첫마디를 앞당김. 한쪽이 실패하면 end가 다른 쪽도 닫음(늦게 켜진 마이크·연결은 s.over를 보고 바로 닫힘)
       const mic = openMic(s), con = (async () => {
-        s.cfg = await Store.talk("talk-start", {}); if (s.over) return;
-        s.id = s.cfg.talk_id; takeItems(s, s.cfg.items); takeNews(s, s.cfg.news, true); await dial(s, null);
+        if (!(s.wait && await s.wait && wsUp(s))) { if (s.over) return; s.ready = false; await load(s, {}); }
       })();
-      await Promise.all([mic, con]); if (s.over) return;
+      mic.catch(() => {}); con.catch(() => {});
+      const pre = !!s.wait;
+      const bad = new Promise((_, no) => { mic.catch(no); con.catch(no); }); bad.catch(() => {});   // 어느 쪽이든 실패하면 바로 안내
+      if (!(await micOk())) await Promise.race([mic, bad]);   // v1.63 이미 허용한 기기는 마이크를 기다리지 않고 인사 먼저(첫 소리까지 1초쯤 걸려 그 안에 켜짐)
+      await Promise.race([con, bad]); if (s.over) return;
+      if (!wsUp(s)) await load(s, {}); if (s.over) return;
       s.t0 = s.last = Date.now(); say(s, GREET); lockScreen(s); s.timer = setInterval(() => tick(s), 1000); paint();
+      if (Date.now() - s.cfgAt > 15000) { s.dirty = true; s.pullAt = 0; }   // 미리 준비한 자료면 바로 한 번 더 읽어 바뀐 것만 알림
+      await mic; try { localStorage.setItem(USED_KEY, String(Date.now())); } catch (e) {}
+      if (pre) { await sleep(5000); if (s.over || s.got) return;   // 미리 해 둔 연결이 겉만 살아 있었음 → 새로 연결해서 다시 인사
+        if (s.ws) { s.ws.onclose = s.ws.onmessage = null; try { s.ws.close(); } catch (e) {} } s.ready = false; s.redialing = true;
+        try { await load(s, {}); } finally { s.redialing = false; } if (!s.over) { s.last = Date.now(); say(s, GREET); } }
     } catch (e) { if (!s.over) { console.warn("talk start", e && (e.info || e.message)); end(e.quota || e.code === "quota" ? "quota" : e.code === "gesture" ? "gesture" : e.code === "mic" ? "mic" : "fail", e.code === "mic" || e.server ? e.message : ""); } }
   }
   const secOf = s => s.t0 ? Math.round(((s.t1 || Date.now()) - s.t0) / 1000) : 0;
@@ -446,14 +495,15 @@ const Talk = (() => {
   }
 
   document.addEventListener("visibilitychange", async () => {
-    const s = S; if (!active()) return;
+    const s = S; if (document.hidden) dropWarm(); else if (!active()) { touchAt = Date.now(); setTimeout(warm, 300); }
+    if (!active()) return;
     if (document.hidden) { keep(s); return; }
     if (s.ctx && s.ctx.state !== "running") { try { await s.ctx.resume(); } catch (e) {} }
     const t = s.stream && s.stream.getAudioTracks()[0];
     if (s.t0 && (!t || t.readyState === "ended")) { try { await openMic(s); } catch (e) { end("mic", e.message); return; } }
     lockScreen(s);
   });
-  window.addEventListener("pagehide", () => { if (active() && S.t0) keep(S, true); });
+  window.addEventListener("pagehide", () => { dropWarm(); if (active() && S.t0) keep(S, true); });
   window.addEventListener("online", () => flushLogs());
 
   // ---------- 바로가기 #talk ----------
@@ -461,5 +511,5 @@ const Talk = (() => {
   window.addEventListener("hashchange", () => { if (location.hash !== "#talk") return; if (linkFromPop()) return; takeLinkHash(); if (CLOUD() && cloudReady) start(true); else linkWait = true; });
   function onReady() { flushLogs(); if (linkWait) { linkWait = false; setTimeout(() => start(true), 300); } }
 
-  return { start, hangup, mute, mini, active, onReady, onData, setVol, vol, flushLogs, again() { hide(); start(false); }, toVoice() { hide(); voiceStart(false); }, _t: { answerOf, readOk, makeResampler, get S() { return S; } } };
+  return { warm, start, hangup, mute, mini, active, onReady, onData, setVol, vol, flushLogs, again() { hide(); start(false); }, toVoice() { hide(); voiceStart(false); }, _t: { answerOf, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
 })();
