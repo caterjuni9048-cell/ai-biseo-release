@@ -359,7 +359,32 @@
   function carsWanted(product) {
     const ts = [...String(product || "").matchAll(/(\d+(?:\.\d+)?)\s*톤(?!\s*(?:카고|윙|탑|트럭|차|추레라))/g)].map(x => +x[1]).filter(x => x > 0 && x < 500);
     if (!ts.length) return 1;
-    return Math.min(4, Math.max(1, ts.length, Math.ceil(ts.reduce((a, b) => a + b, 0) / 27)));
+    return Math.min(CAR_MAX, Math.max(1, Math.min(4, ts.length), Math.ceil(ts.reduce((a, b) => a + b, 0) / 27)));
+  }
+  const CAR_MAX = 30;   // v1.56 업무 하나에 붙일 수 있는 차(DB 048과 같음)
+  /** v1.56 꼭 필요한 대수 = 합계 톤 ÷ 27 올림(줄이 여러 개여도 한 차에 실리면 1). 확인 불의 분모 (서버 dpCarNeed와 같음) */
+  function carNeed(product) {
+    const ts = [...String(product || "").matchAll(/(\d+(?:\.\d+)?)\s*톤(?!\s*(?:카고|윙|탑|트럭|차|추레라))/g)].map(x => +x[1]).filter(x => x > 0 && x < 500);
+    return ts.length ? Math.min(CAR_MAX, Math.max(1, Math.ceil(ts.reduce((a, b) => a + b, 0) / 27))) : 1;
+  }
+  function carKey(c) { return c && c.plate ? String(c.plate) : c && c.driver ? "기사:" + c.driver : ""; }
+  /** v1.56 차마다 확인했는지 (서버 dpCarOks·DB disp_cars와 같음). v=2면 차의 ok_at만, 옛 값은 준이 붙였거나 준이 ②를 누른 뒤 그대로면 확인된 것 */
+  function carOks(d, checks) {
+    if (!d || !["완료", "재확인"].includes(d.state)) return [];
+    const cs = (Array.isArray(d.cars) && d.cars.length ? d.cars : [d]).filter(c => carKey(c));
+    if (+d.v === 2) return cs.map(c => ({ c, ok: !!c.ok_at && d.state === "완료" }));
+    const k2 = checks && checks["2"], old = d.state === "완료" && (d.by === "준" || !!(k2 && k2.on === true && k2.by !== "auto" && String(k2.at || "") >= String(d.set_at || "")));
+    return cs.map(c => ({ c, ok: old }));
+  }
+  /** 배차확인 불: st = ""(차 없음) | "wait" | "on". total = 필요한 대수와 붙은 대수 중 큰 값, finish = 준이 '이 대수로 끝' */
+  function carLamp(t) {
+    const d = t && t.dispatch && typeof t.dispatch === "object" ? t.dispatch : null, ck = (t && t.checks) || {}, k2 = ck["2"];
+    const cs = carOks(d, ck), okN = cs.filter(x => x.ok).length, need = carNeed((t && t.details || {}).product), total = Math.max(need, cs.length);
+    const re = !!d && d.state === "재확인";
+    const finish = !!cs.length && !!k2 && k2.on === true && Array.isArray(k2.cars) && k2.cars.slice().sort().join("|") === cs.map(x => carKey(x.c)).sort().join("|");
+    const manual = !cs.length && !re && !!k2 && k2.on === true && !Array.isArray(k2.cars);   // 차 정보 없이 준이 확인을 누른 옛 값
+    const st = re ? "" : manual ? "on" : !cs.length ? "" : okN === cs.length && (okN >= total || finish) ? "on" : "wait";
+    return { st, re, manual, finish, okN, need, total, cars: cs };
   }
   // v1.33.2 출고 제품 칸 → 업무 나눌 줄(서버 dpShipLines와 같음). 톤 줄 2~4개이고 합계가 차 1대(27톤)를 넘을 때만, 아니면 []
   const SHIP_TON_RE = /\d+(?:\.\d+)?\s*톤(?!\s*(?:카고|윙|탑|트럭|차|추레라))/;
@@ -458,27 +483,28 @@
     return inv !== null ? `${p} / 송장표기 ${inv}톤` : p;
   }
   function areaText(dest) { const s = placeText(dest); if (s === NEED) return NEED; const w = s.split(/\s+/); return w.slice(0, /(시|도)$/.test(w[0]) || ["서울", "경기", "인천", "부산", "대구", "광주", "대전", "울산", "세종", "충남", "충북", "경남", "경북", "전남", "전북", "강원", "제주"].includes(w[0]) ? 2 : 1).join(" "); }
-  /** 입차 글. group = 같은 상차일·공장 업무들, cars = Map 업무id→차량 */
-  function ipchaText(group, cars, org, sent) {
+  /** 입차 글. group = 같은 상차일·공장 업무들, cars = Map 업무id→차량(v1.56 여러 대면 목록, no = 몇 호차·of = 붙은 대수), leftN = 아직 안 정해진 차 수(없으면 차 없는 업무 수) */
+  function ipchaText(group, cars, org, sent, leftN) {
     const k0 = loadKey(group[0]); const fl = factoryLabel(k0.factory, org);
     const mins = x => { const a = loadKey(x).a; return a.h === null ? 9999 : a.h * 60 + a.mi; };
-    const withCar = group.filter(t => cars.has(t.id)).sort((a, b) => (loadKey(a).arr || "").localeCompare(loadKey(b).arr || "") || mins(a) - mins(b));
-    const left = group.length - withCar.length;
+    const listOf = t => { const v = cars.get(t.id); return Array.isArray(v) ? v : v ? [v] : []; };
+    const withCar = group.filter(t => listOf(t).length).sort((a, b) => (loadKey(a).arr || "").localeCompare(loadKey(b).arr || "") || mins(a) - mins(b)).flatMap(t => listOf(t).map(car => ({ t, car })));
+    const left = leftN === undefined ? group.filter(t => !listOf(t).length).length : leftN;
     const lt = loadTimeFor(fl.names, sent);
     const ltText = lt ? lt.replace(/\s*(이전|전|까지)\s*$/, "") + (/(경|쯤)$/.test(lt) ? "" : "경") : "";
     // 라벨: 차량 글 날짜(≒상차일) 다음 날 도착 = 야상, 그보다 뒤 = 요일도착(주말 등), 글 날짜 모르면 업무 기준
-    const labels = withCar.map(t => { const k = loadKey(t), c = cars.get(t.id); const gap = c && c.date && k.arr ? Math.round((dateObj(k.arr) - dateObj(c.date)) / 86400000) : null;
+    const labels = withCar.map(({ t, car: c }) => { const k = loadKey(t); const gap = c && c.date && k.arr ? Math.round((dateObj(k.arr) - dateObj(c.date)) / 86400000) : null;
       if (c && c.dowMark) return `${dowOf(k.arr)}도착`;   // "일착·월착" 이라고 온 차 = 준도 [일도착]
       return gap !== null ? (gap >= 2 ? `${dowOf(k.arr)}도착` : k.night ? "야상" : `${dowOf(k.arr)}도착`) : k.night ? "야상" : `${dowOf(k.arr)}도착`; });
     const cnt = {}; labels.forEach(l => { cnt[l] = (cnt[l] || 0) + 1; });
     const seen = {};
     const out = [`🚚 차량 입차 안내 / ${withCar.length}대`];
-    withCar.forEach((t, i) => {
-      const d = t.details || {}, car = cars.get(t.id), l = labels[i];
+    withCar.forEach(({ t, car }, i) => {
+      const d = t.details || {}, l = labels[i], nth = car.of > 1 ? ` 중 ${car.no}호차` : "";
       seen[l] = (seen[l] || 0) + 1;
       const lab = l === "야상" || cnt[l] > 1 ? `${l}${seen[l]}` : l;
       const tm = car.time ? hourText(car.time.h, car.time.mi) + (car.time.h2 !== null ? `~${hourText(car.time.h2, 0).replace(/^(오전|오후|낮) /, "")}` : "") + "경" : (ltText || NEED);
-      out.push("", `[${lab}]`, `■ 운송 구간 : ${fl.short || NEED} → ${areaText(d.dest)}`, `■ 제품 : ${prodShort(d.product, d.note)}`, `■ 차량번호 : ${car.plate}`, `■ 연락처 : ${car.phone || NEED}`, `■ 입차 : ${tm}`);
+      out.push("", `[${lab}]`, `■ 운송 구간 : ${fl.short || NEED} → ${areaText(d.dest)}`, `■ 제품 : ${prodShort(d.product, d.note)}${nth}`, `■ 차량번호 : ${car.plate || NEED}`, `■ 연락처 : ${car.phone || NEED}`, `■ 입차 : ${tm}`);
       if (/송장\s*(없음|X|x|미발행)/.test(String(d.note || ""))) out.push("■ 송장 없음");
     });
     if (left > 0) out.push("", `※ 남은 차량 ${left}대 배차 중이며, 배차시 입차 문자 다시 남기겠습니다.`);
@@ -522,13 +548,14 @@
       .map(t => ({ t, why: planWhy(t) }));
   }
   function pendingDispatch(tasks, today, sent, org) {
-    const live = (tasks || []).filter(t => t.isShip && !t.done && t.status === "정상" && isDispatchable(t) && !(t.dispatch && t.dispatch.state === "완료")).filter(   // v1.33 배차 완료면 뺌
+    const live = (tasks || []).filter(t => t.isShip && !t.done && t.status === "정상" && isDispatchable(t)).filter(
       t => { const k = loadKey(t); return k.factory && k.day && k.day >= today && k.day <= addDays(today, 3); });
     const groups = new Map();
     live.forEach(t => { const k = loadKey(t); const g = `${k.day}|${k.factory}|${k.mode}`; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(t); });
     // v1.30.2 보냄 판단: 하차지 도로명이 보낸 글에 있거나, 하차지·제품명이 비었어도 보낸 배차 문자에 같은 건(공장·톤·송장 톤)이 있으면 보낸 것
     const sentJob = t => { try { const j = sameJob(t, [], sent, org || []); return !!(j && j.from === "sent"); } catch (e) { return false; } };
-    return [...groups.entries()].map(([key, ts]) => { const un = ts.filter(t => !dispatchSent(t, sent) && !sentJob(t)); return { key, ts: un, extra: un.length < ts.length }; })
+    return [...groups.entries()].map(([key, ts]) => { const un = ts.filter(t => !(t.dispatch && t.dispatch.state === "완료") && !dispatchSent(t, sent) && !sentJob(t));   // v1.33 배차 완료면 뺌, v1.56 그래도 같은 묶음에 있던 것으로 셈(나머지는 '추가')
+      return { key, ts: un, extra: un.length < ts.length }; })
       .filter(g => g.ts.length).sort((a, b) => a.key.localeCompare(b.key));
   }
   // ---- v1.31 업무 자세한 줄 · 같은 건 찾아 채우기 (AI 안 씀, 칸 값과 준이 보낸 배차 문자만) ----
@@ -653,22 +680,10 @@
     if (b.origin === "직접" && a.origin !== "직접") return a;
     return String(a.createdAt || "") > String(b.createdAt || "") ? a : b;
   }
-  // v1.35 출고 3단계 확인(서버 shipSteps와 같음): 준이 누른 값 먼저, 없으면 근거(① 배차 칸 있음·완료, ② 배차 완료·완료). ③ = 완료 체크
+  /** v1.56 확인 불 5개(서버 shipSteps와 같음, 준 12/24): ①출고확인문자 ②배차문자 ③공장출고문자 = 보낸 기록, ④배차확인 = 차마다 준이 확인(그 전엔 노랑), ⑤출고완료 = 준이 누름 */
   function shipSteps(t) {
-    const d = t && t.dispatch && typeof t.dispatch === "object" ? t.dispatch : null;
-    const st = d ? String(d.state || "") : "";
-    const ev = [(!!st && st !== "떼기") || !!t.done, st === "완료" || !!t.done];
-    const ck = t && t.checks && typeof t.checks === "object" ? t.checks : {};
-    const on = [], auto = [];
-    const dAt = Date.parse(String((d && d.set_at) || ""));
-    ["1", "2"].forEach((k, i) => {
-      let c = ck[k];
-      // v1.42 ② 준이 누른 뒤에 배차가 새로 붙었거나(완료) 틀어졌으면(재확인) 그 근거가 이김. 그 뒤 다시 누르면 누른 값
-      if (k === "2" && c && typeof c.on === "boolean" && (st === "완료" || st === "재확인") && dAt > Date.parse(String(c.at || ""))) c = null;
-      if (c && typeof c.on === "boolean") { on.push(c.on); auto.push(c.by === "auto"); } else { on.push(ev[i]); auto.push(ev[i]); }
-    });
-    on.push(!!t.done); auto.push(false);
-    return { on, auto };
+    const ck = t && t.checks && typeof t.checks === "object" ? t.checks : {}, on3 = k => !!(ck[k] && ck[k].on === true), car = carLamp(t);
+    return { on: [on3("o"), on3("1"), on3("f"), car.st === "on", !!(t && t.done)], wait: [false, false, false, car.st === "wait" && !(t && t.done), false], car };
   }
   function isCheckShip(t) { return !!t && t.status === "정상" && (t.category === "출고" || (t.category === "배차" && tonsOf((t.details || {}).product) !== null)); }
   /** v1.42 글이 공장 이름(정확히)·별칭(맨 앞)이면 그 공장 정식 이름, 아니면 "" (서버 factoryOfName과 같음). org = settings.org */
@@ -774,11 +789,11 @@
     out.push("", ...foots, "", `@ ${mw} ${n}건 송장 팩스로 보냈습니다.`, "@ 차량 수배 요청하였습니다.");
     return { text: out.join("\n"), need: [...need] };
   }
-  window.BiseoMsg = { factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, shipLines, spacePlaces, sameShip, dupLoser };
-  // v1.35 출고 3단계 확인 칸(①②만, 모양 검사)
+  window.BiseoMsg = { factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser };
+  // v1.35 출고 확인 칸(모양 검사). v1.56 'o' 출고확인문자 · '1' 배차문자 · 'f' 공장출고문자 · '2' 배차확인(이 대수로 끝)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
-    ["1", "2"].forEach(k => { const c = x[k]; if (c && typeof c === "object" && typeof c.on === "boolean") o[k] = { on: c.on, by: c.by === "auto" ? "auto" : "준", at: typeof c.at === "string" ? c.at.slice(0, 40) : "" }; });
+    ["1", "2", "o", "f"].forEach(k => { const c = x[k]; if (c && typeof c === "object" && typeof c.on === "boolean") o[k] = { on: c.on, by: c.by === "auto" ? "auto" : "준", at: typeof c.at === "string" ? c.at.slice(0, 40) : "", ...(typeof c.old === "string" ? { old: c.old.slice(0, 40) } : {}), ...(Array.isArray(c.cars) ? { cars: c.cars.map(String).slice(0, 30) } : {}) }; });
     return o;
   }
   // v1.12 업무 칸: 정해진 칸만, 글은 escape (raw = 고치기 창용 원래 값)
@@ -787,9 +802,10 @@
     if (!x || typeof x !== "object" || !["완료", "재확인", "떼기"].includes(x.state)) return null;
     const s = k => typeof x[k] === "string" ? x[k].slice(0, 120) : "";
     const out = { state: x.state, by: x.by === "준" ? "준" : "auto", plate: s("plate"), name: s("name"), phone: s("phone"), driver: s("driver"), tons: s("tons"), place: s("place"), note: s("note"), msg_id: s("msg_id"), msg_at: s("msg_at"), set_at: s("set_at") };
-    // v1.33.1 차량 여러 대(최대 4). 옛 값 = 맨 위 칸 1대
-    const c1 = c => { const g = k => typeof c[k] === "string" ? c[k].slice(0, 60) : ""; return { plate: g("plate"), name: g("name"), phone: g("phone"), driver: g("driver"), tons: g("tons"), msg_id: g("msg_id"), msg_at: g("msg_at") }; };
-    out.cars = Array.isArray(x.cars) && x.cars.length ? x.cars.filter(c => c && typeof c === "object").slice(0, 4).map(c1)
+    // v1.33.1 차량 여러 대(v1.56 최대 30). 옛 값 = 맨 위 칸 1대
+    const c1 = c => { const g = k => typeof c[k] === "string" ? c[k].slice(0, 60) : ""; return { plate: g("plate"), name: g("name"), phone: g("phone"), driver: g("driver"), tons: g("tons"), msg_id: g("msg_id"), msg_at: g("msg_at"), ok_at: g("ok_at") }; };
+    if (+x.v === 2) out.v = 2;
+    out.cars = Array.isArray(x.cars) && x.cars.length ? x.cars.filter(c => c && typeof c === "object").slice(0, CAR_MAX).map(c1)
       : (out.plate || out.driver ? [c1(out)] : []);
     return out;
   }
@@ -928,8 +944,14 @@
       time: t.task_time ? String(t.task_time).slice(0, 5) : "", callState: t.call_state || null, callSeen: !!t.call_seen_at,   // v1.27 비서 전화
       dispatch: dispOf(t.dispatch),   // v1.33 배차 완료(글은 화면에서 escape)
       createdAt: t.created_at || "",   // v1.34 같은 출고 의심(나중 것에 표시)
-      checks: checksOf(t.checks)   // v1.35 출고 3단계 확인 ①②
+      checks: checksOf(t.checks)   // v1.35 출고 확인(v1.56 불 5개)
     }));
+    // v1.56 보낸 문자 기록: 업무 id → [{id, kind, src, to, body, at, off, cars, n(그 글에 든 업무 수)}] 오래된 것부터. 글은 화면에서 escape
+    const msgOf = {}, nOf = {}, linkOf = {};
+    (d.task_msgs || []).forEach(m => { if (m && m.id) msgOf[m.id] = m; });
+    (d.task_msg_links || []).forEach(l => { if (!msgOf[l.msg_id]) return; nOf[l.msg_id] = (nOf[l.msg_id] || 0) + 1; (linkOf[l.task_id] = linkOf[l.task_id] || []).push(l); });
+    out.shipMsgs = {};
+    Object.keys(linkOf).forEach(tid => { out.shipMsgs[tid] = linkOf[tid].map(l => { const m = msgOf[l.msg_id]; return { id: m.id, key: String(m.client_key || ""), kind: m.kind, src: m.src, to: String(m.to_name || ""), body: String(m.body || ""), at: m.sent_at || "", off: !!l.off_at, cars: Array.isArray(m.cars) ? m.cars.map(String) : [], n: nOf[m.id] }; }).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)); });
     out.drivers = (Array.isArray(d.settings && d.settings.drivers) ? d.settings.drivers : []).filter(x => x && typeof x.name === "string").slice(0, 10)
       .map(x => ({ name: String(x.name).slice(0, 20), alias: Array.isArray(x.alias) ? x.alias.map(String).slice(0, 5) : [], plate: String(x.plate || "").slice(0, 20), phone: String(x.phone || "").slice(0, 20) }));
     out.archiveLogs = (d.raw_messages || []).concat(older).map(m => {
@@ -939,7 +961,7 @@
       return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), points: m.source === "call" ? cleanPts(m.points) : [], source: m.source, outgoing: !!m.outgoing, room: esc(m.room || m.sender || ""), roomKey: normRoom(m.room || "") };   // v1.9 roomKey = 비교용(화면에 안 씀)
     });
     // v1.29 배차 문자 상차시간 기본값: 준이 보낸 문자 중 "상차지" 있는 것(최근 먼저, 글 그대로 = 화면엔 textarea.value로만)
-    out.sentDispatch = (d.raw_messages || []).filter(m => m.outgoing && typeof m.body === "string" && /상차지/.test(m.body)).slice(0, 30).map(m => ({ body: m.body, at: m.sent_at || "" }));   // v1.31 at = 같은 건 찾기 근거 시각
+    out.sentDispatch = (d.raw_messages || []).filter(m => m.outgoing && typeof m.body === "string" && /상차지/.test(m.body)).slice(0, 30).map(m => ({ id: m.id, body: m.body, at: m.sent_at || "" }));   // v1.31 at = 같은 건 찾기 근거 시각
     out.settings = d.settings || null;
     out.callPerm = d.settings && d.settings.call_perm && typeof d.settings.call_perm === "object" ? d.settings.call_perm : null;   // v1.27 폰 권한
     // v1.28 내일 출고 점검 설정·제품 재고·최근 점검(글은 모두 escape)
@@ -1126,7 +1148,8 @@
     try {
       const since = new Date(Date.now() - 90 * 86400000).toISOString();
       const since10 = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
-      const [p, t, r, s, v, c, ch, st28, dc28] = await Promise.all([
+      const since45 = new Date(Date.now() - 45 * 86400000).toISOString();
+      const [p, t, r, s, v, c, ch, st28, dc28, tm56, tl56] = await Promise.all([
         sb.from("proposals").select("*").is("hidden_at", null).order("created_at", { ascending: false }).limit(500),
         sb.from("tasks").select("*").is("hidden_at", null).order("task_date", { ascending: true }).limit(2000),
         sb.from("raw_messages").select(RAW_COLS).is("hidden_at", null).gte("sent_at", since).order("sent_at", { ascending: false }).order("id", { ascending: false }).limit(RAW_N),
@@ -1135,12 +1158,14 @@
         sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200),
         sb.from("chat_messages").select("id,role,content,confirm,confirm_status,ai_provider,ai_fallback,created_at,drafts").is("hidden_at", null).order("created_at", { ascending: false }).limit(30),
         sb.from("stocks").select("id,product,aliases,factory,tons,as_of").is("hidden_at", null).order("product").limit(30),   // v1.28 제품 재고
-        sb.from("day_checks").select("id,day,slot,run_state,warn,head,body,weather,production,call_state,made_at").order("made_at", { ascending: false }).limit(15)   // v1.28 출고 점검(v1.28.1 가장 최근 먼저)
+        sb.from("day_checks").select("id,day,slot,run_state,warn,head,body,weather,production,call_state,made_at").order("made_at", { ascending: false }).limit(15),   // v1.28 출고 점검(v1.28.1 가장 최근 먼저)
+        sb.from("task_msgs").select("id,kind,src,to_name,body,cars,client_key,sent_at").gte("sent_at", since45).order("sent_at", { ascending: false }).limit(500),   // v1.56 보낸 문자 기록
+        sb.from("task_msg_links").select("msg_id,task_id,off_at,msg_at").gte("msg_at", since45).order("msg_at", { ascending: false }).limit(1000)
       ]);
       const err = p.error || t.error || r.error || s.error || v.error || c.error || ch.error;
       if (err) throw err;
       const data = { proposals: p.data, tasks: t.data, raw_messages: r.data, settings: s.data, devices: v.data, cases: c.data, chat_messages: ch.data,
-        stocks: st28.error ? [] : st28.data, day_checks: dc28.error ? [] : dc28.data };
+        stocks: st28.error ? [] : st28.data, day_checks: dc28.error ? [] : dc28.data, task_msgs: tm56.error ? [] : tm56.data, task_msg_links: tl56.error ? [] : tl56.data };
       try { localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: user.id, at: Date.now(), data })); } catch (e) {}
       lastSync = new Date();
       await uiP;
@@ -1263,13 +1288,17 @@
       const lab = `☔ ${String(w.seg || "")} ${String(w.kind || "비")} ${Number(w.pop) ? Number(w.pop) + "%" : ""} · ${String(w.place || "")}`.replace(/\s+/g, " ").trim();
       w.tasks.forEach(t => { if (t && typeof t.id === "string" && !byTask[t.id]) byTask[t.id] = esc(lab.slice(0, 40)); });
     });
+    // v1.56 업무마다 출고 공장·도착지 날씨 {from:{name,day,st,seg,kind,pop}, to:{…}}
+    const spots = {}, sp = c.weather && c.weather.spots && typeof c.weather.spots === "object" ? c.weather.spots : {};
+    const one = x => x && typeof x === "object" && ["비", "없음", "예보 없음", "위치 미확인"].includes(x.st) ? { name: esc(String(x.name || "").slice(0, 20)), day: /^\d{4}-\d{2}-\d{2}$/.test(x.day) ? x.day : "", st: x.st, seg: esc(String(x.seg || "").slice(0, 8)), kind: esc(String(x.kind || "비").slice(0, 8)), pop: Number(x.pop) || 0 } : null;
+    Object.keys(sp).slice(0, 300).forEach(id => { const v = sp[id]; if (v && typeof v === "object") spots[id] = { from: one(v.from), to: one(v.to) }; });
     const stockStat = {};   // "제품|공장" → 계산 결과(재고 넣은 제품)
     const pr = c.production && typeof c.production === "object" ? c.production : {};
     const md = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : "";
     (Array.isArray(pr.shorts) ? pr.shorts : []).forEach(x => { if (x && typeof x.product === "string") stockStat[x.product + "|" + (x.factory || "")] = { short: true, text: esc(`${md(x.before)} 출고 전 ${Number(x.need)}톤 부족`) }; });
     (Array.isArray(pr.ok) ? pr.ok : []).forEach(x => { if (x && typeof x.product === "string" && !stockStat[x.product + "|" + (x.factory || "")]) stockStat[x.product + "|" + (x.factory || "")] = { short: false, text: esc(`14일 충분(남는 양 ${Number(x.left)}톤)`) }; });
     return { id: c.id, day: c.day, slot: typeof c.slot === "string" && (c.slot === "지금" || HM_RE.test(c.slot)) ? c.slot : "", runState: c.run_state, warn: Number(c.warn) || 0, stockStat, head: esc(c.head || ""), lines: String(c.body || "").split("\n").slice(0, 30).map(x => esc(x.slice(0, 300))),
-      byTask, callState: c.call_state || null, madeAt: c.made_at ? kst(c.made_at) : null };
+      byTask, spots, callState: c.call_state || null, madeAt: c.made_at ? kst(c.made_at) : null };
   }
   // v1.9 방 이름 비교용(서버 normRoom과 같음): 앞뒤 공백, 끝 인원 수("4명"), 공백 여러 개, 대소문자 무시
   function normRoom(x) { return String(x == null ? "" : x).trim().replace(/\s*\d+\s*명$/, "").replace(/\s+/g, " ").trim().toLowerCase(); }
@@ -1386,6 +1415,27 @@
     restoreTask(id) { return rpc("restore_task", { p_id: id }); },   // v1.34 등록 취소 되돌리기
     shipCancelTask(id, reason) { return rpc("ship_cancel_task", { p_id: id, p_reason: reason || null }); },   // v1.40 출고 취소(사유 100자)
     setTaskCheck(id, step, on) { return rpc("set_task_check", { p_id: id, p_step: step, p_on: on, p_auto: false }); },   // v1.35 준이 누름
+    // v1.56 보낸 문자 기록·배차 확인(DB 048)
+    async shipMsgAdd(o) {   // o = {key, kind, tasks[], to, body, src, cars, at}. 같은 key는 1통
+      if (!needOnline()) throw new Error("오프라인");
+      const a = { p_key: o.key, p_kind: o.kind, p_tasks: o.tasks, p_to: o.to || "", p_body: o.body || "", p_src: o.src || "app", p_cars: o.cars || [], p_at: o.at || null };
+      let r = await sb.rpc("ship_msg_add", a);
+      if (r.error && !r.error.code) r = await sb.rpc("ship_msg_add", a);   // 통신 오류면 같은 key로 한 번 더(두 번 저장 안 됨)
+      if (r.error) throw new Error(friendly(r.error));
+      scheduleReload(); return r.data;
+    },
+    async shipMsgOff(msg, task, kind, off) {
+      if (!needOnline()) throw new Error("오프라인");
+      const { error } = await sb.rpc("ship_msg_off", { p_msg: msg || null, p_task: task || null, p_kind: kind, p_off: off !== false });
+      if (error) throw new Error(friendly(error));
+      scheduleReload();
+    },
+    async confirmCars(id, seen, ok, on, finish) {   // 돌려줌 "ok" | "changed"(그사이 차가 바뀜)
+      if (!needOnline()) throw new Error("오프라인");
+      const { data, error } = await sb.rpc("confirm_task_cars", { p_id: id, p_seen: seen, p_ok: ok, p_on: on !== false, p_finish: !!finish });
+      if (error) throw new Error(friendly(error));
+      scheduleReload(); return data;
+    },
     async autoTaskCheck(id, step) {   // v1.35 앱 근거(보낸 배차 문자)로 먼저 체크. 값 있으면 DB가 안 덮음, 실패는 조용히
       if (!user || !navigator.onLine) return false;
       try { const { data, error } = await sb.rpc("set_task_check", { p_id: id, p_step: step, p_on: true, p_auto: true }); if (!error && data === "ok") scheduleReload(); return !error; } catch (e) { return false; }
