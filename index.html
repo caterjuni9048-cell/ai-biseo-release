@@ -4255,7 +4255,9 @@
         try {
           await Store.setDone(id, to);
           // v1.5: 실수로 눌렀을 때 5초 안에 되돌리기
-          showToast(to ? "완료로 표시했습니다" : "완료를 해제했습니다", { label: "되돌리기", ms: 5000, run: async () => { try { await Store.setDone(id, !to); showToast("되돌렸습니다"); } catch (e) {} } });
+          if (to) finJust.add(id); else finJust.delete(id);
+          showToast(to ? "완료로 표시했습니다" : "완료를 해제했습니다", { label: "되돌리기", ms: 5000, run: async () => { try { await Store.setDone(id, !to); if (to) { finJust.delete(id); if (msgCur && msgCur.fin && msgCur.fin.id === id) closeMsgModal(); } else finJust.add(id); showToast("되돌렸습니다"); } catch (e) {} } });
+          if (to && useShipCard(t)) try { openFinMsg(id); } catch (e) { console.error(e); }   // v1.58 출고 완료 글(완료 저장과는 별개)
         } catch (e) { renderWorkList(); }
         return;
       }
@@ -6107,6 +6109,7 @@
       renderBrief(d.settings); renderGcal(d.settings); renderSenders(d.settings); renderWorkRoom(d.settings); renderCallAuto(d.settings); renderAlertOn(d.settings); renderEve(d.settings); renderOrg(d.org);
       if (dsLinkPending) { dsLinkPending = false; setTimeout(openDaySumFromLink, 0); }   // v1.16 저녁 알림에서 열림
       renderVoiceSpeak(); renderCallPerm(); renderMissCall(); renderDayCheck(); renderStocks(); renderDrivers(d.drivers);
+      finJust.clear();   // v1.58 새로 불러온 완료 값을 씀
       setTimeout(autoBoxDirect, 1500);   // v1.32.1 직접 등록 업무 칸 정리
       setTimeout(async () => { await pendFlush(); await autoStepChecks(); }, 2000);   // v1.56 못 남긴 발송 기록 마저 저장 → 앱 밖에서 보낸 배차 문자 찾기(ship.js)
       if (kmaKey === null) Store.health().then(h => { if (h) { kmaKey = h.kma_key === true; renderKmaKey(); } });

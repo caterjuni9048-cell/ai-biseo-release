@@ -1,14 +1,14 @@
 // v1.56 출고 카드(준 12/24): 왼쪽 내용 · 오른쪽 확인 불 5개 · 아래 배차 묶음. 불을 누르면 문자 창/보낸 기록. 전송은 늘 준이 함
 //   index.html의 함수·값(approvedTasks, openMsgModal, showToast …)을 그대로 씀
 const LAMPS = [["o", "출고확인문자"], ["d", "배차문자"], ["f", "공장출고문자"], ["car", "배차확인"], ["done", "출고완료"]];
-const MSG_KIND = { o: ["✉️", "출고확인문자", "o"], d: ["🚚", "배차문자", "1"], f: ["🏭", "공장출고문자", "f"], i: ["🚗", "입차 문자", ""] };
+const MSG_KIND = { o: ["✉️", "출고확인문자", "o"], d: ["🚚", "배차문자", "1"], f: ["🏭", "공장출고문자", "f"], i: ["🚗", "입차 문자", ""], c: ["✅", "출고 완료 글", ""] };
 let shipMsgs = {};   // 업무 id → 보낸 기록(store.js)
 function useShipCard(t) { return CLOUD() && t.status === "정상" && BiseoMsg.isCheckShip(stepTask(t)); }
 function shipTaskById(id) { return approvedTasks.find(x => x.id === id); }
 function kstParts(iso) { const n = Date.parse(iso || ""); if (!Number.isFinite(n)) return null; const s = new Date(n + 9 * 3600000).toISOString(); return { day: s.slice(0, 10), md: `${+s.slice(5, 7)}/${+s.slice(8, 10)}`, hm: s.slice(11, 16) }; }
 /** 보낸 기록: 켜진 것(on)·끈 것(off)·기록이 생기기 전 녹색불(old 시각) */
 function msgLog(t, k) {
-  const all = (shipMsgs[t.id] || []).filter(m => m.kind === k), c = k === "i" ? null : (t.checks || {})[MSG_KIND[k][2]];
+  const all = (shipMsgs[t.id] || []).filter(m => m.kind === k), c = k === "i" || k === "c" ? null : (t.checks || {})[MSG_KIND[k][2]];
   const old = !c ? "" : c.old ? c.old : c.on && !all.length ? c.at || "-" : "";
   return { on: all.filter(m => !m.off), off: all.filter(m => m.off), old, auto: !!(c && c.by === "auto"), n: all.filter(m => !m.off).length + (old ? 1 : 0) };
 }
@@ -22,7 +22,7 @@ function lampView(t) {   // [상태(on|wait|go|off), 작은 글] × 5
   ["o", "d", "f"].forEach((k, i) => out.push(s.on[i] ? ["on", sentLabel(t, k) || "발송"] : [t.done ? "off" : "go", "미발송"]));
   out.push(s.on[3] ? ["on", c.cars.length > 1 ? `${c.cars.length}대 확인 완료` : "확인 완료"] : c.re ? ["off", "다시 확인"]
     : c.st === "wait" ? [t.done ? "off" : "wait", t.done ? "확인 안 함" : c.total > 1 ? `${c.okN}/${c.total} 확인` : "확인 필요"] : ["off", t.done ? "차량 기록 없음" : "배차 대기"]);
-  out.push(t.done ? ["on", "완료"] : ["off", "출고 전"]);
+  out.push(t.done ? ["on", msgLog(t, "c").n ? "완료·글 발송" : "완료"] : ["off", "출고 전"]);
   return out;
 }
 function lampHtml(t) {
@@ -30,7 +30,7 @@ function lampHtml(t) {
 }
 function lampTap(id, i) {
   const t = shipTaskById(id); if (!t) return;
-  if (i === 4) return toggleTaskDone(id);
+  if (i === 4) return t.done ? openLampLog(id, "c") : toggleTaskDone(id);   // v1.58 완료된 불 = 완료 글·완료 취소 창
   if (i === 3) {
     const c = BiseoMsg.carLamp(stepTask(t));
     if (c.cars.length && !c.re || c.manual) return openCarLamp(id);
@@ -44,7 +44,7 @@ function lampTap(id, i) {
   openKindMsg(id, k);
 }
 function openKindMsg(id, k, again) {
-  if (k === "o") openConfirmMsg("t", id, again); else if (k === "d") openDispatchMsg(id, again); else if (k === "f") openFactoryMsg(id, again); else openIpchaMsg("t", id, again);
+  if (k === "c") openFinMsg(id); else if (k === "o") openConfirmMsg("t", id, again); else if (k === "d") openDispatchMsg(id, again); else if (k === "f") openFactoryMsg(id, again); else openIpchaMsg("t", id, again);
 }
 
 // ---- 날씨 줄: 출고 공장과 도착지 ----
@@ -168,6 +168,11 @@ function openLampLog(id, k) {
   g.off.forEach(m => { const row = mkEl("lm-row lm-off"), n = document.createElement("b"); n.textContent = "끔"; row.appendChild(n); const tx = mkEl("lm-tx"); tx.appendChild(mkEl("lm-t", when(m.at).replace(" 발송", ""))); tx.appendChild(mkEl("lm-w", "미발송으로 바꾼 글")); row.appendChild(tx);
     const bs = mkEl("lm-bs"); bs.appendChild(mkBtn("되돌리기", () => msgOff(m, id, k, false), "btn btn-sm")); row.appendChild(bs); box.appendChild(row); });
   const wrap = document.createElement("div"); wrap.appendChild(box);
+  if (k === "c") {
+    const bs = mkEl("lm-col"); bs.appendChild(mkBtn(g.n ? "💬 완료 글 다시 보내기" : "💬 완료 글 보내기", () => { closeLamp(); openFinMsg(id); }, "btn btn-primary"));
+    bs.appendChild(mkBtn("출고완료 취소", () => { closeLamp(); toggleTaskDone(id); })); if (g.n) bs.appendChild(mkEl("lm-w", "취소해도 보낸 글 기록은 남습니다."));
+    wrap.appendChild(bs); return lampOpen(`🟢 출고완료 · 완료 글 ${g.n ? `${g.n}건 발송` : "미발송"}`, wrap);
+  }
   if (!t.done) wrap.appendChild(mkBtn(g.n ? "➕ 추가 문자" : `${MSG_KIND[k][0]} 문자 만들기`, () => { closeLamp(); openKindMsg(id, k, g.n > 0); }, "btn btn-primary lm-add"));
   lampOpen(`${g.n ? "🟢" : "⚪"} ${nm} · ${g.n ? `${g.n}건 발송` : "미발송"}`, wrap);
 }
@@ -252,6 +257,7 @@ function ipchaParts(text) {
   return out.map((x, i) => `${head} (${i + 1}/${out.length})${x}`);
 }
 function ipchaRow() {
+  if (msgCur && msgCur.fin) return finRow();
   const box = document.getElementById("msg-cars"), c = msgCur; box.textContent = ""; box.style.display = c && c.ip ? "" : "none"; if (!c || !c.ip) return;
   const P = document.getElementById("msg-parts"); 
   const make = () => {
@@ -275,6 +281,41 @@ function ipchaRow() {
   });
   const t = shipTaskById(c.ip.id); if (t && canCarPick(t)) box.appendChild(mkBtn("➕ 차량 추가", () => { closeMsgModal(); openCarPick(c.ip.id, "add"); }, "btn btn-sm"));
   if (document.getElementById("msg-saved").style.display === "none") make(); else { c.ip.parts = [document.getElementById("msg-text").value]; c.ip.at = 0; P.style.display = "none"; }
+}
+
+// ---- v1.58 출고 완료 글: 출고완료를 누르면 뜸. 한강이앤씨 = 같은 상차일의 완료한 건을 공장별로, 부국건업 = 누른 건 + 차량정보 ----
+const finJust = new Set();   // 방금 완료를 눌러 아직 다시 불러오기 전인 업무
+function finTask(t) { return { ...msgTask(t), checks: t.checks || {}, vendor: t.rawVendor || t.vendor || "" }; }
+function openFinMsg(id) {
+  const x = shipTaskById(id); if (!x) return;
+  const me = finTask(x), kind = BiseoMsg.finKind(me), day = BiseoMsg.loadKey(me).day, org = orgData.factories || [];
+  const items = approvedTasks.filter(y => y.id === id || (kind && useShipCard(y) && (() => { const z = finTask(y); return BiseoMsg.finKind(z) === kind && BiseoMsg.loadKey(z).day === day; })()))
+    .map(y => { const t = finTask(y), done = y.id === id || y.done || finJust.has(y.id); return { id: y.id, t, done, sent: msgLog(y, "c").n > 0, on: y.id === id || (kind === "han" && done), name: `${BiseoMsg.finProd(t.details.product)} - ${BiseoMsg.finPlace(t.details.dest)}` }; });
+  const cur = { fin: { id, kind, items }, log: { kind: "c", tasks: [id], to: kroomName() } }, on = () => items.filter(i => i.on);
+  cur.make = () => BiseoMsg.finText(on().map(i => i.t), kind, org).text;
+  cur.pick = () => { const o = on(); cur.log.tasks = o.length ? o.map(i => i.id) : [id]; cur.key = "c:" + o.map(i => i.id.slice(0, 8)).sort().join(","); cur.keys = [cur.key]; };
+  cur.warn = () => {
+    const w = [], o = on(), need = BiseoMsg.finText(o.map(i => i.t), kind, org).need, left = items.filter(i => !i.done), sent = o.filter(i => i.sent).length;
+    if (!kind) w.push("한강이앤씨·부국건업이 아니거나 회사 미확인이라 부국건업 양식으로 만들었습니다");
+    if (need.length) w.push(`확인할 것: ${need.join(", ")}`);
+    if (kind === "han" && left.length) w.push(`아직 출고완료를 안 누른 ${left.length}건은 빠졌습니다`);
+    if (sent) w.push(`이미 완료 글을 보낸 ${sent}건이 들어 있습니다. 빼려면 체크를 푸세요`);
+    return w.join(" · ");
+  };
+  cur.pick();
+  openMsgModal(`✅ 출고 완료 글${kind === "han" ? " · 한강이앤씨" : kind === "buk" ? " · 부국건업" : ""}`, "카톡방: " + kroomName(), cur.warn(), cur.make(), cur);
+}
+function finRow() {
+  const box = document.getElementById("msg-cars"), c = msgCur; box.textContent = ""; box.style.display = c.fin.items.length > 1 ? "" : "none";
+  c.fin.items.forEach(x => {
+    const l = document.createElement("label"), i = document.createElement("input"); i.type = "checkbox"; i.checked = x.on; i.disabled = !x.done; if (!x.done) l.className = "off";
+    i.addEventListener("change", () => {
+      x.on = i.checked; c.pick(); if (c.sent) { c.sid = newSid(); c.sent = false; }
+      const s = msgEditGet(c.key), w = c.warn(), e = document.getElementById("msg-warn");
+      document.getElementById("msg-text").value = s ? s.t : c.make(); e.textContent = w; e.style.display = w ? "" : "none"; msgSavedLine();
+    });
+    l.appendChild(i); l.appendChild(document.createTextNode(` ${x.name}${x.done ? x.sent ? " (글 보냄)" : "" : " (출고 전)"}`)); box.appendChild(l);
+  });
 }
 
 // ---- 준이 앱 밖에서 보낸 배차 문자(수집한 보낸 문자)를 배차문자 기록으로 ----

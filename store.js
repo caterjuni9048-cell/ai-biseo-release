@@ -803,7 +803,46 @@
     out.push("", ...foots, "", `@ ${mw} ${n}건 송장 팩스로 보냈습니다.`, "@ 차량 수배 요청하였습니다.");
     return { text: out.join("\n"), need: [...need] };
   }
-  window.BiseoMsg = { factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser };
+  // ---- v1.58 출고 완료 글(준 12/24, 12/22·12/23에 실제로 보낸 글 모양) ----
+  /** 어느 회사 양식인지: "han" 한강이앤씨 / "buk" 부국건업 / "" 그 밖(부국 양식 + 확인) */
+  function finKind(t) { const c = [(t.details || {}).company, t.vendor].map(x => String(x || "")); for (const x of c) { if (/한강/.test(x)) return "han"; if (/부국/.test(x)) return "buk"; } return ""; }
+  /** 제품 요약: "레아 모르타르 18톤" → "레아 18톤", "리파인(벽체용) 16톤" → "리파인(벽) 16톤" */
+  function finProd(product) {
+    const out = facItems(product).map(x => x.replace(/\([^()]*(?:파레트|빠렛|PLT|\d\s*[Pp])[^()]*\)/gi, " ").replace(/\(\s*벽체용?\s*\)|벽체용/g, "(벽)").replace(/\(\s*바닥용?\s*\)|바닥용/g, "(바)")
+      .replace(/([가-힣A-Za-z0-9)])\s*(?:몰탈|모르타르)/g, (m, a, i, all) => (/(^|\s)W$/.test(all.slice(0, i + 1)) ? a + "몰탈" : a)).replace(/\s+/g, " ").replace(/\s+\(/g, "(").trim()).filter(Boolean);
+    return out.join(", ") || NEED;
+  }
+  /** 도착지 요약: 준이 쓰는 말 = 서울은 구 이름(서초·관악·동대문), 마곡·번2동은 동 이름, 지방은 시·군 */
+  function finPlace(dest) {
+    const one = s => {
+      const dong = /마곡(?=\d*동|\s|$)|번\d?동/.exec(s.replace(/마곡(?=서로|중앙|동로)/g, "")); if (dong) return dong[0];
+      const g = SEOUL_GU.find(x => s.includes(x)); if (g && !/^(부산|대구|인천|광주|대전|울산)/.test(s)) return g.length > 2 ? g.slice(0, -1) : g;
+      const w = s.replace(/\([^)]*\)/g, " ").replace(/^(서울특별시|서울시?)\s*/, "").trim().split(/\s+/).filter(Boolean);
+      if (/^(부산|대구|인천|광주|대전|울산)/.test(w[0] || "")) return [w[0].slice(0, 2), w[1]].filter(Boolean).join(" ");
+      if (w.length > 1 && DO_SHORT.some(x => w[0] === x[0] || w[0] === x[1])) w.shift();
+      return (w[0] || "").replace(/^([가-힣]{2,})(?:시|군|구)$/, "$1");
+    };
+    return [...new Set(String(dest || "").split(/\s+\/\s+/).map(x => one(x.trim())).filter(Boolean))].join("·") || NEED;
+  }
+  /** 업무들 → { text, need }. kind "han" = 상차일·공장별 묶음, 그 밖 = 제품 + 차량정보. 넣을 업무는 부르는 쪽이 고름 */
+  function finText(ts, kind, org) {
+    const need = new Set(), chk = (v, n) => { if (v.includes(NEED)) need.add(n); return v; };
+    if (!ts.length) return { text: "", need: [] };
+    const row = t => `${chk(finProd((t.details || {}).product), "제품")} - ${chk(finPlace((t.details || {}).dest), "도착지")}`;
+    if (kind === "han") {
+      const g = new Map(), order = (org || []).map(o => o.rawName);
+      ts.forEach(t => { const f = loadKey(t).factory; if (!f) need.add("출고 공장"); g.set(f, [...(g.get(f) || []), t]); });
+      const at = f => { const i = order.indexOf(f); return i >= 0 ? i : f ? 98 : 99; };
+      const out = [`* ${md(loadKey(ts[0]).day) || NEED} 출고 완료 ${ts.length}건`];
+      [...g.keys()].sort((a, b) => at(a) - at(b)).forEach(f => { out.push("", `● ${f || "공장 " + NEED} 출고 ${g.get(f).length}건 완료`); g.get(f).forEach((t, i) => out.push(`${i + 1}) ${row(t)}`)); });
+      return { text: out.join("\n"), need: [...need] };
+    }
+    const cars = t => { const c = carLamp(t).cars; if (!c.length) { need.add("차량"); return [NEED]; } return c.map(({ c: x, ok }) => { if (!x.plate) need.add("차량번호"); if (!x.phone) need.add("기사 연락처"); if (!ok) need.add("차량(배차확인 전)"); return `${x.plate || NEED} / ${x.phone || NEED}`; }); };
+    if (ts.length === 1) { const d = ts[0].details || {}; return { text: [`* ${chk(finProd(d.product), "제품")} 출고 완료 - ${chk(finPlace(d.dest), "도착지")}`, "(차량정보)", ...cars(ts[0])].join("\n"), need: [...need] }; }
+    const nm = [...new Set(ts.map(t => finProd((t.details || {}).product).replace(/\s*\d.*$/, "")))];
+    return { text: [`* ${nm.length === 1 && nm[0] !== NEED ? nm[0] + " " : ""}${ts.length}건 출고 완료`, ...ts.flatMap((t, i) => ["", `${i + 1}) ${row(t)}`, "(차량정보)", ...cars(t)])].join("\n"), need: [...need] };
+  }
+  window.BiseoMsg = { finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser };
   // v1.35 출고 확인 칸(모양 검사). v1.56 'o' 출고확인문자 · '1' 배차문자 · 'f' 공장출고문자 · '2' 배차확인(이 대수로 끝)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
