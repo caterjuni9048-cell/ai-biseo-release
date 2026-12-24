@@ -802,6 +802,7 @@
   // v1.17 통화 건별 요약: 문자열만, 5개, 80자, escape
   function cleanPts(x) { return (Array.isArray(x) ? x : []).filter(v => typeof v === "string" && v.trim()).slice(0, 5).map(v => esc(Array.from(v.trim()).slice(0, 80).join(""))); }
   function detEsc(x) { const o = detRaw(x), e = {}; Object.keys(o).forEach(k => { e[k] = esc(o[k]); }); return e; }
+  const CHAT_DET = [["product", "제품"], ["arrive", "도착"], ["dest", "도착지"], ["receiver", "인수자"], ["phone", "전화"], ["factory", "공장"], ["company", "회사"], ["note", "참조"]];   // v1.55 추가 카드의 칸
   const SRC = { sms: ["문자", "💬"], kakao: ["카톡", "💛"], call: ["통화", "📞"], chat: ["AI 대화", "🤖"] };
   function src(s) { return SRC[s] || ["기타", "📌"]; }
   const AI_NAME = { claude: "Claude", gemini: "Gemini", gpt: "GPT" };
@@ -980,7 +981,8 @@
       items: Array.isArray(m.confirm) ? m.confirm.map(x => {
         const a = x && x.action ? x.action : x;
         return { label: esc(x && x.label ? x.label : ""), type: a && a.type, before: esc(a && a.before || ""), after: esc(a && a.after || ""), remind: esc(a && a.remind_text || ""),
-          title: esc(a && a.title || ""), diff: Array.isArray(a && a.diff) ? a.diff.map(d => esc(String(d))) : [], warn: esc(a && a.warn || "") };   // v1.52 바뀐 칸만
+          title: esc(a && a.title || ""), diff: Array.isArray(a && a.diff) ? a.diff.map(d => esc(String(d))) : [], warn: esc(a && a.warn || ""),
+          det: a && (a.type || "add") === "add" && a.details ? esc(CHAT_DET.map(([k, n]) => a.details[k] ? `${n} ${a.details[k]}` : "").filter(Boolean).join(" · ")) : "" };   // v1.52 바뀐 칸만
       }) : [],
       // v1.27 문자 초안(화면 글은 escape, raw = 복사·문자 앱용 원래 글)
       drafts: Array.isArray(m.drafts) ? m.drafts.filter(x => x && typeof x.text === "string" && x.text).slice(0, 4).map(x => ({ to: esc(String(x.to || "받는 곳 미정")), text: esc(x.text), raw: String(x.text) })) : []
