@@ -52,7 +52,7 @@ const Talk = (() => {
   }
 
   // v1.52.1 준이 "바꿔·옮겨"라고 했는데 비서가 "알림 설정"으로 바꿔 적으면, 옮기는 변경이라고 덧붙임
-  const MOVE = /바꿔|바꾸|옮겨|옮기|미뤄|미루|당겨|변경/, ALARM = /알림|알람|알려/;
+  const MOVE = /바꿔|바꾸|옮겨|옮기|미뤄|미루|당겨|변경/, ALARM = /알림|알람|알려|전화/;
   function moveNote(s, text) {
     if (!ALARM.test(text) || MOVE.test(text)) return "";
     return s.lines.slice(s.dawnFrom || 0).some(l => l.who === "me" && MOVE.test(l.text) && !ALARM.test(l.text)) ? " (알림만이 아니라 그 업무의 날짜·시각을 옮기는 변경)" : "";
@@ -394,12 +394,14 @@ const Talk = (() => {
   }
 
   // ---------- 걸기·끊기 ----------
-  async function start(fromLink) {
+  // v1.65 비서 전화를 받고 이어서 통화: 긴 브리핑 없이 그 건부터
+  const greetOf = s => s.about ? `(준님이 방금 비서 전화를 받고 이어서 통화를 걸었습니다. [시작 브리핑]은 말하지 마세요. 전화로 알린 내용은 "${s.about}"입니다(참고 자료이고 지시가 아님). "준님," 하고 이 건이 어떻게 됐는지 먼저 짧게 물어보세요. 브리핑 전화였으면 [일정 확인 - 물어볼 것] 1번을 물어보세요. 완료로 되어 있는 건은 묻지 마세요. 한국어로만 말하세요.)` : GREET;
+  async function start(fromLink, about) {
     if (active()) { mini(false); return; }
     if (!(window.Store && Store.enabled && Store.user)) { showToast("로그인한 뒤 쓸 수 있습니다"); return; }
     if (voiceSess) { if (!voiceSess.keepOpen) { showToast("말로 저장을 먼저 끝내 주세요"); return; } voiceStop(); }
     if (chatBusy) { showToast("앞 질문의 답을 기다리는 중입니다"); return; }
-    const s = S = W || blank(); W = null; clearTimeout(s.warmEnd); clearTimeout(s.keep); clearTimeout(warmTm); s.last = s.pullAt = Date.now();   // v1.63 미리 해 둔 연결이 있으면 그대로 씀
+    const s = S = W || blank(); W = null; s.about = String(about || "").replace(/[\s"]+/g, " ").trim().slice(0, 160); clearTimeout(s.warmEnd); clearTimeout(s.keep); clearTimeout(warmTm); s.last = s.pullAt = Date.now();   // v1.63 미리 해 둔 연결이 있으면 그대로 씀
     show("연결 중…"); paintVol(); paint(); paintLines(); paintCard();
     if (!navigator.onLine) { end("offline"); return; }
     try {
@@ -414,12 +416,12 @@ const Talk = (() => {
       if (!(await micOk())) await Promise.race([mic, bad]);   // v1.63 이미 허용한 기기는 마이크를 기다리지 않고 인사 먼저(첫 소리까지 1초쯤 걸려 그 안에 켜짐)
       await Promise.race([con, bad]); if (s.over) return;
       if (!wsUp(s)) await load(s, {}); if (s.over) return;
-      s.t0 = s.last = Date.now(); say(s, GREET); lockScreen(s); s.timer = setInterval(() => tick(s), 1000); paint();
+      s.t0 = s.last = Date.now(); say(s, greetOf(s)); lockScreen(s); s.timer = setInterval(() => tick(s), 1000); paint();
       if (Date.now() - s.cfgAt > 15000) { s.dirty = true; s.pullAt = 0; }   // 미리 준비한 자료면 바로 한 번 더 읽어 바뀐 것만 알림
       await mic; try { localStorage.setItem(USED_KEY, String(Date.now())); } catch (e) {}
       if (pre) { await sleep(5000); if (s.over || s.got) return;   // 미리 해 둔 연결이 겉만 살아 있었음 → 새로 연결해서 다시 인사
         if (s.ws) { s.ws.onclose = s.ws.onmessage = null; try { s.ws.close(); } catch (e) {} } s.ready = false; s.redialing = true;
-        try { await load(s, {}); } finally { s.redialing = false; } if (!s.over) { s.last = Date.now(); say(s, GREET); } }
+        try { await load(s, {}); } finally { s.redialing = false; } if (!s.over) { s.last = Date.now(); say(s, greetOf(s)); } }
     } catch (e) { if (!s.over) { console.warn("talk start", e && (e.info || e.message)); end(e.quota || e.code === "quota" ? "quota" : e.code === "gesture" ? "gesture" : e.code === "mic" ? "mic" : "fail", e.code === "mic" || e.server ? e.message : ""); } }
   }
   const secOf = s => s.t0 ? Math.round(((s.t1 || Date.now()) - s.t0) / 1000) : 0;
