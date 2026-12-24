@@ -519,7 +519,21 @@
     if (road) return road[1] + road[2];
     return s.replace(/\([^)]*\)/g, " ").replace(/^서울(특별)?시/, "서울").split(/[\s,]+/).filter(Boolean).slice(0, 4).join(" ");
   }
-  function dispatchSent(t, sent) { const key = destKey((t.details || {}).dest).replace(/\s+/g, ""); if (key.length < 4) return false; return (sent || []).some(m => String(m.body || "").replace(/\s+/g, "").includes(key)); }
+  function dispatchSent(t, sent) {
+    const key = destKey((t.details || {}).dest).replace(/\s+/g, ""); if (key.length < 4) return false;
+    return (sent || []).some(m => String(m.body || "").split(/^\s*(?:-{5,}|\([^)\n]*\d+\))\s*$/m).some(b => b.replace(/\s+/g, "").includes(key) && sentDayOk(t, m, b)));
+  }
+  /** v1.57.1 같은 현장의 다른 날 배차를 이번 건으로 세지 않게: 머리 날짜 = 상차일(또는 업무 날짜), 아니면 하차 날짜 = 도착일. 글에 날짜가 없으면 상차 5일 전부터 보낸 것만 */
+  function sentDayOk(t, m, block) {
+    const k = loadKey(t); if (!k.day) return true;
+    const at = Date.parse(m.at || ""), gap = Number.isFinite(at) ? (Date.parse(k.day + "T23:59:59+09:00") - at) / 86400000 : null;
+    if (gap !== null && (gap > 15 || gap < -3)) return false;   // 날짜만 같은 다른 달
+    const hd = /(\d{1,2})\s*\/\s*(\d{1,2})/.exec(String(m.body || "").split(/\r?\n/).find(l => /\d{1,2}\s*\/\s*\d{1,2}/.test(l)) || "");
+    const un = /하차시간\s*:\s*(?:(\d{1,2})\s*[\/월]\s*)?(\d{1,2})\s*일?\s*\(/.exec(block);
+    if (hd && [k.day, t.date].some(d => d && +d.slice(5, 7) === +hd[1] && +d.slice(8) === +hd[2])) return true;
+    if (un && k.arr && +k.arr.slice(8) === +un[2] && (!un[1] || +k.arr.slice(5, 7) === +un[1])) return true;
+    return !hd && !un && (gap === null || gap < 6);   // gap은 상차일 끝까지라 6 미만 = 5일 전 그날부터
+  }
   /** 보낼 배차 묶음: tasks(진행 중 출고), today, sent → [{key, ts(안 보낸 것), extra(같은 묶음에 보낸 것 있음)}] */
   /** v1.30.2 배차할 실제 출고 건인지: 대략·계획 물량("200톤 정도", "소요", "가량")이나 한 차(30톤)를 넘는 물량은 아님 */
   // v1.30.2 계획 물량 판단(목록에서만 뺌, 업무는 그대로). 뺀 이유를 돌려줌, 아니면 ""
