@@ -1085,7 +1085,7 @@
   // set = 글 목록, rows = [{id, day}], map = {열쇠: 값}, one = 값 하나. 한 줄씩이라 두 기기가 동시에 바꿔도 서로 안 지움
   const UI_DEF = {
     biseo_dmatch_hide: ["dmatch_hide", "set"], biseo_notdup: ["notdup", "set"], biseo_dtodo_hide: ["dtodo_hide", "rows"],
-    biseo_dispatch_mode: ["dispatch_mode", "map"], biseo_draft_edits: ["draft_edits", "map"], biseo_msg_edits: ["msg_edits", "map"],
+    biseo_dispatch_mode: ["dispatch_mode", "map"], biseo_draft_edits: ["draft_edits", "map"], biseo_msg_edits: ["msg_edits", "map"], biseo_msg_learn: ["msg_learn", "map"],
     biseo_kakao_room: ["kakao_room", "one"], biseo_dispatch_to: ["dispatch_to", "one"], "biseo-work-src": ["work_src", "one"], "biseo-work-cat": ["work_cat", "one"],
     "biseo-wf-open": ["wf_open", "one"], biseo_dtodo_fold: ["dtodo_fold", "one"], biseo_late_fold: ["late_fold", "one"], biseo_room_fold: ["room_fold", "one"]
   };
@@ -1755,7 +1755,7 @@
     },
     // v1.9.5 지우기 = 숨기기(hidden_at). 500건씩 나눠 보냄. 반환 = 바뀐 수
     uiChanged,
-    uiPull,
+    uiPull, uiFresh: async () => { if (!sb || !user || !navigator.onLine || uiOff) return false; await uiPull(true); return !uiOff && !Object.keys(uiQueue()).some(k => k.startsWith("msg_learn|")); },   // v1.60 서버 값을 읽었고 올릴 기억이 남지 않았는지
     get hasOlder() { return olderEnd !== true; },
     async loadOlder() {   // 가장 오래된 것보다 앞의 500건. 같은 시각 경계는 겹쳐 읽고 id로 거름
       if (!needOnline()) throw new Error("오프라인");

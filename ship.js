@@ -219,7 +219,7 @@ async function pendFlush() {
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(pendFlush, 1500); });
 function msgToName() { const c = msgCur, i = document.getElementById("msg-to-in"); return String(c && c.toEdit ? i.value : (c && c.log && c.log.to) || "").trim().slice(0, 40); }
-async function msgMark() { if (!msgCur || !msgCur.log) return; if (msgEmpty()) return; await msgLogged("mark"); closeMsgModal(); }
+async function msgMark() { if (!msgCur || !msgCur.log) return; if (msgEmpty()) return; msgCur.usedText = true; await msgLogged("mark"); closeMsgModal(); }
 /** [추가 문자]: 마지막에 보낸 글과 받는 곳을 불러옴. 업무 칸으로 새로 만들 수도 있음 */
 function againSetup(t, k, cur) {
   const g = msgLog(t, k), last = [...g.on].reverse().find(m => m.body);
@@ -234,7 +234,7 @@ function msgAgainRow() {
   const box = document.getElementById("msg-again"), inp = document.getElementById("msg-to-in"), c = msgCur;
   box.style.display = c && c.toEdit ? "" : "none"; if (!c || !c.toEdit) return;
   const bs = document.getElementById("msg-from"); bs.textContent = "";
-  const use = last => { const p = last ? c.pick : c.fresh; c.log.tasks = p.tasks.slice(); inp.value = p.to || ""; document.getElementById("msg-text").value = last ? p.body : c.make(); [...bs.querySelectorAll("button")].forEach((b, i) => b.classList.toggle("btn-primary", (i === 0) === !!last)); };
+  const use = last => { const p = last ? c.pick : c.fresh; c.log.tasks = p.tasks.slice(); inp.value = p.to || ""; document.getElementById("msg-text").value = last ? p.body : c.make(); if (last) c.used = []; learnBase(); [...bs.querySelectorAll("button")].forEach((b, i) => b.classList.toggle("btn-primary", (i === 0) === !!last)); };
   if (c.pick && c.log.kind !== "i") { bs.appendChild(mkBtn(`${c.pick.n}차 글`, () => use(true), "btn btn-sm btn-primary")); bs.appendChild(mkBtn("업무 칸으로 새로", () => use(false), "btn btn-sm")); c.log.tasks = c.pick.tasks.slice(); }
   bs.parentElement.style.display = bs.children.length ? "" : "none";
   inp.value = (c.pick && c.log.kind !== "i" ? c.pick.to : c.log.to) || "";
@@ -263,23 +263,23 @@ function ipchaRow() {
   const make = () => {
     c.log.cars = c.ip.items.filter(x => x.on).map(x => x.key); c.log.tasks = [...new Set(c.ip.items.filter(x => x.on).map(x => x.task))];
     if (!c.log.tasks.length) c.log.tasks = [c.ip.id];
-    c.ip.parts = c.ip.items.some(x => x.on) ? ipchaParts(c.ip.text(c.ip.items.filter(x => x.on))) : [""];   // 고른 차가 없으면 빈 글(보내기 막힘)
+    c.ip.parts = c.ip.items.some(x => x.on) ? ipchaParts(learnRun(c, c.ip.text(c.ip.items.filter(x => x.on)))) : [""]; c.ip.auto = c.ip.parts.slice();   // 고른 차가 없으면 빈 글(보내기 막힘)
     c.ip.at = 0; show(0);
   };
   const show = i => {
     if (c.ip.edited) c.ip.parts[c.ip.at] = document.getElementById("msg-text").value;
     if (i !== c.ip.at || c.sent) { c.sid = newSid(); c.sent = false; }   // 통마다 기록 하나
-    c.ip.at = i; document.getElementById("msg-text").value = c.ip.parts[i] || ""; c.ip.edited = false;
+    c.ip.at = i; document.getElementById("msg-text").value = c.ip.parts[i] || ""; c.ip.edited = false; learnBase(c.ip.auto ? c.ip.auto[i] || "" : undefined);
     P.textContent = ""; P.style.display = c.ip.parts.length > 1 ? "" : "none";
     if (c.ip.parts.length > 1) { const s = document.createElement("span"); s.textContent = `글이 길어 ${c.ip.parts.length}통으로 나눴습니다. 한 통씩 보내세요`; P.appendChild(s); c.ip.parts.forEach((_, n) => P.appendChild(mkBtn(`${n + 1}통`, () => { c.ip.edited = true; show(n); }, "btn btn-sm" + (n === i ? " btn-primary" : "")))); }
   };
   const many = new Set(c.ip.items.map(x => x.task)).size > 1;
   c.ip.items.forEach(x => {
     const l = document.createElement("label"), i = document.createElement("input"); i.type = "checkbox"; i.checked = x.on; i.disabled = !x.ok;
-    i.addEventListener("change", () => { x.on = i.checked; make(); }); l.appendChild(i);
+    i.addEventListener("change", () => { const was = learnTyped(c); x.on = i.checked; make(); learnKeepText(c, was); }); l.appendChild(i);
     l.appendChild(document.createTextNode(` ${x.no}호차 ${x.key}${many && x.place ? " · " + x.place : ""}${x.ok ? "" : " (확인 전)"}`)); if (!x.ok) l.className = "off"; box.appendChild(l);
   });
-  const t = shipTaskById(c.ip.id); if (t && canCarPick(t)) box.appendChild(mkBtn("➕ 차량 추가", () => { closeMsgModal(); openCarPick(c.ip.id, "add"); }, "btn btn-sm"));
+  const t = shipTaskById(c.ip.id); if (t && canCarPick(t)) box.appendChild(mkBtn("➕ 차량 추가", () => { c.usedText = false; closeMsgModal(); openCarPick(c.ip.id, "add"); }, "btn btn-sm"));
   if (document.getElementById("msg-saved").style.display === "none") make(); else { c.ip.parts = [document.getElementById("msg-text").value]; c.ip.at = 0; P.style.display = "none"; }
 }
 
@@ -310,9 +310,9 @@ function finRow() {
   c.fin.items.forEach(x => {
     const l = document.createElement("label"), i = document.createElement("input"); i.type = "checkbox"; i.checked = x.on; i.disabled = !x.done; if (!x.done) l.className = "off";
     i.addEventListener("change", () => {
-      x.on = i.checked; c.pick(); if (c.sent) { c.sid = newSid(); c.sent = false; }
+      const was = learnTyped(c); x.on = i.checked; c.pick(); if (c.sent) { c.sid = newSid(); c.sent = false; }
       const s = msgEditGet(c.key), w = c.warn(), e = document.getElementById("msg-warn");
-      document.getElementById("msg-text").value = s ? s.t : c.make(); e.textContent = w; e.style.display = w ? "" : "none"; msgSavedLine();
+      document.getElementById("msg-text").value = s ? s.t : c.make(); e.textContent = w; e.style.display = w ? "" : "none"; msgSavedLine(); learnBase(c.make()); if (!s) learnKeepText(c, was);
     });
     l.appendChild(i); l.appendChild(document.createTextNode(` ${x.name}${x.done ? x.sent ? " (글 보냄)" : "" : " (출고 전)"}`)); box.appendChild(l);
   });
