@@ -255,7 +255,8 @@ const Talk = (() => {
     for (const o of c.ops) {
       const it = s.items.get(o.it.key) || o.it; s.mine.add("k:" + it.id);
       try {
-        if (o.res === "sent" || o.res === "car") await Store.setTaskCheck(it.id, o.res === "sent" ? 1 : 2, true);
+        if (o.res === "sent") await Store.setTaskCheck(it.id, 1, true);
+        else if (o.res === "car") await talkCarOk(it.id);   // v1.56 붙은 차까지 확인
         else {
           if (o.res === "arrived") await Store.arriveOk(it.id, it.due);
           if (o.res === "undone") await Store.arriveOk(it.id, null);
