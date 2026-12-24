@@ -86,7 +86,6 @@ const Talk = (() => {
     if (s.ctx.state !== "running") { try { await Promise.race([s.ctx.resume(), sleep(800)]); } catch (e) {} }
     if (s.ctx.state !== "running") throw Object.assign(new Error("눌러서 시작해야 합니다"), { code: "gesture" });
     s.gain = s.ctx.createGain(); s.gain.gain.value = (vol() / 100) ** 2; s.gain.connect(s.ctx.destination);
-    await openMic(s);
   }
   async function openMic(s) {
     let st;
@@ -365,8 +364,12 @@ const Talk = (() => {
     if (!navigator.onLine) { end("offline"); return; }
     try {
       await openAudio(s); if (s.over) return;
-      s.cfg = await Store.talk("talk-start", {}); if (s.over) return;
-      s.id = s.cfg.talk_id; takeItems(s, s.cfg.items); takeNews(s, s.cfg.news, true); await dial(s, null); if (s.over) return;
+      // v1.62 마이크 켜기와 연결을 같이 해서 첫마디를 앞당김. 한쪽이 실패하면 end가 다른 쪽도 닫음(늦게 켜진 마이크·연결은 s.over를 보고 바로 닫힘)
+      const mic = openMic(s), con = (async () => {
+        s.cfg = await Store.talk("talk-start", {}); if (s.over) return;
+        s.id = s.cfg.talk_id; takeItems(s, s.cfg.items); takeNews(s, s.cfg.news, true); await dial(s, null);
+      })();
+      await Promise.all([mic, con]); if (s.over) return;
       s.t0 = s.last = Date.now(); say(s, GREET); lockScreen(s); s.timer = setInterval(() => tick(s), 1000); paint();
     } catch (e) { if (!s.over) { console.warn("talk start", e && (e.info || e.message)); end(e.quota || e.code === "quota" ? "quota" : e.code === "gesture" ? "gesture" : e.code === "mic" ? "mic" : "fail", e.code === "mic" || e.server ? e.message : ""); } }
   }
