@@ -842,7 +842,33 @@
     const nm = [...new Set(ts.map(t => finProd((t.details || {}).product).replace(/\s*\d.*$/, "")))];
     return { text: [`* ${nm.length === 1 && nm[0] !== NEED ? nm[0] + " " : ""}${ts.length}건 출고 완료`, ...ts.flatMap((t, i) => ["", `${i + 1}) ${row(t)}`, "(차량정보)", ...cars(t)])].join("\n"), need: [...need] };
   }
-  window.BiseoMsg = { finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser };
+  // ---------- v1.68 거래처 옆 머리말(준 12/25): 한강이앤씨(생산관련)·진성엔지니어링(원료주문) ----------
+  const HEAD_CAT = { "출고": "출고관련", "생산": "생산관련", "배차": "배차관련", "원료입고": "원료입고", "액상입고": "액상입고", "지대입고": "지대입고" };
+  const HEAD_ORDER = { "원료입고": "원료주문", "액상입고": "액상주문", "지대입고": "지대주문" };
+  // 종류가 기타일 때 글에서 찾는 말(위에서부터 먼저 맞는 것). 아무것도 안 맞으면 머리말 없음
+  const HEAD_WORDS = [[/몰드.*(발송|보내|요청|출고)/, "몰드발송"], [/(샘플|시편|시험체|공시체|견본).*(발송|보내|요청|출고)/, "샘플발송"], [/(원료|증점제|시멘트|FMC\d).*(주문|발주)/, "원료주문"], [/(지대|포대).*(주문|발주)/, "지대주문"], [/액상.*(주문|발주)/, "액상주문"],
+    [/휴무|휴가/, "휴무안내"], [/협약|계약/, "업무협약"], [/견적/, "견적요청"], [/결제|입금|계산서|명세서/, "결제관련"], [/성적서|서류/, "서류요청"], [/생산/, "생산관련"], [/출고|납품/, "출고관련"]];
+  /** 저장된 머리말이 없을 때: 종류 → 글. 준이 만든 종류(지스몰드발송 등)는 그 이름 그대로 */
+  function autoHead(category, tag, text) {
+    const c = String(category || "기타"), s = String(text || "").replace(/\s+/g, " ");
+    if (tag === "배차") return HEAD_CAT["배차"];
+    if (HEAD_ORDER[c] && /(주문|발주)/.test(s)) return HEAD_ORDER[c];
+    if (HEAD_CAT[c]) return HEAD_CAT[c];
+    if (c !== "기타") return c;
+    const w = HEAD_WORDS.find(x => x[0].test(s)); return w ? w[1] : "";
+  }
+  /** "한강이앤씨(생산관련)" → {co, head}. 괄호가 없으면 head null. (주) 같은 법인 표시와 20자 넘는 괄호는 회사 이름의 일부 */
+  function splitHead(v) {
+    const s = String(v || "").trim(), m = /^(.*?)\s*\(([^()]{1,20})\)$/.exec(s);
+    return m && m[1] && !/^(주|유|합|사|재|합자|유한|사단|재단)$/.test(m[2].replace(/\s/g, "")) ? { co: m[1].trim(), head: m[2].trim() } : { co: s, head: null };
+  }
+  /** 화면에 보일 머리말. 준이 쓴 것 → 저장된 것 → 종류·글. 거래처를 모르거나 거래처 칸에 이미 괄호 말이 있으면 없음 */
+  function headOf(x, vendor, text) {
+    if (!vendor || vendor === "미확인" || splitHead(vendor).head) return "";
+    if (x.head_by) return String(x.head || "");
+    return String(x.head || "") || autoHead(x.category, x.tag, text);
+  }
+  window.BiseoMsg = { autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser };
   // v1.35 출고 확인 칸(모양 검사). v1.56 'o' 출고확인문자 · '1' 배차문자 · 'f' 공장출고문자 · '2' 배차확인(이 대수로 끝)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
@@ -955,6 +981,7 @@
       room: roomOf(p), srcName: src(p.source)[0], srcIcon: src(p.source)[1], ...(pi => ({ person: pi.person, sentByMe: pi.out }))(personInfo(p)),
       id: p.id, channel: dispTag(p.tag, p.category) || src(p.source)[0], icon: dispTag(p.tag, p.category) ? "🚚" : src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
       vendor: esc(shipV(p) || "미확인"), summary: esc(ct(p, "summary")), date: day(p.target_date),
+      savedHead: p.head || "",   // v1.68 AI가 지은 머리말(화면은 propHd)
       title: typeof p.title === "string" ? esc(p.title.slice(0, 40)) : "",   // v1.18 에이닷식 한 줄 제목
       origin: esc(p.origin_text || "원문 없음"), raw: { vendor: shipV(p), summary: ct(p, "summary"), date: day(p.target_date) },
       unsure: p.status === "미확인",
@@ -987,7 +1014,9 @@
         .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-10)
         .map(st => { const k = kst(st.at); return { icon: src(st.ch)[1], ch: src(st.ch)[0], when: esc(k.date.slice(5).replace("-", "/") + " " + k.time), text: esc(String(st.text || "").slice(0, 60)) }; });
     };
+    const hd = (x, k) => window.BiseoMsg.headOf({ head: x.head, head_by: x.head_by, category: x.category, tag: dispTag(x.tag, x.category) }, shipV(x), `${detRaw(x.details).product || ""} ${ct(x, k)}`);   // v1.68 머리말
     out.approvedTasks = (d.tasks || []).map(t => ({
+      head: esc(hd(t, "content")), rawHead: hd(t, "content"), headSaved: { head: t.head || null, by: t.head_by || null },
       id: t.id, vendor: esc(shipV(t)), summary: esc(ct(t, "content")), date: day(t.task_date), done: t.done, status: t.status,
       cancelKind: t.cancel_kind === "출고" ? "출고" : "", cancelReason: esc(t.cancel_reason || ""),   // v1.40 출고 취소
       proposalId: t.proposal_id, rawVendor: shipV(t), rawContent: t.content || "", rawCategory: t.category || "기타", auto: !!t.auto,   // v1.9.6 고치기 창용 원래 값
@@ -1508,6 +1537,8 @@
       if (!needOnline()) throw new Error("오프라인");
       return rpc("edit_task", { p_id: id, p_date: date, p_vendor: vendor, p_content: content, p_category: category });
     },
+    /** v1.68 거래처 옆 머리말. by '준' = 직접 씀(자동이 안 덮음, 빈 글 = 지움), null = 앞 값으로 되돌리기 */
+    async setTaskHead(id, head, by) { return rpc("set_task_head", { p_id: id, p_head: head || "", p_by: by || null }); },
     async editTaskFull(id, date, vendor, content, category, details) {   // v1.12 고치기 창 + 칸 (DB 023, 한 번에 저장)
       if (!needOnline()) throw new Error("오프라인");
       return rpc("edit_task_full", { p_id: id, p_date: date, p_vendor: vendor, p_content: content, p_category: category, p_details: details == null ? null : detRaw(details) });
