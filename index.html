@@ -2211,7 +2211,7 @@
       return approvedTasks.filter(x => x.status === "정상" && !x.done && x.date && x.date < t && x.date >= from).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
     }
     function lateRow(t) {
-      return `<div class="late-row"><div class="late-tx"><b>${mdw(t.date)}</b> ${WG_ICON[taskGK(t).group]} <b>${t.vendor}</b> ${noBr(escText(unesc(t.summary).replace(/\s+/g, " ").slice(0, 70)))}</div>`
+      return `<div class="late-row"><div class="late-tx"><b>${mdw(t.date)}</b> ${WG_ICON[taskGK(t).group]} <b>${t.vendor}${coHd(t)}</b> ${noBr(escText(unesc(t.summary).replace(/\s+/g, " ").slice(0, 70)))}</div>`
         + `<div class="late-btns"><button class="btn btn-sm btn-primary" type="button" onclick="toggleTaskDone(${idArg(t.id)})">완료</button><button class="btn btn-sm" type="button" onclick="lateToToday(${idArg(t.id)})">오늘로 옮기기</button><button class="btn btn-sm" type="button" onclick="goTask(${idArg(t.id)})">업무 보기</button></div></div>`;
     }
     let lateAll = false;
@@ -2513,10 +2513,31 @@
       const p = pendingProposals.find(x => x.id === id), l = p && propLines(p).find(x => x.n === n); if (!l) return;
       switchScreen("ai"); setAiSub("chat"); askPreset(`출고 업무로 등록해줘: ${l.text}`);
     }
+    // v1.68 거래처 옆 머리말 "(생산관련)". 글은 store에서 escape됨
+    function coHd(t) { return t.head ? `(${t.head})` : ""; }
+    function propHdRaw(p) {   // 승인 카드: 준이 종류를 바꿔 고르면 그 종류를 따라감
+      const pick = propCatPick[p.id], cat = pick && pick !== "자동" ? pick : propHeadCat(p);
+      return BiseoMsg.headOf({ head: pick && pick !== "자동" && pick !== p.category ? "" : p.savedHead, category: cat, tag: p.tag }, (p.raw || p).vendor, `${(p.rawDetails || {}).product || ""} ${p.rawSummary || ""}`);
+    }
+    function propHd(p) { const h = CLOUD() ? propHdRaw(p) : ""; return h ? `(${escText(h)})` : ""; }
+    // 수정 창 거래처 칸: "회사(머리말)" 한 칸으로 보이고, 저장할 때 회사와 머리말로 나눔
+    function editVendorSet(vendor, head) {
+      const shown = vendor && head ? `${vendor}(${head})` : vendor || "";
+      Object.assign(editContext, { evVendor: vendor || "", evHead: head || "", evShown: shown });
+      document.getElementById("edit-vendor").value = shown;
+    }
+    /** {v: 회사, head: 바꿀 머리말(안 바꾸면 undefined)} */
+    function editVendorGet() {
+      const x = document.getElementById("edit-vendor").value.trim(), c = editContext || {};
+      if (c.evShown === undefined || x === c.evShown.trim()) return { v: c.evShown === undefined ? x : c.evVendor.trim(), head: undefined };
+      const s = BiseoMsg.splitHead(x), was = c.evHead || "";
+      if (BiseoMsg.splitHead(c.evVendor).head) return { v: s.co, head: s.head || "" };   // 거래처 칸에 괄호로 적어 둔 옛 방식 → 회사와 머리말로 나눠 저장
+      return { v: s.co, head: s.head === null ? (x && was ? "" : undefined) : s.head === was ? undefined : s.head };
+    }
     function propHead(p) {
       const cat = propKinds(p).join("·");
       const vendor = p.vendor && p.vendor !== "미확인" ? p.vendor : "거래처 미확인";
-      return `${p.srcIcon || p.icon} ${p.srcName || p.channel}${p.sentByMe ? "(보냄)" : ""} / ${escText(cat)} / ${vendor}${p.person ? " - " + p.person : ""}`
+      return `${p.srcIcon || p.icon} ${p.srcName || p.channel}${p.sentByMe ? "(보냄)" : ""} / ${escText(cat)} / ${vendor}${propHd(p)}${p.person ? " - " + p.person : ""}`
         + (p.room ? ` <span class="p-room">${p.room === "1:1" ? "1:1" : "💬 " + p.room}</span>` : "");
     }
     function catPickSelect(elId, val, act) {   // v1.19: act는 고른 값 v를 씀
@@ -2627,7 +2648,7 @@
       document.getElementById("edit-title").textContent = "내용 수정 후 등록";
       const r = p.raw || p;
       setEditButtons(!!p.target);
-      document.getElementById("edit-vendor").value = r.vendor;
+      if (CLOUD()) editVendorSet(r.vendor, propHdRaw(p)); else document.getElementById("edit-vendor").value = r.vendor;
       document.getElementById("edit-summary").value = r.summary;
       document.getElementById("edit-date").value = r.date;
       setEditCat(CLOUD() ? propCatValue(p) : null);
@@ -2662,7 +2683,7 @@
       const o = {};
       DET_FORM.forEach(k => { const v = document.getElementById("ed-" + k).value.trim(); if (v) o[k] = v; });
       if (o.company && document.getElementById("ed-company").style.display === "none") {   // 숨긴 회사 칸은 거래처를 따라감
-        const v = document.getElementById("edit-vendor").value.trim(); if (v) o.company = v; else delete o.company;
+        const v = editVendorGet().v; if (v) o.company = v; else delete o.company;
       }
       return o;
     }
@@ -2684,14 +2705,14 @@
     function openEditTask(id) {
       const t = approvedTasks.find(item => item.id === id);
       if (!t || !CLOUD()) return;
-      editContext = { mode: "task", id, before: { date: t.date, vendor: t.rawVendor || "", content: t.rawContent || "", category: t.rawCategory || t.category || "기타", details: t.rawDetails || {}, time: t.time || "" } };
+      editContext = { mode: "task", id, before: { date: t.date, vendor: t.rawVendor || "", content: t.rawContent || "", category: t.rawCategory || t.category || "기타", details: t.rawDetails || {}, time: t.time || "", head: t.headSaved || {} } };
       document.getElementById("edit-time").value = t.time || "";   // v1.27 알림 시각
       document.getElementById("edit-time-row").style.display = t.status === "취소됨" ? "none" : "";
       fillDetForm(t.rawDetails || {});
       document.getElementById("edit-title").textContent = "업무 수정";
       ["edit-save-btn", "edit-update-btn", "edit-new-btn"].forEach(x => document.getElementById(x).style.display = "none");
       document.getElementById("edit-task-btn").style.display = "";
-      document.getElementById("edit-vendor").value = t.rawVendor || "";
+      editVendorSet(t.rawVendor || "", t.rawHead);
       document.getElementById("edit-summary").value = t.rawContent || "";
       document.getElementById("edit-date").value = t.date;
       const row = document.getElementById("edit-cat-row");
@@ -2728,11 +2749,11 @@
     async function confirmEditedItem(mode) {
       if (!editContext) return;
       if (CLOUD()) {
-        const v = document.getElementById("edit-vendor").value.trim();
+        const { v, head } = editVendorGet();   // v1.68
         const s = document.getElementById("edit-summary").value.trim();
         const d = document.getElementById("edit-date").value;
         const ctx = editContext;
-        const jm = jamoIn([["거래처", v], ["업무 내용", s], ...(ctx.mode === "task" ? Object.entries(readDetForm()).map(([k, x]) => [DET_LABEL[k] || k, x]) : [])]);
+        const jm = jamoIn([["거래처", v], ["거래처", head], ["업무 내용", s], ...(ctx.mode === "task" ? Object.entries(readDetForm()).map(([k, x]) => [DET_LABEL[k] || k, x]) : [])]);
         if (jm) { showToast(jm); return; }
         if (ctx.mode === "task") {
           if (!s) { showToast("업무 내용을 적어 주세요"); return; }
@@ -2741,9 +2762,10 @@
           const b = ctx.before, det = readDetForm();
           const te = document.getElementById("edit-time"), tm = te && document.getElementById("edit-time-row").style.display !== "none" ? (te.value || "").slice(0, 5) : b.time;
           const sameBody = d === b.date && v === b.vendor.trim() && s === b.content.trim() && (cat || b.category) === b.category && sameDet(det, b.details);
-          if (sameBody && tm === b.time) { closeEditModal(); showToast("바뀐 내용이 없습니다"); return; }
+          if (sameBody && tm === b.time && head === undefined) { closeEditModal(); showToast("바뀐 내용이 없습니다"); return; }
           try {
             if (!sameBody) await Store.editTaskFull(ctx.id, d, v, s, cat, det);   // v1.12 내용·칸 한 번에
+            if (head !== undefined) await Store.setTaskHead(ctx.id, head, "준");   // v1.68 직접 쓴 머리말
             if (tm !== b.time) await Store.setTaskTime(ctx.id, tm);   // v1.27 알림 시각
             closeEditModal();
             // v1.39 회사를 고쳤고 인수자가 있으면 인수자 → 회사 기억(다음에 회사 없이 온 주문 채우기)
@@ -2753,8 +2775,8 @@
               const prev = (coPeople.find(x => x.name === pn) || {}).company || "";
               if (prev !== coNew) { try { coPeople = await Store.setCoPerson(pn, coNew) || coPeople; co = { pn, prev }; } catch (e) {} }
             }
-            const msg = (sameBody ? (tm ? `비서 전화를 ${tm}로 맞췄습니다` : "비서 전화 예약을 지웠습니다") : "업무를 고쳤습니다") + (co ? ` · 인수자 ${co.pn} = ${coNew} 기억함` : "");
-            showToast(msg, { label: "되돌리기", ms: 5000, run: async () => { try { if (!sameBody) await Store.editTaskFull(ctx.id, b.date, b.vendor, b.content, b.category, b.details); if (tm !== b.time) await Store.setTaskTime(ctx.id, b.time); if (co) coPeople = await Store.setCoPerson(co.pn, co.prev) || coPeople; showToast("되돌렸습니다"); } catch (e) {} } });
+            const msg = (sameBody && tm === b.time ? "업무를 고쳤습니다" : sameBody ? (tm ? `비서 전화를 ${tm}로 맞췄습니다` : "비서 전화 예약을 지웠습니다") : "업무를 고쳤습니다") + (co ? ` · 인수자 ${co.pn} = ${coNew} 기억함` : "");
+            showToast(msg, { label: "되돌리기", ms: 5000, run: async () => { try { if (!sameBody) await Store.editTaskFull(ctx.id, b.date, b.vendor, b.content, b.category, b.details); if (head !== undefined || !sameBody) await Store.setTaskHead(ctx.id, b.head.head, b.head.by); if (tm !== b.time) await Store.setTaskTime(ctx.id, b.time); if (co) coPeople = await Store.setCoPerson(co.pn, co.prev) || coPeople; showToast("되돌렸습니다"); } catch (e) {} } });
           } catch (e) {}
           return;
         }
@@ -2766,7 +2788,9 @@
             const ce = document.getElementById("edit-cat"), cat = ce ? ce.value : "자동";
             const taskId = await Store.approve(ctx.id, v, s, d, m, p && p.target ? p.target.id : null);
             delete propCatPick[ctx.id];
-            if (await applyPickedCategory(taskId, cat))
+            const catOk2 = await applyPickedCategory(taskId, cat);
+            if (head !== undefined && taskId) await Store.setTaskHead(taskId, head, "준");   // v1.68 종류를 저장한 뒤(종류를 바꾸면 자동 머리말이 지워지므로)
+            if (catOk2)
               showToast((m === "update" ? "수정한 내용으로 기존 업무를 고쳤습니다" : "수정한 내용으로 등록했습니다") + (cat && cat !== "자동" && cat !== "__custom__" ? ` (종류: ${cat})` : ""));
           } else if (ctx.mode === "chatConfirm") {
             showToast("AI 대화 내용은 AI에게 고칠 내용을 다시 말해 주세요"); // v1.4: 카드는 서버만 만듦
@@ -4047,7 +4071,7 @@
         <div class="todo-row" id="trow-${t.id}">
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div class="todo-main">
-            <div style="font-weight:800;">${t.done ? `<span class="wg-icon" title="${taskGK(t).group}">${WG_ICON[taskGK(t).group]}</span>` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${isFacTask(t) && (!t.vendor || t.vendor === "미확인") ? "회사 미확인" : t.vendor}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="hd-tail"><span class="muted hd-date">${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</span></div>
+            <div style="font-weight:800;">${t.done ? `<span class="wg-icon" title="${taskGK(t).group}">${WG_ICON[taskGK(t).group]}</span>` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${isFacTask(t) && (!t.vendor || t.vendor === "미확인") ? "회사 미확인" : t.vendor}${coHd(t)}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="hd-tail"><span class="muted hd-date">${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</span></div>
             ${taskDupRow(t)}${taskCoRow(t)}${taskFacRow(t)}${taskDateRow(t)}${taskSplitRow(t)}${taskJobRow(t)}${taskBodyHtml(t)}${taskMsgBtns(t)}
           </div>
           ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 수정</button>${canShipCancel(t) ? `<button class="btn btn-sm btn-ship-cx" onclick="shipCancel(${idArg(t.id)})">🚫 출고 취소</button>` : ""}<button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
@@ -4299,7 +4323,7 @@
     }
     function shipCxHtml(ts) {
       if (!ts || !ts.length) return "";
-      return `<details class="shipcx-box"><summary>🚫 출고 취소 ${ts.length}건</summary>${ts.map(t => `<div class="shipcx-row"><span class="task-cancelled">${t.vendor} · ${t.date} · ${t.summary.slice(0, 60)}</span>${t.cancelReason ? `<div class="muted">사유: ${t.cancelReason}</div>` : ""}${CLOUD() ? `<button class="btn btn-sm" onclick="restoreTask(${idArg(t.id)}, true)">되돌리기</button>` : ""}</div>`).join("")}</details>`;
+      return `<details class="shipcx-box"><summary>🚫 출고 취소 ${ts.length}건</summary>${ts.map(t => `<div class="shipcx-row"><span class="task-cancelled">${t.vendor}${coHd(t)} · ${t.date} · ${t.summary.slice(0, 60)}</span>${t.cancelReason ? `<div class="muted">사유: ${t.cancelReason}</div>` : ""}${CLOUD() ? `<button class="btn btn-sm" onclick="restoreTask(${idArg(t.id)}, true)">되돌리기</button>` : ""}</div>`).join("")}</details>`;
     }
     // v1.34 등록 취소한 업무 되돌리기(보관함) → 다시 정상 업무
     async function restoreTask(id, ship) {
@@ -4682,7 +4706,7 @@
           kind: "완료",
           icon: "✅",
           date: t.date,
-          vendor: t.vendor,
+          vendor: t.vendor + coHd(t),
           text: t.summary,
           canRestore: false, hk: "task", hid: t.id
         });
@@ -4690,7 +4714,7 @@
 
       approvedTasks.filter(t => t.status === "취소됨").forEach(t => {
         const ship = t.cancelKind === "출고";   // v1.40 출고 취소
-        combined.push({ kind: ship ? "출고취소" : "취소", icon: "🚫", date: t.date, vendor: t.vendor, text: `<span class="task-cancelled">${t.summary}</span> ${ship ? `(출고 취소${t.cancelReason ? " · " + t.cancelReason : ""})` : "(등록 취소됨)"}`, canRestore: false, undoTask: t.id, undoShip: ship, hk: "task", hid: t.id });   // v1.34 [되돌리기]
+        combined.push({ kind: ship ? "출고취소" : "취소", icon: "🚫", date: t.date, vendor: t.vendor + coHd(t), text: `<span class="task-cancelled">${t.summary}</span> ${ship ? `(출고 취소${t.cancelReason ? " · " + t.cancelReason : ""})` : "(등록 취소됨)"}`, canRestore: false, undoTask: t.id, undoShip: ship, hk: "task", hid: t.id });   // v1.34 [되돌리기]
       });
 
       rejectedItems.forEach(r => {
@@ -4900,7 +4924,7 @@
             <div style="display:flex;gap:6px;flex-wrap:wrap">${approveButtons(p)}<button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button></div></div>`).join("")
         : `<div class="muted">승인 대기 없음</div>`;
       document.getElementById("home-today-list").innerHTML = todays.length
-        ? sortWork(todays, taskGK).map(t => { const dl = taskDetailText(t); return homeRow(`${WG_ICON[taskGK(t).group]} <strong>${t.vendor}</strong> ${t.done ? "<s>" + fmtSum(t.summary) + "</s>" : fmtSum(t.summary)}${dl ? `<div class="home-det">${noBr(escText(dl))}</div>` : ""}${t.done ? "" : taskJobRow(t)}`, t.done ? "완료" : ""); }).join("")
+        ? sortWork(todays, taskGK).map(t => { const dl = taskDetailText(t); return homeRow(`${WG_ICON[taskGK(t).group]} <strong>${t.vendor}${coHd(t)}</strong> ${t.done ? "<s>" + fmtSum(t.summary) + "</s>" : fmtSum(t.summary)}${dl ? `<div class="home-det">${noBr(escText(dl))}</div>` : ""}${t.done ? "" : taskJobRow(t)}`, t.done ? "완료" : ""); }).join("")
         : `<div class="muted">오늘 업무 없음</div>`;
       document.getElementById("home-merged-list").innerHTML = merged.length
         ? merged.slice(0, 2).map(m => homeRow(`<div class="muted">${m.title}</div><strong>${m.finalText}</strong>`)).join("")
