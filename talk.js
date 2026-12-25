@@ -82,19 +82,25 @@ const Talk = (() => {
     };
   }
   async function openAudio(s) {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error("이 브라우저는 마이크를 쓸 수 없습니다"), { code: "mic" });
     const AC = window.AudioContext || window.webkitAudioContext;
-    s.ctx = new AC();
-    if (s.ctx.state !== "running") { try { await Promise.race([s.ctx.resume(), sleep(800)]); } catch (e) {} }
-    if (s.ctx.state !== "running") throw Object.assign(new Error("눌러서 시작해야 합니다"), { code: "gesture" });
-    s.gain = s.ctx.createGain(); s.gain.gain.value = (vol() / 100) ** 2; s.gain.connect(s.ctx.destination);
+    const c = s.ctx = new AC();
+    if (c.state !== "running") { try { await Promise.race([c.resume(), sleep(800)]); } catch (e) {} }
+    if (s.over) { try { c.close(); } catch (e) {} return; }
+    if (c.state !== "running") throw Object.assign(new Error("눌러서 시작해야 합니다"), { code: "gesture" });
+    s.gain = c.createGain(); s.gain.gain.value = (vol() / 100) ** 2; s.gain.connect(c.destination);
+    c.onstatechange = () => { if (!s.over && s.ctx === c && c.state !== "running" && !document.hidden) c.resume().catch(() => {}); };   // 전화·다른 앱이 소리를 가져가 멈추면 다시 켬
+    s.ctxT = -1; const w = s.early; s.early = []; w.forEach(x => play(s, x));
   }
-  async function openMic(s) {
-    let st;
-    try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
+  // v1.66 마이크를 먼저 켠 뒤 소리 출력을 엶. 안드로이드는 출력을 여는 순간의 상태로 통로를 정함:
+  // 마이크보다 먼저 열면 '미디어' 소리, 켠 뒤 열면 '통화' 소리. 통화 중 폰 음량 버튼은 통화 소리만 움직이므로, 먼저 열면 미디어 소리가 0일 때 버튼을 눌러도 안 들림
+  async function openMic(s) { const st = await getMic(); if (s.over) { st.getTracks().forEach(t => t.stop()); return; } if (!s.ctx) { s.stream = st; await openAudio(s); if (s.over) return; } wireMic(s, st); }
+  async function getMic() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error("이 브라우저는 마이크를 쓸 수 없습니다"), { code: "mic" });
+    try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
     catch (e) { throw Object.assign(new Error(e && e.name === "NotAllowedError" ? "마이크가 막혀 있습니다. 휴대폰 설정 → 앱(브라우저) → 권한에서 마이크를 허용해 주세요" : "마이크를 켤 수 없습니다"), { code: "mic" }); }
-    if (s.over) { st.getTracks().forEach(t => t.stop()); return; }
-    closeMic(s);
+  }
+  function wireMic(s, st) {
+    if (s.stream !== st) closeMic(s); else unwire(s);
     s.stream = st; st.getTracks().forEach(t => { t.enabled = !s.muted; });
     const src = s.ctx.createMediaStreamSource(st), proc = s.ctx.createScriptProcessor(2048, 1, 1), rs = makeResampler(s.ctx.sampleRate);
     let hold = [], loudUntil = 0, buf = [], bufN = 0;
@@ -113,21 +119,54 @@ const Talk = (() => {
     };
     src.connect(proc); proc.connect(s.ctx.destination); s.src = src; s.proc = proc;
   }
+  function unwire(s) { try { if (s.proc) { s.proc.disconnect(); s.src.disconnect(); } } catch (e) {} s.proc = s.src = null; }
   function closeMic(s) {
-    try { if (s.proc) { s.proc.disconnect(); s.src.disconnect(); } } catch (e) {}
+    unwire(s);
     if (s.stream) s.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
-    s.proc = s.src = s.stream = null;
+    s.stream = null;
   }
-  const playing = s => s.nodes.size > 0 || (s.playAt > 0 && s.ctx && s.ctx.currentTime < s.playAt + 0.25);
-  function play(s, b64, mime) {
-    const bin = atob(b64), n = bin.length >> 1; if (!n || !s.ctx) return;
-    const rate = +(/rate=(\d+)/.exec(mime || "") || [])[1] || 24000, ab = s.ctx.createBuffer(1, n, rate), ch = ab.getChannelData(0);
-    for (let i = 0; i < n; i++) { let v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8); if (v > 32767) v -= 65536; ch[i] = v / 32768; }
-    const src = s.ctx.createBufferSource(); src.buffer = ab; src.connect(s.gain || s.ctx.destination);
-    const t = Math.max(s.ctx.currentTime + 0.05, s.playAt); src.start(t); s.playAt = t + ab.duration;
+  const playing = s => s.early.length > 0 || s.nodes.size > 0 || (s.playAt > 0 && s.ctx && s.ctx.currentTime < s.playAt + 0.25);
+  function sound(s, b64, mime) {   // 받은 소리 한 조각: 바로 틀고, [소리가 안 들려요]용으로 마지막 말을 기억(최대 3분)
+    const bin = atob(b64), n = bin.length >> 1; if (!n) return;
+    const rate = +(/rate=(\d+)/.exec(mime || "") || [])[1] || 24000, pcm = new Float32Array(n), x = { rate, pcm };
+    for (let i = 0; i < n; i++) { let v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8); if (v > 32767) v -= 65536; pcm[i] = v / 32768; }
+    if (s.turnNew) { s.turn = []; s.turnSec = 0; s.turnNew = false; }
+    if (s.turnSec < 180) { s.turn.push(x); s.turnSec += n / rate; }
+    if (s.gain) play(s, x); else s.early.push(x);   // 마이크·소리가 켜지기 전에 온 말은 모아 뒀다가 켜지면 틂
+  }
+  function play(s, x) {
+    const c = s.ctx, ab = c.createBuffer(1, x.pcm.length, x.rate); ab.getChannelData(0).set(x.pcm);
+    const src = c.createBufferSource(); src.buffer = ab; src.connect(s.gain);
+    const t = Math.max(c.currentTime + 0.05, s.playAt); src.start(t); s.playAt = t + ab.duration; src.x = x; src.till = s.playAt;
     s.nodes.add(src); src.onended = () => { s.nodes.delete(src); if (!s.over && !s.nodes.size) paint(); };
   }
-  function flushPlay(s) { s.nodes.forEach(n => { try { n.onended = null; n.stop(); } catch (e) {} }); s.nodes.clear(); s.playAt = 0; }
+  function flushPlay(s) { s.early = []; s.nodes.forEach(n => { try { n.onended = null; n.stop(); } catch (e) {} }); s.nodes.clear(); s.playAt = 0; }
+  // 소리 출력을 새로 열고 list를 이어서 틂(마이크는 켜 둔 채라 통화 소리 통로로 열림). hard = 마이크까지 다시 켬(이어폰·차량 블루투스로 길이 바뀐 경우)
+  async function reopen(s, list, hard) {
+    if (s.reopening || s.over || !s.ctx) return false; s.reopening = true; const old = s.ctx;
+    try {
+      flushPlay(s); s.early = list; s.gain = null; unwire(s); old.onstatechange = null; try { old.close().catch(() => {}); } catch (e) {}
+      s.reopened = (s.reopened || 0) + 1;
+      if (hard) { closeMic(s); s.ctx = null; try { await openMic(s); } catch (e) { if (!s.over && !s.ctx) await openAudio(s); } }
+      else { await openAudio(s); if (!s.over && s.stream) wireMic(s, s.stream); }
+      return !s.over;
+    } catch (e) { return false; } finally { s.reopening = false; }
+  }
+  // 1초마다: 틀 말이 있는데 소리 시계가 멈춰 있으면(다른 앱·전화·장치 바뀜) 2초째 다시 켜고, 4초째 새로 엶
+  function pulse(s) {
+    const c = s.ctx; if (!c || document.hidden || s.reopening) return;
+    const stuck = (s.nodes.size > 0 || s.early.length > 0) && (c.state !== "running" || c.currentTime - s.ctxT < 0.05); s.ctxT = c.currentTime; s.stall = stuck ? s.stall + 1 : 0;
+    if (s.stall === 2) { s.stalls++; c.resume().catch(() => {}); }
+    if (s.stall >= 4) { s.stall = 0; if (++s.autos > 5) { if (s.autos === 6) showToast("소리가 멈췄습니다. 아래 [소리가 안 들려요]를 눌러 주세요"); return; } reopen(s, [...s.early, ...[...s.nodes].filter(n => n.till > c.currentTime).sort((a, b) => a.till - b.till).map(n => n.x)], s.autos > 1); }
+  }
+  // [소리가 안 들려요]: 소리를 새로 열고, 작게 해 뒀으면 키우고, 마지막 말을 처음부터 다시 틂
+  async function loud() {
+    const s = S; if (!active() || !s.t0 || s.reopening) return; s.helped = (s.helped || 0) + 1; if (vol() < 80) setVol(80);
+    const again = s.turn.slice(), ok = await reopen(s, again, s.helped > 1); if (s.over) return; s.last = Date.now(); paint();
+    if (ok) showToast(again.length ? "소리를 새로 열고 방금 말을 다시 틉니다. 그래도 안 들리면 폰 옆 음량 ▲를 눌러 주세요" : "소리를 새로 열었습니다. 안 들리면 폰 옆 음량 ▲를 눌러 주세요");
+    else showToast("소리를 열지 못했습니다. 끊고 다시 걸어 주세요");
+  }
+  const sndNote = s => `${s.ctx ? s.ctx.state : "없음"}, 멈춤 ${s.stalls}, 새로 엶 ${s.reopened || 0}, 안 들려요 ${s.helped || 0}, 소리 ${vol()}%`;
 
   // ---------- 연결 ----------
   function send(s, o) { if (s.ws && s.ws.readyState === 1) { s.ws.send(JSON.stringify(o)); return true; } return false; }
@@ -154,7 +193,7 @@ const Talk = (() => {
   }
   // ---------- v1.63 미리 연결: 통화 버튼이 있는 화면을 열거나 만지면 연결까지만 해 둠(마이크·소리·인사말 없음). 3분 뒤 닫음 ----------
   let W = null, warmLog = [], warmBlock = 0, warmTm = 0, warmSig = "", touchAt = Date.now();
-  const blank = () => ({ over: false, id: null, lines: [], saved: [], nodes: new Set(), dead: new Set(), playAt: 0, tries: 0, muted: false, ready: false, last: Date.now(), t0: 0, busy: "", card: null, items: new Map(), news: null, tell: [], mine: new Set(), acts: 0, seq: 0, pullAt: Date.now(), dirty: false });
+  const blank = () => ({ over: false, id: null, lines: [], saved: [], nodes: new Set(), early: [], turn: [], turnSec: 0, turnNew: true, ctxT: -1, stall: 0, stalls: 0, autos: 0, dead: new Set(), playAt: 0, tries: 0, muted: false, ready: false, last: Date.now(), t0: 0, busy: "", card: null, items: new Map(), news: null, tell: [], mine: new Set(), acts: 0, seq: 0, pullAt: Date.now(), dirty: false });
   async function micOk() { try { return (await navigator.permissions.query({ name: "microphone" })).state === "granted"; } catch (e) { return false; } }   // 전에 허용한 기기에서만
   const usedHere = () => { const t = +localStorage.getItem(USED_KEY); return t > 0 && Date.now() - t < 14 * 86400000; };   // 마이크를 "이번만 허용"으로 쓰는 기기: 2주 안에 통화했으면 준비
   const seen = n => { const e = $("screen-" + n); return !!e && e.classList.contains("active"); };
@@ -213,11 +252,11 @@ const Talk = (() => {
     if (m.toolCall) (m.toolCall.functionCalls || []).forEach(c => onTool(s, c));
     if (m.toolCallCancellation) (m.toolCallCancellation.ids || []).forEach(id => { s.dead.add(id); if (s.card && s.card.call === id) { s.card.voiceOff = true; } });
     const c = m.serverContent; if (!c) return; s.got = true;
-    if (c.interrupted) { flushPlay(s); turnEnd(s); const l = s.lines[s.lines.length - 1]; if (l && l.who === "ai") l.end = true; }
+    if (c.interrupted) { flushPlay(s); s.turnNew = true; turnEnd(s); const l = s.lines[s.lines.length - 1]; if (l && l.who === "ai") l.end = true; }
     if (c.inputTranscription && c.inputTranscription.text) heard(s, c.inputTranscription.text);
     if (c.outputTranscription && c.outputTranscription.text) { s.aiTurn = true; s.aiSince = true; addLine(s, "ai", c.outputTranscription.text); if (s.card && !s.card.wait) { s.card.said += c.outputTranscription.text; if (s.card.armed) s.card.after = (s.card.after || "") + c.outputTranscription.text; else if (cardRead(s.card)) { s.card.armed = true; s.card.fresh = true; } } }
-    ((c.modelTurn && c.modelTurn.parts) || []).forEach(p => { if (p.inlineData && p.inlineData.data) { s.aiTurn = true; s.last = Date.now(); play(s, p.inlineData.data, p.inlineData.mimeType); } });
-    if (c.turnComplete) { turnEnd(s); const l = s.lines[s.lines.length - 1]; if (l && l.who === "ai") l.end = true; if (l && l.who === "ai" && notKorean(l.text) && !l.redo) { l.redo = true; if (Date.now() - (s.redoAt || 0) > 20000) { s.redoAt = Date.now(); say(s, "(방금 한국어가 아닌 말로 답했습니다. 사과는 하지 말고 같은 내용을 한국어로 다시 말해 주세요.)"); } } }
+    ((c.modelTurn && c.modelTurn.parts) || []).forEach(p => { if (p.inlineData && p.inlineData.data) { s.aiTurn = true; s.last = Date.now(); sound(s, p.inlineData.data, p.inlineData.mimeType); } });
+    if (c.turnComplete) { s.turnNew = true; turnEnd(s); const l = s.lines[s.lines.length - 1]; if (l && l.who === "ai") l.end = true; if (l && l.who === "ai" && notKorean(l.text) && !l.redo) { l.redo = true; if (Date.now() - (s.redoAt || 0) > 20000) { s.redoAt = Date.now(); say(s, "(방금 한국어가 아닌 말로 답했습니다. 사과는 하지 말고 같은 내용을 한국어로 다시 말해 주세요.)"); } } }
     paint();
   }
   function turnEnd(s) {
@@ -405,7 +444,6 @@ const Talk = (() => {
     show("연결 중…"); paintVol(); paint(); paintLines(); paintCard();
     if (!navigator.onLine) { end("offline"); return; }
     try {
-      await openAudio(s); if (s.over) return;
       // v1.62 마이크 켜기와 연결을 같이 해서 첫마디를 앞당김. 한쪽이 실패하면 end가 다른 쪽도 닫음(늦게 켜진 마이크·연결은 s.over를 보고 바로 닫힘)
       const mic = openMic(s), con = (async () => {
         if (!(s.wait && await s.wait && wsUp(s))) { if (s.over) return; s.ready = false; await load(s, {}); }
@@ -427,7 +465,7 @@ const Talk = (() => {
   const secOf = s => s.t0 ? Math.round(((s.t1 || Date.now()) - s.t0) / 1000) : 0;
   const mmss = n => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
   function tick(s) {
-    if (s.over) return; const n = secOf(s); paint();
+    if (s.over) return; const n = secOf(s); pulse(s); paint();
     if (n % 15 === 0) keep(s);
     if (n >= WARN_SEC && !s.warned) { s.warned = true; say(s, "(통화 시간이 1분 남았습니다. 곧 끊긴다고 짧게 알려 주세요.)"); }
     if (n >= s.cfg.max_sec) return end("max");
@@ -458,14 +496,14 @@ const Talk = (() => {
   function writeQ(a) { try { if (a.length) localStorage.setItem(Q_KEY, JSON.stringify(a.slice(-5))); else localStorage.removeItem(Q_KEY); } catch (e) {} }
   function keep(s, fin) {
     if (!s.id || !s.lines.length) return; const now = Date.now();
-    writeQ([...readQ().filter(x => x.id !== s.id), { id: s.id, uid: Store.user && Store.user.id, sec: secOf(s), at: now, live: fin ? 0 : now, lines: logLines(s.lines), saved: s.saved.slice(0, 30) }]);
+    writeQ([...readQ().filter(x => x.id !== s.id), { id: s.id, uid: Store.user && Store.user.id, sec: secOf(s), at: now, live: fin ? 0 : now, lines: logLines(s.lines), saved: s.saved.slice(0, 30), snd: sndNote(s) }]);
   }
   function logLines(ls) { const a = ls.map(l => ({ who: l.who, text: l.text.trim().slice(0, 500) })).filter(l => l.text); return a.length > 200 ? [...a.slice(0, 100), ...a.slice(-100)] : a; }
   let flushing = false;
   async function flushLogs() {
     if (flushing || !(window.Store && Store.user) || !navigator.onLine) return; flushing = true;
     try { for (const x of readQ()) { if (x.uid !== Store.user.id || (x.live && Date.now() - x.live < 90000)) continue;   // 아직 통화 중인 다른 창 것은 둠
-      try { await Store.talk("talk-end", { talk_id: x.id, sec: x.sec, lines: x.lines, saved: x.saved || [] }); writeQ(readQ().filter(y => y.id !== x.id)); Store.reload(); } catch (e) { break; } } }
+      try { await Store.talk("talk-end", { talk_id: x.id, sec: x.sec, lines: x.lines, saved: x.saved || [], snd: x.snd || "" }); writeQ(readQ().filter(y => y.id !== x.id)); Store.reload(); } catch (e) { break; } } }
     finally { flushing = false; }
   }
 
@@ -479,7 +517,7 @@ const Talk = (() => {
     if (s.t0) $("talk-time").textContent = $("talk-mini-t").textContent = mmss(secOf(s));
     const st = !s.t0 ? "" : s.redialing ? "다시 연결 중…" : s.busy ? s.busy + "…" : playing(s) ? "말하는 중" : s.muted ? "음소거 중" : "듣는 중";
     if ($("talk-state").textContent !== st) $("talk-state").textContent = st;
-    $("talk-ov").classList.toggle("speaking", !!s.t0 && playing(s)); $("talk-mute").classList.toggle("on", s.muted); $("talk-mute-t").textContent = s.muted ? "음소거 풀기" : "음소거";
+    $("talk-ov").classList.toggle("speaking", !!s.t0 && playing(s)); const mb = $("talk-mute"); mb.classList.toggle("on", s.muted); mb.setAttribute("aria-pressed", String(s.muted)); $("talk-mute-t").textContent = s.muted ? "내 마이크 꺼짐" : "내 마이크 켜짐";
   }
   function paintLines() {
     const box = $("talk-lines"), s = S; if (!box || !s) return; box.textContent = "";
@@ -513,5 +551,5 @@ const Talk = (() => {
   window.addEventListener("hashchange", () => { if (location.hash !== "#talk") return; if (linkFromPop()) return; takeLinkHash(); if (CLOUD() && cloudReady) start(true); else linkWait = true; });
   function onReady() { flushLogs(); if (linkWait) { linkWait = false; setTimeout(() => start(true), 300); } }
 
-  return { warm, start, hangup, mute, mini, active, onReady, onData, setVol, vol, flushLogs, again() { hide(); start(false); }, toVoice() { hide(); voiceStart(false); }, _t: { answerOf, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
+  return { warm, start, hangup, mute, loud, mini, active, onReady, onData, setVol, vol, flushLogs, again() { hide(); start(false); }, toVoice() { hide(); voiceStart(false); }, _t: { answerOf, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
 })();
