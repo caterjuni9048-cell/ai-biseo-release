@@ -5,7 +5,7 @@
   const CFG = window.BISEO_CONFIG || {};
   const CACHE_KEY = "biseo_cache_v1";
   const enabled = !!(CFG.supabaseUrl && CFG.anonKey && window.supabase);
-  let sb = null, user = null, channel = null, online = navigator.onLine, lastSync = null;
+  let mySettings = null, sb = null, user = null, channel = null, online = navigator.onLine, lastSync = null;
   let reloadTimer = null;
   const CATS_ALL = ["출고", "원료입고", "액상입고", "지대입고", "생산", "배차", "기타"];   // v1.11 업무 종류 / v1.19 배차
   // v1.19 준이 직접 넣은 종류도 받음(DB cat_ok와 같은 규칙)
@@ -1015,7 +1015,7 @@
     });
     // v1.29 배차 문자 상차시간 기본값: 준이 보낸 문자 중 "상차지" 있는 것(최근 먼저, 글 그대로 = 화면엔 textarea.value로만)
     out.sentDispatch = (d.raw_messages || []).filter(m => m.outgoing && typeof m.body === "string" && /상차지/.test(m.body)).slice(0, 30).map(m => ({ id: m.id, body: m.body, at: m.sent_at || "" }));   // v1.31 at = 같은 건 찾기 근거 시각
-    out.settings = d.settings || null;
+    out.settings = mySettings = d.settings || null;
     out.callPerm = d.settings && d.settings.call_perm && typeof d.settings.call_perm === "object" ? d.settings.call_perm : null;   // v1.27 폰 권한
     // v1.28 내일 출고 점검 설정·제품 재고·최근 점검(글은 모두 escape)
     out.dayCheck = dayCheckCfg(d.settings && d.settings.day_check);
@@ -1366,6 +1366,11 @@
         : items.map(i => ({ conv: esc(i.conv || ""), summary: esc(i.summary || ""), business: !!i.business })) };
   }
   // v1.16 하루 요약 글은 모두 escape, 숫자는 숫자만
+  function cleanDigest(x) {
+    const b = x && x.body; if (!b || typeof b.greet !== "string" || !Array.isArray(b.sections) || !["am", "noon", "eve"].includes(x.slot)) return null;
+    const T = v => typeof v === "string" ? v : "";
+    return { day: T(x.day), slot: x.slot, made_at: x.made_at, body: { greet: b.greet, close: T(b.close), ai: b.ai !== false, sections: b.sections.map(s => ({ title: T(s && s.title), items: (s && Array.isArray(s.items) ? s.items : []).map(i => ({ title: T(i.title), lines: (Array.isArray(i.lines) ? i.lines : []).map(T), tasks: (Array.isArray(i.tasks) ? i.tasks : []).filter(k => /^[0-9a-f-]{36}$/i.test(k)) })) })) } };
+  }
   function cleanDaySum(d) {
     const sm = d.summary && typeof d.summary === "object" ? d.summary : {};
     const strs = (x, n) => (Array.isArray(x) ? x : []).filter(v => typeof v === "string").slice(0, n).map(v => esc(v));
@@ -1809,6 +1814,25 @@
       const { data, error } = await sb.from("day_summaries").select("day,summary,counts,msg_count,last_msg_at,updated_at,edited_at").eq("day", d).maybeSingle();
       if (error) throw new Error(friendly(error));
       return data ? cleanDaySum(data) : null;
+    },
+    // v1.67 아침·낮·저녁 정리: 읽기는 본인 것만(RLS), 만들기는 서버
+    async digests() {
+      if (!sb || !user) throw new Error("로그인 필요");
+      const from = new Date(Date.now() + 9 * 3600000 - 2 * 86400000).toISOString().slice(0, 10);
+      const { data, error } = await sb.from("digests").select("day,slot,body,made_at").gte("day", from).order("day", { ascending: false }).limit(9);
+      if (error) throw new Error(friendly(error));
+      return (data || []).map(cleanDigest).filter(Boolean);
+    },
+    async makeDigest(slot, force) {
+      const { data } = await sb.auth.getSession();
+      const res = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/digest", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session && data.session.access_token) }, body: JSON.stringify({ slot, force: !!force }) });
+      const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error(j.error || "정리를 만들지 못했습니다");
+      return res.status === 202 ? null : cleanDigest(j);
+    },
+    // 지금 나와 있어야 하는 정리(시각이 지난 것 중 마지막)
+    digestDue() {
+      const st = mySettings || {}, k = new Date(Date.now() + 9 * 3600000), hm = k.toISOString().slice(11, 16), dow = k.getUTCDay() || 7, days = Array.isArray(st.brief_days) ? st.brief_days : [1, 2, 3, 4, 5, 6], ok = days.includes(dow);
+      if (hm >= (st.eve_time || "18:30")) return "eve"; if (ok && st.noon_on !== false && hm >= (st.noon_time || "11:50")) return "noon"; return ok && st.brief_on !== false && hm >= (st.brief_time || "07:30") ? "am" : "";
     },
     async makeDaySummary(d, force, discard) {
       const { data } = await sb.auth.getSession();
