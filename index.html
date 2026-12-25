@@ -1102,6 +1102,8 @@
     .dc-result .dc-head { font-weight:800; }
     .stock-form { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px; margin-top:8px; }
     .stock-row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.08); overflow-wrap:anywhere; }
+    .stock-fac { margin-top:10px; font-weight:700; }
+    .stock-zero summary { cursor:pointer; padding:10px 0; min-height:24px; }
     .stock-row .stk-stat { font-size:14px; }
     .stock-row .stk-stat.short { color:#ffb36b; font-weight:700; }
     .time-chip.warn { border-color:#e0a800; color:#ffd166; }
@@ -1669,7 +1671,7 @@
             <input class="input" id="stk-tons" type="number" min="0" max="100000" step="0.1" placeholder="재고 톤" />
           </div>
           <div class="btn-row"><button class="btn btn-sm btn-primary" id="stk-save" onclick="saveStock()">재고 저장</button><button class="btn btn-sm" id="stk-cancel" style="display:none;" onclick="cancelStockEdit()">고치기 취소</button></div>
-          <div class="muted" style="font-size:14px;margin-top:6px;">저장한 시각이 재고 기준입니다. 공장이 아침에 보내는 재고 글(제품 N PLT)은 저절로 들어오고, 그 글은 그날 출고부터 뺍니다. 직접 넣은 재고는 그다음 날부터 출고 업무(배차는 같은 짐이라 빼지 않음)의 톤을 빼고 생산 업무 톤을 더해, 앞으로 14일 안에 모자라면 "생산 필요 N톤"으로 알립니다. 재고를 새로 세면 다시 저장해 주세요. 재고를 안 넣은 제품은 기록·메시지를 보고 "확인 필요"로만 알립니다.</div>
+          <div class="muted" style="font-size:14px;margin-top:6px;">저장한 시각이 재고 기준입니다. 공장이 아침에 보내는 재고 글(제품 N PLT)은 저절로 들어오고, 그 글은 그날 출고부터 뺍니다. 당진 재고는 노트북의 생산일보 엑셀 '재고총괄'을 저장하면 저절로 들어옵니다(엑셀은 읽기만 함). 직접 넣은 재고는 그다음 날부터 출고 업무(배차는 같은 짐이라 빼지 않음)의 톤을 빼고 생산 업무 톤을 더해, 앞으로 14일 안에 모자라면 "생산 필요 N톤"으로 알립니다. 재고를 새로 세면 다시 저장해 주세요. 재고를 안 넣은 제품은 기록·메시지를 보고 "확인 필요"로만 알립니다.</div>
         </div>
 
         <div class="card cloud-only block" id="eve-card">
@@ -4002,9 +4004,15 @@
     }
     function renderStocks() {
       const el = document.getElementById("stock-list"); if (!el) return;
-      el.innerHTML = stocks.length ? stocks.map(s => `<div class="stock-row"><b>${s.product}</b>${s.factory ? ` <span class="muted">(${s.factory})</span>` : ""} ${s.plt !== null ? `${escText(String(s.plt))}PLT` : ""}${s.tons === null ? "" : (s.plt !== null ? " = " : "") + escText(String(s.tons)) + "톤"}${s.fromMsg ? ` <span class="muted">· 공장 재고 글</span>` : ""}${s.aliases.length ? ` <span class="muted">· 별칭 ${s.aliases.join(", ")}</span>` : ""} <span class="muted">· ${s.asOf ? s.asOf.date.slice(5).replace("-", "/") + " " + s.asOf.time : ""} 기준</span> ${stockStat(s)}
+      const row = s => `<div class="stock-row"><b>${s.product}</b> ${s.plt !== null ? `${escText(String(s.plt))}PLT` : ""}${s.tons === null ? "" : (s.plt !== null ? " = " : "") + escText(String(s.tons)) + "톤"}${s.fromMsg ? ` <span class="muted">· 공장 재고 글</span>` : s.fromBook ? ` <span class="muted">· ${s.company} 생산일보 장부</span>` : ""}${s.aliases.length ? ` <span class="muted">· 별칭 ${s.aliases.join(", ")}</span>` : ""} <span class="muted">· ${s.asOf ? s.asOf.date.slice(5).replace("-", "/") + (s.fromBook ? "" : " " + s.asOf.time) : ""} 기준</span> ${stockStat(s)}
         ${s.plt !== null ? `<span class="stk-per${s.perPlt ? "" : " need"}">1PLT당 <input class="input" id="stkper-${s.id}" type="number" inputmode="decimal" step="0.1" min="0.1" max="10" aria-label="${s.product} 1PLT당 톤" value="${s.perPlt || ""}"> 톤 <button class="btn btn-sm" onclick="saveStockPer(${idArg(s.id)})">저장</button>${s.perPlt ? "" : " ⚠ 넣어야 부족한지 계산합니다"}</span>` : ""}
-        <button class="btn btn-sm" onclick="editStock(${idArg(s.id)})">고치기</button><button class="btn btn-sm" onclick="hideStock(${idArg(s.id)})">빼기</button></div>`).join("") : `<div class="muted">넣은 재고가 없습니다.</div>`;
+        <button class="btn btn-sm" onclick="editStock(${idArg(s.id)})">고치기</button><button class="btn btn-sm" onclick="hideStock(${idArg(s.id)})">빼기</button></div>`;
+      const facs = [...new Set(stocks.map(s => s.factory))].sort((x, y) => (x ? 0 : 1) - (y ? 0 : 1) || x.localeCompare(y, "ko"));
+      const opened = new Set([...el.querySelectorAll("details[open]")].map(d => d.dataset.fac));   // 새로 그려도 펼친 것은 그대로
+      el.innerHTML = facs.map(f => {   // v1.71 공장별로 묶고 장부의 0톤 제품은 접어 둠
+        const all = stocks.filter(s => s.factory === f), zero = all.filter(s => s.fromBook && s.tons === 0), main = all.filter(s => !zero.includes(s));
+        return `<div class="stock-fac">🏭 ${f ? f + " 공장" : "공장 상관없음"} <span class="muted">${main.length}개</span></div>${main.map(row).join("")}${zero.length ? `<details class="stock-zero" data-fac="${f}"${opened.has(f) ? " open" : ""}><summary>재고 0톤 ${zero.length}개 보기</summary>${zero.map(row).join("")}</details>` : ""}`;
+      }).join("") || `<div class="muted">넣은 재고가 없습니다.</div>`;
       const f = document.getElementById("stk-factory"); const cur = f.value;
       f.innerHTML = ""; f.add(new Option("공장 상관없음", ""));
       (orgData.factories || []).forEach(x => f.add(new Option(x.rawName + " 공장", x.rawName)));
