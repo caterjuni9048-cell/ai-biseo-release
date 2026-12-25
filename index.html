@@ -1208,6 +1208,11 @@
     /* v1.49 비서와 통화 */
     .talk-open { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; margin-bottom: 14px; border: 0; border-radius: 18px; background: linear-gradient(135deg, #3b82f6, #1d4ed8); color: #fff; font-size: 18px; font-weight: 800; cursor: pointer; box-shadow: 0 6px 16px rgba(29,78,216,.28); }
     body:not(.cloud) .talk-open { display: none; }
+    .dg-card { padding: 16px; } .dg-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; } .dg-top b { font-size: 18px; flex: 1; min-width: 150px; }
+    .dg-tabs { display: flex; gap: 6px; } .dg-tabs button { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 15px; font-weight: 700; cursor: pointer; } .dg-tabs button.on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+    .dg-greet { font-size: 17px; line-height: 1.6; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; } .dg-sec { margin-top: 16px; } .dg-sec h4 { margin: 0 0 8px; font-size: 17px; color: #1d4ed8; }
+    .dg-it { padding: 8px 0 8px 12px; border-left: 3px solid #bfdbfe; margin-bottom: 8px; font-size: 16px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; } .dg-it > b { display: block; } .dg-it button { margin-top: 6px; }
+    .dg-close { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: #eff6ff; color: #1e293b; font-size: 16px; font-weight: 700; line-height: 1.5; word-break: keep-all; } .dg-foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; } .dg-foot .muted { flex: 1; min-width: 120px; font-size: 13px; }
     .talk-ov { display: none; }
     .talk-ov.open { display: flex; flex-direction: column; align-items: center; position: fixed; inset: 0; z-index: 2900; padding: max(28px, env(safe-area-inset-top)) 18px max(22px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, #dbeafe 0%, #eff6ff 45%, #ffffff 100%); color: #1e293b; }
     .talk-min { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; min-height: 44px; border: 0; border-radius: 22px; padding: 0 16px; background: rgba(255,255,255,.85); font-size: 15px; font-weight: 700; color: #334155; cursor: pointer; }
@@ -1314,6 +1319,7 @@
           <div class="mini-status"><span class="dot-old" data-src="sms">●문자</span> <span class="dot-old" data-src="kakao">●카톡</span> <span class="dot-old" data-src="call">●통화</span></div>
         </div>
         <button class="talk-open" id="home-talk-btn" onclick="Talk.start(false)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>비서와 통화하며 보고받기</button>
+        <div class="card dg-card" id="home-digest" style="display:none;"></div>
         <div class="tile-grid">
           <button class="tile" onclick="switchScreen('work')"><img src="icons/A_approve.png" alt=""><span class="tile-label">승인 대기</span><span class="tile-sub" id="home-pending">0건</span></button>
           <button class="tile" onclick="switchScreen('work')"><img src="icons/A_work.png" alt=""><span class="tile-label">오늘 업무</span><span class="tile-sub" id="home-today">0/0</span></button>
@@ -1585,13 +1591,15 @@
         </div>
 
         <div class="card cloud-only block" id="brief-card">
-          <div class="card-title">🌅 아침 브리핑 (휴대폰 알림)</div>
+          <div class="card-title">🌅 아침·낮 정리 (휴대폰 알림)</div>
           <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="brief-on" checked /> 아침 브리핑 받기</label>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <span>시간</span>
             <select id="brief-time" class="input" style="width:auto;"></select>
           </div>
           <div id="brief-days" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
+          <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin:12px 0 8px;"><input type="checkbox" id="noon-on" checked /> 낮 정리 받기(오전에 새로 들어온 것·바뀐 것)</label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><span>시간</span><select id="noon-time" class="input" style="width:auto;"></select></div>
           <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="saveBrief()">브리핑 설정 저장</button></div>
           <div class="muted" style="font-size:14px;margin-top:6px;">휴대폰 반영은 최대 1시간 걸립니다(수집 앱에서 [지금 보내기]를 누르면 바로).</div>
         </div>
@@ -1666,7 +1674,7 @@
             <select id="eve-time" class="input" style="width:auto;"></select>
             <button class="btn btn-sm btn-primary" onclick="saveEve()">시각 저장</button>
           </div>
-          <div class="muted" style="font-size:14px;margin-top:6px;">매일(주말 포함) 이 시각에 오늘 하루 연락을 거래처별로 정리해 알려 줍니다. 끌 수 없습니다. 알림을 누르면 [📝 하루 요약]이 열립니다. 휴대폰 반영은 최대 1시간 걸립니다.</div>
+          <div class="muted" style="font-size:14px;margin-top:6px;">매일(주말 포함) 이 시각에 오늘 끝낸 일, 오후에 바뀐 것, 다음 일정 준비를 정리해 알려 줍니다. 끌 수 없습니다. 거래처별 요약은 업무 탭 타임라인의 [📝 하루 요약]에 있습니다. 휴대폰 반영은 최대 1시간 걸립니다.</div>
         </div>
 
         <div class="card cloud-only block" id="voice-card">
@@ -4897,7 +4905,47 @@
       document.getElementById("home-merged-list").innerHTML = merged.length
         ? merged.slice(0, 2).map(m => homeRow(`<div class="muted">${m.title}</div><strong>${m.finalText}</strong>`)).join("")
         : `<div class="muted">통합된 건 없음</div>`;
+      loadDigest(); if (dgRows.length) renderDigest();
     }
+    // ---- v1.67 아침·낮·저녁 정리: 서버가 만들어 둔 것을 보여 줌. 시각이 지났는데 없으면 한 번 만들게 함 ----
+    const DG_NAME = { am: "🌅 아침 정리", noon: "☀️ 낮 정리", eve: "🌙 저녁 정리" }, DG_ORD = { am: 0, noon: 1, eve: 2 };
+    let dgRows = [], dgPick = "", dgOpen = false, dgBusy = false, dgRead = false, dgAt = 0, dgTry = 0, dgLink = location.hash === "#digest";
+    async function loadDigest(again) {
+      if (!CLOUD() || !Store.user || dgBusy) return;
+      if (!again && Date.now() - dgAt < 60000) { if (dgRead) dgDue(); return; }
+      dgAt = Date.now();
+      try { dgRows = await Store.digests(); } catch (e) { return; }
+      dgRead = true; renderDigest(); dgDue();
+    }
+    function dgDue() {   // 설정은 저장해 둔 옛것이 먼저 올 수 있어 화면을 그릴 때마다 다시 봄
+      const due = Store.digestDue(); if (!due || dgBusy || dgRows.some(x => x.day === todayStr() && x.slot === due) || Date.now() - dgTry < 300000) return;
+      dgTry = Date.now(); makeDigest(due, false, true);
+    }
+    async function makeDigest(slot, force, quiet) {
+      if (dgBusy) return; dgBusy = true; if (!quiet) renderDigest(); let wait = false;
+      try { const x = await Store.makeDigest(slot, force); if (x) { dgRows = [x, ...dgRows.filter(y => y.day !== x.day || y.slot !== x.slot)]; if (!quiet) dgPick = slot; if (!quiet) showToast("정리를 새로 만들었습니다"); } else wait = true; }
+      catch (e) { if (!quiet) showToast(e.message || "정리를 만들지 못했습니다"); }
+      finally { dgBusy = false; renderDigest(); }
+      if (wait) setTimeout(() => loadDigest(true), 25000);
+    }
+    function renderDigest() {
+      const box = document.getElementById("home-digest"); if (!box) return;
+      const today = todayStr(), rows = [...dgRows].sort((a, b) => a.day === b.day ? DG_ORD[b.slot] - DG_ORD[a.slot] : a.day < b.day ? 1 : -1), mine = rows.filter(x => x.day === today), list = mine.length ? mine : rows.slice(0, 1);
+      const x = list.find(y => y.slot === dgPick) || list[0]; box.style.display = x ? "" : "none"; if (!x) return;
+      const b = x.body, t = new Date(x.made_at), hm = `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`, e = s => noBr(escText(s));
+      const secs = b.sections.map((s, i) => `<div class="dg-sec"><h4>${i + 1}. ${e(s.title)}</h4>${s.items.map(it => `<div class="dg-it"><b>${e(it.title)}</b>${it.lines.map(l => `<div>${e(l)}</div>`).join("")}${(it.tasks || []).filter(id => approvedTasks.some(k => k.id === id)).slice(0, 1).map(id => `<button class="btn btn-sm" type="button" data-dgtask="${escText(id)}">업무 보기</button>`).join("")}</div>`).join("")}</div>`).join("");
+      box.innerHTML = `<div class="dg-top"><b>${DG_NAME[x.slot]} · ${mdw(x.day)}</b>${list.length > 1 ? `<div class="dg-tabs">${[...list].reverse().map(y => `<button type="button" class="${y === x ? "on" : ""}" data-dgslot="${y.slot}">${{ am: "아침", noon: "낮", eve: "저녁" }[y.slot]}</button>`).join("")}</div>` : ""}</div>`
+        + `<div class="dg-greet">${e(b.greet)}</div>${dgOpen ? secs + (b.close ? `<div class="dg-close">${e(b.close)}</div>` : "") : ""}`
+        + `<div class="dg-foot"><button class="btn btn-sm btn-primary" type="button" data-dgopen="1">${dgOpen ? "접기" : `전체 보기 (${b.sections.length}가지)`}</button><span class="muted">${hm}에 정리${b.ai ? "" : " · AI가 안 되어 등록 업무로만 정리"}</span>${x.day === today ? `<button class="btn btn-sm" type="button" data-dgmake="1"${dgBusy ? " disabled" : ""}>${dgBusy ? "정리하는 중…" : "다시 정리"}</button>` : ""}</div>`;
+      box.querySelectorAll("[data-dgslot]").forEach(k => k.addEventListener("click", () => { dgPick = k.dataset.dgslot; dgOpen = true; renderDigest(); }));
+      box.querySelectorAll("[data-dgtask]").forEach(k => k.addEventListener("click", () => goTask(k.dataset.dgtask)));
+      box.querySelector("[data-dgopen]").addEventListener("click", () => { dgOpen = !dgOpen; renderDigest(); });
+      const mk = box.querySelector("[data-dgmake]"); if (mk) mk.addEventListener("click", () => makeDigest(x.slot, true));
+      if (dgLink) { dgLink = false; dgOpen = true; switchScreen("home"); renderDigest(); box.scrollIntoView({ block: "start" }); }
+    }
+    window.addEventListener("hashchange", () => { if (location.hash !== "#digest") return; if (linkFromPop()) return; dgLink = true; dgAt = 0; if (CLOUD()) loadDigest(true); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) loadDigest(); });
+    setInterval(() => { if (!document.hidden) loadDigest(); }, 300000);
     function homeQuickAsk() {
       const q = document.getElementById("home-quick").value.trim();
       if (!q) return;
@@ -5930,6 +5978,10 @@
     }
     function renderBrief(st) {
       initBriefForm();
+      const ns = document.getElementById("noon-time"), nt = st && /^1[0-4]:[0-5][05]$/.test(st.noon_time || "") ? st.noon_time : "11:50";
+      if (!ns.options.length) for (let h = 10; h <= 14; h++) for (let m = 0; m < 60; m += 10) { const v = `${h}:${String(m).padStart(2, "0")}`; ns.add(new Option(v, v)); }
+      if (![...ns.options].some(o => o.value === nt)) ns.add(new Option(nt, nt));
+      ns.value = nt; document.getElementById("noon-on").checked = !st || st.noon_on !== false;
       const on = !st || st.brief_on !== false;
       const time = st && st.brief_time ? st.brief_time : "07:30";
       const days = st && Array.isArray(st.brief_days) ? st.brief_days : [1, 2, 3, 4, 5, 6];
@@ -5941,7 +5993,7 @@
     }
     async function saveBrief() {
       const days = [...document.querySelectorAll("[data-bday]")].filter(x => x.checked).map(x => Number(x.dataset.bday));
-      const patch = { brief_on: document.getElementById("brief-on").checked, brief_time: document.getElementById("brief-time").value, brief_days: days };
+      const patch = { brief_on: document.getElementById("brief-on").checked, brief_time: document.getElementById("brief-time").value, brief_days: days, noon_on: document.getElementById("noon-on").checked, noon_time: document.getElementById("noon-time").value };
       if (patch.brief_on && !days.length) { showToast("요일을 하나 이상 고르세요 (끄려면 '아침 브리핑 받기'를 끄세요)"); return; }
       if (!days.length) delete patch.brief_days;   // 끌 때 요일을 다 지웠으면 이전 요일은 그대로 둠
       try { await Store.saveSettingsChecked(patch); showToast(patch.brief_on ? `저장했습니다: ${days.map(d => DOW[d - 1]).join("·")} ${patch.brief_time}` : "아침 브리핑을 껐습니다"); }
@@ -6255,7 +6307,7 @@
     renderExcludes();
     renderHome();
     // v1.32.1 휴대폰 뒤로 가기: 창(배차 문자·고치기·종류·하루 요약 고치기)이 열려 있으면 창만 닫음, 앱은 안 나감
-    const MODAL_CLOSE = { "talk-ov": () => Talk.mini(true), "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "learn-modal": () => closeLearn(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
+    const MODAL_CLOSE = { "talk-ov": () => Talk.hangup(), "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "learn-modal": () => closeLearn(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
     let modalStack = [], modalPop = false, modalBack = false;
     const modalState = () => !!(history.state && history.state.biseo === "modal");
     function modalPush() {

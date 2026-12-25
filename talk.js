@@ -166,7 +166,11 @@ const Talk = (() => {
     if (ok) showToast(again.length ? "소리를 새로 열고 방금 말을 다시 틉니다. 그래도 안 들리면 폰 옆 음량 ▲를 눌러 주세요" : "소리를 새로 열었습니다. 안 들리면 폰 옆 음량 ▲를 눌러 주세요");
     else showToast("소리를 열지 못했습니다. 끊고 다시 걸어 주세요");
   }
-  const sndNote = s => `${s.ctx ? s.ctx.state : "없음"}, 멈춤 ${s.stalls}, 새로 엶 ${s.reopened || 0}, 안 들려요 ${s.helped || 0}, 소리 ${vol()}%`;
+  // v1.67 비서 말에 섞인 다른 나라 낱말(예: todavía)은 자막·기록에서 뺌. 조각으로 오므로 이어 붙인 글에서 봄. 업무 자료에 있는 영어 소문자 이름은 거의 없어 4글자부터
+  const ALIEN = /[A-Za-z]*[\u00C0-\u024F][A-Za-z\u00C0-\u024F]*|[\u0370-\u05FF\u0600-\u06FF\u0900-\u0DFF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF]+|(?<![A-Za-z0-9.@_-])[a-z]{4,}(?![A-Za-z0-9.@_-])/g;
+  const koOnly = l => l.who === "ai" ? l.text.replace(ALIEN, " ").replace(/\s+/g, " ").replace(/ ([,.?!])/g, "$1").trim() : l.text.trim();
+  const alien = s => [...new Set(s.lines.filter(l => l.who === "ai").flatMap(l => l.text.match(ALIEN) || []))].slice(0, 4).join("/");
+  const sndNote = s => `${alien(s) ? `다른 나라 말 ${alien(s).slice(0, 40)}, ` : ""}${s.ctx ? s.ctx.state : "없음"}, 멈춤 ${s.stalls}, 새로 엶 ${s.reopened || 0}, 안 들려요 ${s.helped || 0}, 소리 ${vol()}%`;
 
   // ---------- 연결 ----------
   function send(s, o) { if (s.ws && s.ws.readyState === 1) { s.ws.send(JSON.stringify(o)); return true; } return false; }
@@ -474,7 +478,7 @@ const Talk = (() => {
     newsTick(s);
   }
   async function lockScreen(s) { try { if (navigator.wakeLock && !s.over) { const w = await navigator.wakeLock.request("screen"); if (s.over) w.release(); else s.wake = w; } } catch (e) {} }
-  const WHY = { bye: "통화를 마쳤습니다", user: "통화를 마쳤습니다", idle: "2분 동안 말씀이 없어 끊었습니다", max: "한 번에 25분까지라 끊었습니다", cut: "연결이 끊겼습니다", quota: "오늘 무료 통화 한도를 다 썼습니다. 유료로 넘어가지 않습니다", offline: "인터넷 연결이 필요합니다", fail: "연결하지 못했습니다. 잠시 뒤 다시 걸어 주세요", mic: "마이크를 켤 수 없습니다", gesture: "아래 버튼을 한 번 눌러 주세요" };
+  const WHY = { left: "앱을 벗어나서 통화를 끊었습니다", bye: "통화를 마쳤습니다", user: "통화를 마쳤습니다", idle: "2분 동안 말씀이 없어 끊었습니다", max: "한 번에 25분까지라 끊었습니다", cut: "연결이 끊겼습니다", quota: "오늘 무료 통화 한도를 다 썼습니다. 유료로 넘어가지 않습니다", offline: "인터넷 연결이 필요합니다", fail: "연결하지 못했습니다. 잠시 뒤 다시 걸어 주세요", mic: "마이크를 켤 수 없습니다", gesture: "아래 버튼을 한 번 눌러 주세요" };
   function end(why, msg) {
     const s = S; if (!s || s.over) return;
     s.over = true; s.t1 = Date.now(); s.ready = false; clearInterval(s.timer); flushPlay(s); closeMic(s);
@@ -498,7 +502,7 @@ const Talk = (() => {
     if (!s.id || !s.lines.length) return; const now = Date.now();
     writeQ([...readQ().filter(x => x.id !== s.id), { id: s.id, uid: Store.user && Store.user.id, sec: secOf(s), at: now, live: fin ? 0 : now, lines: logLines(s.lines), saved: s.saved.slice(0, 30), snd: sndNote(s) }]);
   }
-  function logLines(ls) { const a = ls.map(l => ({ who: l.who, text: l.text.trim().slice(0, 500) })).filter(l => l.text); return a.length > 200 ? [...a.slice(0, 100), ...a.slice(-100)] : a; }
+  function logLines(ls) { const a = ls.map(l => ({ who: l.who, text: koOnly(l).slice(0, 500) })).filter(l => l.text); return a.length > 200 ? [...a.slice(0, 100), ...a.slice(-100)] : a; }
   let flushing = false;
   async function flushLogs() {
     if (flushing || !(window.Store && Store.user) || !navigator.onLine) return; flushing = true;
@@ -521,7 +525,7 @@ const Talk = (() => {
   }
   function paintLines() {
     const box = $("talk-lines"), s = S; if (!box || !s) return; box.textContent = "";
-    s.lines.slice(-12).forEach(l => { const d = document.createElement("div"); d.className = "talk-line " + l.who; d.textContent = l.text.trim(); if (d.textContent) box.appendChild(d); });
+    s.lines.slice(-12).forEach(l => { const d = document.createElement("div"); d.className = "talk-line " + l.who; d.textContent = koOnly(l); if (d.textContent) box.appendChild(d); });
     box.scrollTop = box.scrollHeight;
   }
   function paintCard() {
@@ -535,15 +539,12 @@ const Talk = (() => {
   }
 
   document.addEventListener("visibilitychange", async () => {
-    const s = S; if (document.hidden) dropWarm(); else if (!active()) { touchAt = Date.now(); setTimeout(warm, 300); }
+    const s = S; if (document.hidden) dropWarm(); else if (!active()) { flushLogs(); touchAt = Date.now(); setTimeout(warm, 300); }
     if (!active()) return;
-    if (document.hidden) { keep(s); return; }
-    if (s.ctx && s.ctx.state !== "running") { try { await s.ctx.resume(); } catch (e) {} }
-    const t = s.stream && s.stream.getAudioTracks()[0];
-    if (s.t0 && (!t || t.readyState === "ended")) { try { await openMic(s); } catch (e) { end("mic", e.message); return; } }
+    if (document.hidden) { end("left"); return; }   // v1.67 앱을 벗어나거나 화면이 꺼지면 바로 끊음(준 12/25)
     lockScreen(s);
   });
-  window.addEventListener("pagehide", () => { dropWarm(); if (active() && S.t0) keep(S, true); });
+  window.addEventListener("pagehide", () => { dropWarm(); if (active()) end("left"); });
   window.addEventListener("online", () => flushLogs());
 
   // ---------- 바로가기 #talk ----------
