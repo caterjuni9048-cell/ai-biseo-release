@@ -1013,6 +1013,11 @@
     .fac-sub { font-weight: 800; }
     .cat-group-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; margin: 14px 0 6px; padding: 6px 12px; border-radius: 14px;
       box-shadow: inset 0 -3px 0 rgba(0,0,0,.06), 0 3px 8px rgba(80,120,200,.12); }
+    .stk-per { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; } .stk-per .input { width: 74px; margin: 0; } .stk-per.need { color: #b45309; font-weight: 700; }
+    .spl-box { margin: 8px 0; } .spl-t { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+    .spl-row { padding: 8px 10px; margin-bottom: 8px; border-radius: 14px; background: rgba(148, 163, 184, .14); } .spl-row.off .spl-f, .spl-row.off textarea, .spl-row.off select { opacity: .45; }
+    .spl-on { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; min-height: 32px; } .spl-on input { width: 20px; height: 20px; } .spl-dup { font-size: 13px; font-weight: 700; color: #15803d; margin-left: 8px; }
+    .spl-f { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; } .spl-f .input { flex: 1 1 120px; min-width: 0; width: auto; margin: 0; box-sizing: border-box; } .spl-row > textarea, .spl-row > select { display: block; width: 100%; box-sizing: border-box; margin: 0; } .spl-row > textarea { resize: vertical; padding-top: 8px; } .spl-row > select { margin-top: 6px; }
     .ship-in { margin: 6px 0; padding: 8px 10px; border-radius: 12px; background: #fef3c7; color: #92400e; font-size: 14px; font-weight: 700; } .ship-in.ok { background: #dcfce7; color: #15803d; } .ship-in .btn { margin-left: 6px; }
     .cat-group-title.cat-출고 { background: #fee2e2; color: #b91c1c; }
     .cat-group-title.cat-생산 { background: #dbeafe; color: #1d4ed8; }
@@ -1664,7 +1669,7 @@
             <input class="input" id="stk-tons" type="number" min="0" max="100000" step="0.1" placeholder="재고 톤" />
           </div>
           <div class="btn-row"><button class="btn btn-sm btn-primary" id="stk-save" onclick="saveStock()">재고 저장</button><button class="btn btn-sm" id="stk-cancel" style="display:none;" onclick="cancelStockEdit()">고치기 취소</button></div>
-          <div class="muted" style="font-size:14px;margin-top:6px;">저장한 시각이 재고 기준입니다. 그다음 날부터 출고 업무(배차는 같은 짐이라 빼지 않음)의 톤을 빼고 생산 업무 톤을 더해, 앞으로 14일 안에 모자라면 "생산 필요 N톤"으로 알립니다. 재고를 새로 세면 다시 저장해 주세요. 재고를 안 넣은 제품은 기록·메시지를 보고 "확인 필요"로만 알립니다.</div>
+          <div class="muted" style="font-size:14px;margin-top:6px;">저장한 시각이 재고 기준입니다. 공장이 아침에 보내는 재고 글(제품 N PLT)은 저절로 들어오고, 그 글은 그날 출고부터 뺍니다. 직접 넣은 재고는 그다음 날부터 출고 업무(배차는 같은 짐이라 빼지 않음)의 톤을 빼고 생산 업무 톤을 더해, 앞으로 14일 안에 모자라면 "생산 필요 N톤"으로 알립니다. 재고를 새로 세면 다시 저장해 주세요. 재고를 안 넣은 제품은 기록·메시지를 보고 "확인 필요"로만 알립니다.</div>
         </div>
 
         <div class="card cloud-only block" id="eve-card">
@@ -1880,7 +1885,8 @@
       <label for="edit-date">날짜</label>
       <input type="date" id="edit-date" class="input" style="width:100%;" />
       <div id="edit-cat-row" style="display:none; margin-top:10px;"><label>종류</label> <span></span></div>
-      <div id="edit-time-row" style="display:none; margin-top:10px;"><label for="edit-time">📞 비서 전화 시각 (그 시각에 폰이 전화처럼 울림, 비우면 없음)</label> <input type="time" id="edit-time" class="input" step="60" /> <button type="button" class="btn btn-sm" onclick="document.getElementById('edit-time').value=''">지우기</button></div>
+      <div id="edit-time-row" style="display:none; margin-top:10px;"><label for="edit-time">📞 비서 전화 시각 (그 시각에 폰이 전화처럼 울림, 비우면 없음)</label> <input type="time" id="edit-time" class="input" step="60" /> <button type="button" class="btn btn-sm" onclick="document.getElementById('edit-time').value='';document.getElementById('edit-repeat').value=''">지우기</button>
+        <label for="edit-repeat" style="margin-top:8px;display:block">🔁 반복</label> <select id="edit-repeat" class="input"></select> <div class="muted" id="edit-repeat-note"></div></div>
       <div id="edit-det" style="display:none; margin-top:10px;">
         <div class="muted" style="font-size:14px;">업무 칸 (비워 두면 안 보임)</div>
         <div class="det-form">
@@ -2293,6 +2299,7 @@
         return;
       }
 
+      const keep = splitFocus();   // v1.69 건별 줄을 고치는 중에 다시 그려도 자리 유지
       let lastG = null;
       box.innerHTML = sortWork(pendingProposals, propGK).map(p => { const g = propGK(p).group; const head = g !== lastG ? groupTitle(g, pendingProposals.filter(x => propGK(x).group === g).length) : ""; lastG = g; return head + `
         <div class="proposal-item" id="pcard-${p.id}">
@@ -2302,7 +2309,7 @@
           </div>
           ${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}
           <div style="font-weight:800; font-size:17px;">${fmtSum(p.summary)}</div>
-          ${shipLinesHtml(p)}
+          ${splitRows(p) ? `<div class="spl-box" id="split-${p.id}">${splitHtml(p)}</div>` : shipLinesHtml(p)}
           ${facRowHtml(p)}
           <div id="pdet-${p.id}">${detailsHtml(propDetNoFac(p), p.vendor, facNeeded(p))}</div>
           <div class="muted">날짜: ${p.date || "없음"}${p.ai ? " · 정리: " + p.ai : ""}</div>
@@ -2310,7 +2317,7 @@
           ${p.target ? `<div class="change-box">
             <div><span class="change-label">기존 업무${p.target.direct ? " · 직접 등록" : ""}</span> ${p.target.date} · ${p.target.summary}${p.target.done ? " (완료됨)" : ""}</div>
             <div><span class="change-label new">바뀔 내용</span> ${p.date || p.target.date} · 위 요약대로</div>
-            <div class="muted">같은 일이 바뀐 것이면 [기존 업무 고치기], 다른 일이면 [새 업무로 추가]를 누르세요.${p.target.direct ? " 직접 등록한 업무는 날짜만 바뀌고, 적어 둔 내용은 그대로 두고 아래에 변경 내용이 붙습니다." : ""}</div>
+            ${splitRows(p) ? `<div class="muted">아래 줄에서 같은 일은 '기존 업무 고치기'를 고르세요.</div>` : `<div class="muted">같은 일이 바뀐 것이면 [기존 업무 고치기], 다른 일이면 [새 업무로 추가]를 누르세요.${p.target.direct ? " 직접 등록한 업무는 날짜만 바뀌고, 적어 둔 내용은 그대로 두고 아래에 변경 내용이 붙습니다." : ""}</div>`}
           </div>` : ""}
           ${p.sameDay && p.sameDay.length ? `<div class="same-day-warn">⚠ 같은 날 같은 거래처 업무: ${p.sameDay.map(t => `${t.vendor} · ${t.summary}${t.direct ? " (직접 등록)" : ""}`).join(" / ")}</div>` : ""}
           ${CLOUD() ? `<div class="cat-pick">종류 ${catPickSelect("pc-" + p.id, propCatShown(p), `setPropCat(${idArg(p.id)}, v)`)}</div>` : ""}
@@ -2329,6 +2336,7 @@
         </div>
       `; }).join("");
       reapplyLinkHi();   // v1.21
+      splitRefocus(keep);
     }
 
     function togglePendingBox() {
@@ -2385,7 +2393,12 @@
 
     function idArg(id) { return typeof id === "string" ? `'${id}'` : id; }
     // v1.5: 묶음에 등록된 업무가 있으면 [승인] 대신 [기존 업무 고치기]·[새 업무로 추가] (그냥 덮어쓰기 없음)
-    function approveButtons(p) {
+    function approveButtons(p, home) {
+      if (splitRows(p)) {   // v1.69 한 통화 여러 건: 건별 등록이 기본. 홈에서는 줄이 안 보이므로 카드로 감
+        if (home) return `<button class="btn btn-sm btn-primary" onclick="openSplitCard(${idArg(p.id)})">건별로 보고 등록</button>`;
+        return `<button class="btn btn-sm btn-primary" id="spgo-${p.id}" onclick="splitApprove(${idArg(p.id)})">${splitGoText(p)}</button>`
+          + `<button class="btn btn-sm" onclick="approveProposal(${idArg(p.id)}, 'new')">하나로 묶어 등록</button>`;
+      }
       if (p.target) return `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'update')">기존 업무 고치기</button>`
         + `<button class="btn btn-sm" onclick="approveProposal(${idArg(p.id)}, 'new')">새 업무로 추가</button>`;   // v1.34 같은 건 새로 추가(중복) 줄이기: 고치기만 굵게
       return `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'new')">승인</button>`;
@@ -2498,13 +2511,108 @@
       const BP = window.BiseoPerson, h = propHeadCat(p), main = BP ? BP.catShow(h) : (h || "종류 미정");
       return h === "배차" ? [main] : [...new Set([main, ...propLines(p).map(x => x.cat)])].filter((c, i, a) => a.length === 1 || c !== "기타").slice(0, 3);
     }
+    // ---- v1.69 한 통화의 여러 건 → 줄마다 종류·거래처·날짜·내용을 보고 따로 등록 ----
+    const splitPick = {};   // 카드 id → {sig, rows}. 다시 그려도 고친 값 유지
+    let splitBusy = false;
+    const mdKey = d => { const m = /^\d{4}-(\d\d)-(\d\d)/.exec(d || ""); return m ? `${+m[1]}/${+m[2]}` : ""; };
+    function shipHit(text, key) {   // 같은 날·같은 제품의 등록된 출고
+      return key ? approvedTasks.find(t => { const pr = prodTok((t.rawDetails || {}).product || t.rawContent); return t.status === "정상" && t.category === "출고" && pr && text.includes(pr) && mdKey(t.date) === key; }) : undefined;
+    }
+    // 건별 값이 없는 옛 카드: "① 출고: … (12/25) ② …"를 나눔. 거래처는 어느 줄 것인지 모르므로 출고 줄에만 넣음
+    function splitParse(p) {
+      const xs = String(p.rawSummary || "").split(/(?=[①-⑨])/).filter(x => /^[①-⑨]/.test(x)); if (xs.length < 2) return [];
+      const base = Date.parse((p.date || TODAY) + "T00:00:00Z"), KIND = { "출고": "출고", "생산": "생산", "원료 입고": "원료입고", "액상 입고": "액상입고", "지대 입고": "지대입고", "기타": "기타" };
+      return xs.map(x => {
+        let c = x.slice(1).trim(), category = null, date = "";
+        const k = /^(출고|생산|(?:원료|액상|지대) 입고|기타):\s*/.exec(c); if (k) { category = KIND[k[1]]; c = c.slice(k[0].length); }
+        const d = /\s*\((\d{1,2})\/(\d{1,2})\)\s*$/.exec(c) || null, m = d || /(?:^|[^\d])(\d{1,2})\/(\d{1,2})(?!\d)/.exec(c);
+        if (d) c = c.slice(0, d.index).trim();
+        if (m && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31) {   // 카드 날짜에 가장 가까운 해
+          const y = new Date(base).getUTCFullYear(), f = n => `${n}-${String(m[1]).padStart(2, "0")}-${String(m[2]).padStart(2, "0")}`;
+          date = [y - 1, y, y + 1].map(f).sort((a, b) => Math.abs(Date.parse(a + "T00:00:00Z") - base) - Math.abs(Date.parse(b + "T00:00:00Z") - base))[0];
+        }
+        return { content: c, category, vendor: category === "출고" && p.raw && p.raw.vendor !== "미확인" ? p.raw.vendor : "", date, head: "", details: {}, task: null };
+      }).filter(x => x.content);
+    }
+    function splitRows(p) {
+      if (!p || !CLOUD() || (p.carIds && p.carIds.length)) return null;
+      const sig = p.rawSummary + "|" + (p.items || []).length, cur = splitPick[p.id];
+      if (cur && cur.sig === sig) { cur.rows.forEach(splitDup); return cur.rows; }
+      const xs = p.items && p.items.length > 1 ? p.items : splitParse(p); if (xs.length < 2) return null;
+      const rows = xs.map(x => {
+        return splitDup({ ...x, category: x.category || "자동", vendor: x.vendor === "미확인" ? "" : x.vendor || "", date: x.date || "", on: !/^(보류|취소)/.test(x.content), act: x.task ? "update" : "new", dup: "" });
+      });
+      splitPick[p.id] = { sig, rows };
+      return rows;
+    }
+    // 같은 날·같은 제품의 출고가 이미 있으면 표시하고 체크를 끔(그 뒤 준이 다시 켜면 그대로 둠)
+    function splitDup(x) {
+      const hit = x.category === "출고" && x.act === "new" ? shipHit(`${(x.details || {}).product || ""} ${x.content}`, mdKey(x.date)) : null;
+      const dup = hit ? `${mdKey(hit.date)} ${prodTok((hit.rawDetails || {}).product || hit.rawContent)}` : "";
+      if (dup && !x.dup && !x.touched) x.on = false;
+      x.dup = dup; return x;
+    }
+    function splitTargets(p, x) {   // 이 줄로 고칠 수 있는 기존 업무
+      const out = [], t = x.task && approvedTasks.find(y => y.id === x.task);
+      if (t) out.push(t);
+      if (p.target && (!t || p.target.id !== t.id)) { const q = approvedTasks.find(y => y.id === p.target.id); if (q) out.push(q); }
+      return out;
+    }
+    function openSplitCard(id) { linkPending = "#p=" + id; handleLink(); }   // 홈 → 업무 탭의 그 카드
+    function splitGoText(p) { const n = (splitRows(p) || []).filter(x => x.on).length; return n ? `${n}건 따로 등록` : "등록할 줄을 고르세요"; }
+    function splitHtml(p) {
+      const id = idArg(p.id);
+      return `<div class="spl-t">한 통화에 ${splitRows(p).length}건입니다. 넣을 줄만 체크하고, 틀린 칸은 고쳐서 등록하세요.</div>` + splitRows(p).map((x, i) => {
+        const ts = splitTargets(p, x), k = `sp-${p.id}-${i}`;
+        return `<div class="spl-row${x.on ? "" : " off"}">
+          <label class="spl-on"><input type="checkbox" id="${k}-on"${x.on ? " checked" : ""} onchange="splitSet(${id}, ${i}, 'on', this.checked)"> ${"①②③④⑤⑥⑦⑧⑨"[i]}</label>
+          ${x.dup ? `<span class="spl-dup">이미 등록됨: ${escText(x.dup)}</span>` : ""}
+          <div class="spl-f">${catSelectHtml(`id="${k}-cat"`, x.category, true, `splitSet(${id}, ${i}, 'category', v)`)}
+            <input class="input" id="${k}-v" aria-label="거래처" placeholder="거래처 미확인" maxlength="100" value="${escText(x.vendor)}" oninput="splitSet(${id}, ${i}, 'vendor', this.value)">
+            <input class="input" type="date" id="${k}-d" aria-label="날짜" value="${escText(x.date)}" onchange="splitSet(${id}, ${i}, 'date', this.value)"></div>
+          <textarea class="input" id="${k}-c" aria-label="내용" rows="${Math.min(6, Math.max(2, Math.ceil(x.content.length / 24)))}" maxlength="2000" oninput="splitSet(${id}, ${i}, 'content', this.value)">${escText(x.content)}</textarea>
+          ${ts.length ? `<select class="input" id="${k}-a" aria-label="등록 방식" onchange="splitSet(${id}, ${i}, 'act', this.value)"><option value="new">새 업무로 추가</option>${ts.map(t => `<option value="${escText(t.id)}"${x.act === "update" && x.task === t.id ? " selected" : ""}>기존 업무 고치기: ${escText(mdKey(t.date) + " " + String(t.rawContent || "").slice(0, 30))}</option>`).join("")}</select>` : ""}
+        </div>`;
+      }).join("");
+    }
+    function splitSet(id, i, k, v) {
+      const p = pendingProposals.find(x => x.id === id), x = p && (splitRows(p) || [])[i]; if (!x) return;
+      if (k === "act") { x.act = v === "new" ? "new" : "update"; if (v !== "new") x.task = v; } else x[k] = v;
+      if (k === "on") x.touched = true;
+      const el = document.getElementById(`sp-${id}-${i}-on`), row = el && el.closest(".spl-row"); if (row) row.classList.toggle("off", !x.on);
+      const b = document.getElementById("spgo-" + id); if (b) b.textContent = splitGoText(p);
+    }
+    function splitFocus() {
+      const a = document.activeElement; if (!a || !/^sp-/.test(a.id || "")) return null;
+      let s = null, e = null; try { s = a.selectionStart; e = a.selectionEnd; } catch (x) {}
+      return { id: a.id, s, e };
+    }
+    function splitRefocus(k) {
+      const a = k && document.getElementById(k.id); if (!a) return;
+      a.focus({ preventScroll: true }); try { if (k.s !== null) a.setSelectionRange(k.s, k.e); } catch (x) {}
+    }
+    async function splitApprove(id) {
+      const p = pendingProposals.find(x => x.id === id), rows = (splitRows(p) || []).map((x, i) => ({ ...x, i })).filter(x => x.on);
+      if (!p || splitBusy) return;
+      if (!rows.length) { showToast("등록할 줄을 1개 이상 체크하세요"); return; }
+      const bad = rows.find(x => !x.content.trim() || !x.date);
+      if (bad) { showToast(`${"①②③④⑤⑥⑦⑧⑨"[bad.i]} 줄의 ${bad.content.trim() ? "날짜를" : "내용을"} 넣어 주세요`); const e = document.getElementById(`sp-${id}-${bad.i}-${bad.content.trim() ? "d" : "c"}`); if (e) e.focus(); return; }
+      splitBusy = true; const b = document.getElementById("spgo-" + id); if (b) { b.disabled = true; b.textContent = "등록하는 중…"; }
+      try {
+        const ids = await Store.splitProposal(id, rows.map(x => ({ act: x.act, task: x.act === "update" ? x.task : null, vendor: x.vendor.trim(), content: x.content.trim(), date: x.date,
+          category: x.category === "자동" ? null : x.category, head: x.head || null, details: x.details || {} })));
+        delete splitPick[id];
+        showToast(`${ids.length}건을 따로 등록했습니다`);
+        (async () => { for (let i = 0; i < ids.length; i++) if (rows[i].act === "new" && !hasDetails(rows[i].details)) await autoFillDetails(ids[i]); })();   // 칸 없는 업무는 뒤에서 칸 나누기
+      } catch (e) { if (b) { b.disabled = false; b.textContent = splitGoText(p); } }
+      splitBusy = false;
+    }
     // v1.61 중심이 출고가 아닌 카드에 낀 출고 줄: 이미 등록된 출고인지 찾아 알려 줌(빠뜨리지 않게)
     function shipLinesHtml(p) {
       if (["출고", "배차"].includes(propHeadCat(p))) return "";
       return propLines(p).filter(x => x.cat === "출고" && !/(보류|취소)(?!\s*(해제|아님|없|안))/.test(x.text)).map(x => {
         const md = /(\d{1,2})\/(\d{1,2})/.exec(x.text), key = md ? `${+md[1]}/${+md[2]}` : "";
-        const mdOf = d => { const m = /^\d{4}-(\d\d)-(\d\d)/.exec(d || ""); return m ? `${+m[1]}/${+m[2]}` : ""; };
-        const hit = key && approvedTasks.find(t => { const pr = prodTok((t.rawDetails || {}).product || t.rawContent); return t.status === "정상" && t.category === "출고" && pr && x.text.includes(pr) && mdOf(t.date) === key; });
+        const hit = shipHit(x.text, key);
         return hit ? `<div class="ship-in ok">🚚 ${x.n} 출고는 이미 등록된 업무가 있습니다: ${escText(key)} ${escText(prodTok((hit.rawDetails || {}).product || hit.rawContent))}</div>`
           : `<div class="ship-in">🚚 ${x.n} 출고는 등록된 출고 업무에서 못 찾았습니다. <button class="btn btn-sm" onclick="shipLineAsk(${idArg(p.id)}, '${x.n}')">출고로 따로 등록</button></div>`;
       }).join("");
@@ -2705,8 +2813,9 @@
     function openEditTask(id) {
       const t = approvedTasks.find(item => item.id === id);
       if (!t || !CLOUD()) return;
-      editContext = { mode: "task", id, before: { date: t.date, vendor: t.rawVendor || "", content: t.rawContent || "", category: t.rawCategory || t.category || "기타", details: t.rawDetails || {}, time: t.time || "", head: t.headSaved || {} } };
+      editContext = { mode: "task", id, before: { date: t.date, vendor: t.rawVendor || "", content: t.rawContent || "", category: t.rawCategory || t.category || "기타", details: t.rawDetails || {}, time: t.time || "", repeat: t.repeatDays || [], head: t.headSaved || {} } };
       document.getElementById("edit-time").value = t.time || "";   // v1.27 알림 시각
+      fillRepeat(t);   // v1.69
       document.getElementById("edit-time-row").style.display = t.status === "취소됨" ? "none" : "";
       fillDetForm(t.rawDetails || {});
       document.getElementById("edit-title").textContent = "업무 수정";
@@ -2762,11 +2871,13 @@
           const b = ctx.before, det = readDetForm();
           const te = document.getElementById("edit-time"), tm = te && document.getElementById("edit-time-row").style.display !== "none" ? (te.value || "").slice(0, 5) : b.time;
           const sameBody = d === b.date && v === b.vendor.trim() && s === b.content.trim() && (cat || b.category) === b.category && sameDet(det, b.details);
-          if (sameBody && tm === b.time && head === undefined) { closeEditModal(); showToast("바뀐 내용이 없습니다"); return; }
+          const rs = tm ? document.getElementById("edit-repeat").value : "", rb = (b.repeat || []).join(","), days = x => x ? x.split(",").map(Number) : [];   // v1.69 반복
+          if (sameBody && tm === b.time && rs === rb && head === undefined) { closeEditModal(); showToast("바뀐 내용이 없습니다"); return; }
           try {
             if (!sameBody) await Store.editTaskFull(ctx.id, d, v, s, cat, det);   // v1.12 내용·칸 한 번에
             if (head !== undefined) await Store.setTaskHead(ctx.id, head, "준");   // v1.68 직접 쓴 머리말
             if (tm !== b.time) await Store.setTaskTime(ctx.id, tm);   // v1.27 알림 시각
+            if (tm && rs !== rb) await Store.setTaskRepeat(ctx.id, days(rs));   // 시각을 지우면 반복은 서버가 끔
             closeEditModal();
             // v1.39 회사를 고쳤고 인수자가 있으면 인수자 → 회사 기억(다음에 회사 없이 온 주문 채우기)
             let co = null;
@@ -2775,8 +2886,8 @@
               const prev = (coPeople.find(x => x.name === pn) || {}).company || "";
               if (prev !== coNew) { try { coPeople = await Store.setCoPerson(pn, coNew) || coPeople; co = { pn, prev }; } catch (e) {} }
             }
-            const msg = (sameBody && tm === b.time ? "업무를 고쳤습니다" : sameBody ? (tm ? `비서 전화를 ${tm}로 맞췄습니다` : "비서 전화 예약을 지웠습니다") : "업무를 고쳤습니다") + (co ? ` · 인수자 ${co.pn} = ${coNew} 기억함` : "");
-            showToast(msg, { label: "되돌리기", ms: 5000, run: async () => { try { if (!sameBody) await Store.editTaskFull(ctx.id, b.date, b.vendor, b.content, b.category, b.details); if (head !== undefined || !sameBody) await Store.setTaskHead(ctx.id, b.head.head, b.head.by); if (tm !== b.time) await Store.setTaskTime(ctx.id, b.time); if (co) coPeople = await Store.setCoPerson(co.pn, co.prev) || coPeople; showToast("되돌렸습니다"); } catch (e) {} } });
+            const msg = (sameBody && tm === b.time && rs === rb ? "업무를 고쳤습니다" : sameBody ? (tm ? `비서 전화를 ${tm}${rs ? " " + repeatText(days(rs)) : ""}로 맞췄습니다` : "비서 전화 예약을 지웠습니다") : "업무를 고쳤습니다") + (co ? ` · 인수자 ${co.pn} = ${coNew} 기억함` : "");
+            showToast(msg, { label: "되돌리기", ms: 5000, run: async () => { try { if (!sameBody) await Store.editTaskFull(ctx.id, b.date, b.vendor, b.content, b.category, b.details); if (head !== undefined || !sameBody) await Store.setTaskHead(ctx.id, b.head.head, b.head.by); if (tm !== b.time) await Store.setTaskTime(ctx.id, b.time); if (b.time && rs !== rb) await Store.setTaskRepeat(ctx.id, b.repeat || []); if (co) coPeople = await Store.setCoPerson(co.pn, co.prev) || coPeople; showToast("되돌렸습니다"); } catch (e) {} } });
           } catch (e) {}
           return;
         }
@@ -3806,13 +3917,27 @@
       const w = []; if (callPerm.fsi === false) w.push("전체 화면 알림 꺼짐"); if (callPerm.exact === false) w.push("정확한 알람 꺼짐"); if (callPerm.notif === false) w.push("알림 권한 꺼짐");
       return w.join(", ");
     }
+    // v1.69 비서 전화 반복(1=월 … 7=일)
+    function repeatText(ds) {
+      const W = "월화수목금토일", a = [...(ds || [])].sort(); if (!a.length) return "";
+      if (a.length === 7) return "매일";
+      return a.length >= 3 && a[a.length - 1] - a[0] === a.length - 1 ? `매주 ${W[a[0] - 1]}~${W[a[a.length - 1] - 1]}` : `매주 ${a.map(d => W[d - 1]).join("·")}`;
+    }
+    const NO_REPEAT = ["출고", "배차", "생산", "원료입고", "액상입고", "지대입고"];   // 날짜가 그 일의 날이라 반복으로 옮기지 않음
+    function fillRepeat(t) {
+      const el = document.getElementById("edit-repeat"), cur = (t.repeatDays || []).join(","), wd = (new Date((t.date || TODAY) + "T00:00:00Z").getUTCDay() || 7);
+      const os = [["", "반복 없음"], ["1,2,3,4,5,6,7", "매일"], ["1,2,3,4,5", "매주 월~금"], ["1,2,3,4,5,6", "매주 월~토"], ["6,7", "매주 토·일"], [String(wd), `매주 ${"월화수목금토일"[wd - 1]}요일`]];
+      if (cur && !os.some(o => o[0] === cur)) os.push([cur, repeatText(t.repeatDays)]);
+      el.innerHTML = os.map(o => `<option value="${o[0]}">${o[1]}</option>`).join(""); el.value = cur;
+      const no = NO_REPEAT.includes(t.category); el.disabled = no; document.getElementById("edit-repeat-note").textContent = no ? "출고·생산·입고 업무는 반복할 수 없습니다" : "반복하면 전화가 끝난 뒤 다음 날짜로 옮겨 갑니다";
+    }
     function taskTimeChip(t) {
       if (!t.time) return "";
       const past = t.done || t.status === "취소됨" || t.date < TODAY;
       let st = CALL_STATE[t.callState] || "";
       if (!st && t.callState === "대기") st = t.callSeen ? "폰 예약됨" : "폰에 아직 안 감";
       const warn = !past && t.callState === "대기" ? callPermWarn() : "";
-      const label = `⏰ ${escText(t.time)}${st ? " · " + st : ""}${warn ? " ⚠" : ""}`;
+      const label = `⏰ ${escText(t.time)}${t.repeatDays && t.repeatDays.length ? " " + repeatText(t.repeatDays) : ""}${st ? " · " + st : ""}${warn ? " ⚠" : ""}`;
       return ` <button type="button" class="time-chip${past ? " past" : ""}${warn ? " warn" : ""}" id="ttime-${t.id}" title="${warn ? "폰: " + escText(warn) : "알림 시각"}" onclick="openEditTask(${idArg(t.id)})">${label}</button>`;
     }
     // ---- v1.28 내일 출고 점검 · 제품 재고 ----
@@ -3877,7 +4002,8 @@
     }
     function renderStocks() {
       const el = document.getElementById("stock-list"); if (!el) return;
-      el.innerHTML = stocks.length ? stocks.map(s => `<div class="stock-row"><b>${s.product}</b>${s.factory ? ` <span class="muted">(${s.factory})</span>` : ""} ${escText(String(s.tons))}톤${s.aliases.length ? ` <span class="muted">· 별칭 ${s.aliases.join(", ")}</span>` : ""} <span class="muted">· ${s.asOf ? s.asOf.date.slice(5).replace("-", "/") + " " + s.asOf.time : ""} 기준</span> ${stockStat(s)}
+      el.innerHTML = stocks.length ? stocks.map(s => `<div class="stock-row"><b>${s.product}</b>${s.factory ? ` <span class="muted">(${s.factory})</span>` : ""} ${s.plt !== null ? `${escText(String(s.plt))}PLT` : ""}${s.tons === null ? "" : (s.plt !== null ? " = " : "") + escText(String(s.tons)) + "톤"}${s.fromMsg ? ` <span class="muted">· 공장 재고 글</span>` : ""}${s.aliases.length ? ` <span class="muted">· 별칭 ${s.aliases.join(", ")}</span>` : ""} <span class="muted">· ${s.asOf ? s.asOf.date.slice(5).replace("-", "/") + " " + s.asOf.time : ""} 기준</span> ${stockStat(s)}
+        ${s.plt !== null ? `<span class="stk-per${s.perPlt ? "" : " need"}">1PLT당 <input class="input" id="stkper-${s.id}" type="number" inputmode="decimal" step="0.1" min="0.1" max="10" aria-label="${s.product} 1PLT당 톤" value="${s.perPlt || ""}"> 톤 <button class="btn btn-sm" onclick="saveStockPer(${idArg(s.id)})">저장</button>${s.perPlt ? "" : " ⚠ 넣어야 부족한지 계산합니다"}</span>` : ""}
         <button class="btn btn-sm" onclick="editStock(${idArg(s.id)})">고치기</button><button class="btn btn-sm" onclick="hideStock(${idArg(s.id)})">빼기</button></div>`).join("") : `<div class="muted">넣은 재고가 없습니다.</div>`;
       const f = document.getElementById("stk-factory"); const cur = f.value;
       f.innerHTML = ""; f.add(new Option("공장 상관없음", ""));
@@ -3888,9 +4014,14 @@
       const s = stocks.find(x => x.id === id); if (!s) return;
       stockEditId = id;
       document.getElementById("stk-product").value = s.rawProduct; document.getElementById("stk-aliases").value = s.rawAliases.join(", ");
-      document.getElementById("stk-factory").value = s.rawFactory; document.getElementById("stk-tons").value = String(s.tons);
+      document.getElementById("stk-factory").value = s.rawFactory; document.getElementById("stk-tons").value = s.tons === null ? "" : String(s.tons);
       document.getElementById("stk-save").textContent = "고친 재고 저장"; document.getElementById("stk-cancel").style.display = "";
       document.getElementById("stk-product").focus();
+    }
+    async function saveStockPer(id) {   // v1.69 공장 재고 글의 PLT → 톤
+      const v = Number((document.getElementById("stkper-" + id) || {}).value);
+      if (!v || v <= 0 || v > 10) { showToast("1PLT당 톤은 0보다 크고 10 이하로 넣어 주세요"); return; }
+      try { await Store.setStockPer(id, v); showToast(`1PLT당 ${v}톤으로 저장했습니다`); } catch (e) { /* rpc가 알림 */ }
     }
     function cancelStockEdit() {
       stockEditId = null; ["stk-product", "stk-aliases", "stk-tons"].forEach(i => document.getElementById(i).value = "");
@@ -4921,7 +5052,7 @@
       }
       document.getElementById("home-pending-list").innerHTML = pendingProposals.length
         ? sortWork(pendingProposals, propGK).slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong class="p-head">${propHead(p)}</strong>${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}<div>${fmtSum(p.summary)}</div><div class="muted">${p.date}</div></div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">${approveButtons(p)}<button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button></div></div>`).join("")
+            <div style="display:flex;gap:6px;flex-wrap:wrap">${approveButtons(p, true)}<button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button></div></div>`).join("")
         : `<div class="muted">승인 대기 없음</div>`;
       document.getElementById("home-today-list").innerHTML = todays.length
         ? sortWork(todays, taskGK).map(t => { const dl = taskDetailText(t); return homeRow(`${WG_ICON[taskGK(t).group]} <strong>${t.vendor}${coHd(t)}</strong> ${t.done ? "<s>" + fmtSum(t.summary) + "</s>" : fmtSum(t.summary)}${dl ? `<div class="home-det">${noBr(escText(dl))}</div>` : ""}${t.done ? "" : taskJobRow(t)}`, t.done ? "완료" : ""); }).join("")
@@ -6201,6 +6332,7 @@
       if (!r) { el.textContent = "백업 상태를 읽지 못했습니다."; return; }
       const d = (r.days || [])[0];
       el.textContent = (d ? `마지막 자동 백업: ${d.day.slice(5).replace("-", "/")} ${hm(d.made_at).split(" ")[1]} (업무 ${d.tasks}건 · 메시지 ${d.messages}건), 보관 중 ${r.days.length}일치` : "자동 백업: 아직 없음 (폰 수집 앱이 연결되면 하루 1번 만들어집니다)")
+        + ` · 폰에 저장: ${r.phone_at ? hm(r.phone_at) + " (다운로드/업무비서백업)" : "아직 없음 (수집 앱 1.32.0부터 하루 1번)"}`   // v1.69
         + ` · 파일로 받은 날: ${r.file_at ? hm(r.file_at) : "아직 없음"}`;
     }
     async function downloadBackup() {
