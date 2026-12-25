@@ -1017,6 +1017,9 @@
     .spl-box { margin: 8px 0; } .spl-t { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
     .spl-row { padding: 8px 10px; margin-bottom: 8px; border-radius: 14px; background: rgba(148, 163, 184, .14); } .spl-row.off .spl-f, .spl-row.off textarea, .spl-row.off select { opacity: .45; }
     .spl-on { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; min-height: 32px; } .spl-on input { width: 20px; height: 20px; } .spl-dup { font-size: 13px; font-weight: 700; color: #15803d; margin-left: 8px; }
+    .spl-h { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; } .spl-i { flex: 1 1 150px; min-width: 0; font-size: 14px; overflow-wrap: anywhere; } .spl-nod { color: #b45309; font-weight: 700; } .spl-e { margin-left: auto; }
+    .spl-c { font-weight: 800; font-size: 16px; line-height: 1.45; margin: 4px 0 2px; overflow-wrap: anywhere; } .spl-row.off .spl-c { opacity: .55; } .spl-h + .spl-dup { margin-left: 0; } .spl-u { font-size: 13px; }
+    .spl-ed { display: none; margin-top: 8px; } .spl-row.open .spl-ed { display: block; }
     .spl-f { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; } .spl-f .input { flex: 1 1 120px; min-width: 0; width: auto; margin: 0; box-sizing: border-box; } .spl-row > textarea, .spl-row > select { display: block; width: 100%; box-sizing: border-box; margin: 0; } .spl-row > textarea { resize: vertical; padding-top: 8px; } .spl-row > select { margin-top: 6px; }
     .ship-in { margin: 6px 0; padding: 8px 10px; border-radius: 12px; background: #fef3c7; color: #92400e; font-size: 14px; font-weight: 700; } .ship-in.ok { background: #dcfce7; color: #15803d; } .ship-in .btn { margin-left: 6px; }
     .cat-group-title.cat-출고 { background: #fee2e2; color: #b91c1c; }
@@ -2310,7 +2313,7 @@
             <span class="badge badge-type">${p.type}</span>
           </div>
           ${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}
-          <div style="font-weight:800; font-size:17px;">${fmtSum(p.summary)}</div>
+          ${splitRows(p) ? "" : `<div style="font-weight:800; font-size:17px;">${fmtSum(p.summary)}</div>`}
           ${splitRows(p) ? `<div class="spl-box" id="split-${p.id}">${splitHtml(p)}</div>` : shipLinesHtml(p)}
           ${facRowHtml(p)}
           <div id="pdet-${p.id}">${detailsHtml(propDetNoFac(p), p.vendor, facNeeded(p))}</div>
@@ -2542,7 +2545,10 @@
       if (cur && cur.sig === sig) { cur.rows.forEach(splitDup); return cur.rows; }
       const xs = p.items && p.items.length > 1 ? p.items : splitParse(p); if (xs.length < 2) return null;
       const rows = xs.map(x => {
-        return splitDup({ ...x, category: x.category || "자동", vendor: x.vendor === "미확인" ? "" : x.vendor || "", date: x.date || "", on: !/^(보류|취소)/.test(x.content), act: x.task ? "update" : "new", dup: "" });
+        const pre = /^(이미 등록됨|참고):\s*/.exec(x.content), content = pre ? x.content.slice(pre[0].length) : x.content;   // v1.72 서버 SAME_PRE·INFO_PRE: 보이기만 하고 체크는 끔
+        const t = pre && pre[1] === "이미 등록됨" && x.task ? approvedTasks.find(y => y.id === x.task) : null;
+        return splitDup({ ...x, content, category: x.category || "자동", vendor: x.vendor === "미확인" ? "" : x.vendor || "", date: x.date || "", on: !pre && !/^(보류|취소)/.test(content), act: x.task ? "update" : "new", dup: "",
+          note: !pre ? "" : pre[1] === "참고" ? "참고만" : "이미 등록됨" + (t ? `: ${mdKey(t.date)} ${String(t.rawContent || "").slice(0, 24)}` : ""), open: false });
       });
       splitPick[p.id] = { sig, rows };
       return rows;
@@ -2562,26 +2568,42 @@
     }
     function openSplitCard(id) { linkPending = "#p=" + id; handleLink(); }   // 홈 → 업무 탭의 그 카드
     function splitGoText(p) { const n = (splitRows(p) || []).filter(x => x.on).length; return n ? `${n}건 따로 등록` : "등록할 줄을 고르세요"; }
+    // v1.72 읽는 글이 먼저: 줄마다 종류·날짜·거래처와 내용만 보이고, 칸은 [고치기]를 눌러야 열림
+    function splitInfo(x) {
+      const cat = x.category === "자동" ? "종류 자동" : (window.BiseoPerson ? BiseoPerson.catShow(x.category) : x.category);
+      return `<b class="spl-cat">${escText(cat)}</b> ${x.date ? `<span>${escText(mdKey(x.date))}(${"일월화수목금토"[new Date(x.date + "T00:00:00Z").getUTCDay()]})</span>` : `<span class="spl-nod">날짜 없음</span>`} <span class="muted">${escText(x.vendor || "거래처 미확인")}</span>`;
+    }
     function splitHtml(p) {
       const id = idArg(p.id);
-      return `<div class="spl-t">한 통화에 ${splitRows(p).length}건입니다. 넣을 줄만 체크하고, 틀린 칸은 고쳐서 등록하세요.</div>` + splitRows(p).map((x, i) => {
+      return `<div class="spl-t">한 통화에 ${splitRows(p).length}건입니다. 등록할 줄만 체크하세요.</div>` + splitRows(p).map((x, i) => {
         const ts = splitTargets(p, x), k = `sp-${p.id}-${i}`;
-        return `<div class="spl-row${x.on ? "" : " off"}">
-          <label class="spl-on"><input type="checkbox" id="${k}-on"${x.on ? " checked" : ""} onchange="splitSet(${id}, ${i}, 'on', this.checked)"> ${"①②③④⑤⑥⑦⑧⑨"[i]}</label>
-          ${x.dup ? `<span class="spl-dup">이미 등록됨: ${escText(x.dup)}</span>` : ""}
-          <div class="spl-f">${catSelectHtml(`id="${k}-cat"`, x.category, true, `splitSet(${id}, ${i}, 'category', v)`)}
+        return `<div class="spl-row${x.on ? "" : " off"}${x.open ? " open" : ""}">
+          <div class="spl-h"><label class="spl-on"><input type="checkbox" id="${k}-on"${x.on ? " checked" : ""} onchange="splitSet(${id}, ${i}, 'on', this.checked)"> ${"①②③④⑤⑥⑦⑧⑨"[i]}</label>
+            <span class="spl-i" id="${k}-i">${splitInfo(x)}</span><button class="btn btn-sm spl-e" id="${k}-e" onclick="splitOpen(${id}, ${i})">${x.open ? "접기" : "고치기"}</button></div>
+          ${x.dup || x.note ? `<div class="spl-dup">${x.dup ? `이미 등록됨: ${escText(x.dup)}` : escText(x.note)}</div>` : ""}
+          <div class="spl-c" id="${k}-t">${escText(x.content)}</div>
+          ${x.act === "update" && !x.note && ts.length ? `<div class="spl-u muted" id="${k}-u">등록하면 기존 업무를 고칩니다: ${escText(mdKey((ts.find(t => t.id === x.task) || ts[0]).date) + " " + String((ts.find(t => t.id === x.task) || ts[0]).rawContent || "").slice(0, 30))}</div>` : ""}
+          <div class="spl-ed"><div class="spl-f">${catSelectHtml(`id="${k}-cat"`, x.category, true, `splitSet(${id}, ${i}, 'category', v)`)}
             <input class="input" id="${k}-v" aria-label="거래처" placeholder="거래처 미확인" maxlength="100" value="${escText(x.vendor)}" oninput="splitSet(${id}, ${i}, 'vendor', this.value)">
             <input class="input" type="date" id="${k}-d" aria-label="날짜" value="${escText(x.date)}" onchange="splitSet(${id}, ${i}, 'date', this.value)"></div>
           <textarea class="input" id="${k}-c" aria-label="내용" rows="${Math.min(6, Math.max(2, Math.ceil(x.content.length / 24)))}" maxlength="2000" oninput="splitSet(${id}, ${i}, 'content', this.value)">${escText(x.content)}</textarea>
-          ${ts.length ? `<select class="input" id="${k}-a" aria-label="등록 방식" onchange="splitSet(${id}, ${i}, 'act', this.value)"><option value="new">새 업무로 추가</option>${ts.map(t => `<option value="${escText(t.id)}"${x.act === "update" && x.task === t.id ? " selected" : ""}>기존 업무 고치기: ${escText(mdKey(t.date) + " " + String(t.rawContent || "").slice(0, 30))}</option>`).join("")}</select>` : ""}
+          ${ts.length ? `<select class="input" id="${k}-a" aria-label="등록 방식" onchange="splitSet(${id}, ${i}, 'act', this.value)"><option value="new">새 업무로 추가</option>${ts.map(t => `<option value="${escText(t.id)}"${x.act === "update" && x.task === t.id ? " selected" : ""}>기존 업무 고치기: ${escText(mdKey(t.date) + " " + String(t.rawContent || "").slice(0, 30))}</option>`).join("")}</select>` : ""}</div>
         </div>`;
       }).join("");
+    }
+    function splitOpen(id, i, on) {
+      const p = pendingProposals.find(x => x.id === id), x = p && (splitRows(p) || [])[i]; if (!x) return;
+      x.open = on === undefined ? !x.open : on;
+      const b = document.getElementById(`sp-${id}-${i}-e`), row = b && b.closest(".spl-row"); if (!row) return;
+      row.classList.toggle("open", x.open); b.textContent = x.open ? "접기" : "고치기";
     }
     function splitSet(id, i, k, v) {
       const p = pendingProposals.find(x => x.id === id), x = p && (splitRows(p) || [])[i]; if (!x) return;
       if (k === "act") { x.act = v === "new" ? "new" : "update"; if (v !== "new") x.task = v; } else x[k] = v;
       if (k === "on") x.touched = true;
       const el = document.getElementById(`sp-${id}-${i}-on`), row = el && el.closest(".spl-row"); if (row) row.classList.toggle("off", !x.on);
+      const inf = document.getElementById(`sp-${id}-${i}-i`), txt = document.getElementById(`sp-${id}-${i}-t`), up = document.getElementById(`sp-${id}-${i}-u`);
+      if (inf) inf.innerHTML = splitInfo(x); if (txt) txt.textContent = x.content; if (up && k === "act") up.style.display = x.act === "update" ? "" : "none";
       const b = document.getElementById("spgo-" + id); if (b) b.textContent = splitGoText(p);
     }
     function splitFocus() {
@@ -2598,7 +2620,7 @@
       if (!p || splitBusy) return;
       if (!rows.length) { showToast("등록할 줄을 1개 이상 체크하세요"); return; }
       const bad = rows.find(x => !x.content.trim() || !x.date);
-      if (bad) { showToast(`${"①②③④⑤⑥⑦⑧⑨"[bad.i]} 줄의 ${bad.content.trim() ? "날짜를" : "내용을"} 넣어 주세요`); const e = document.getElementById(`sp-${id}-${bad.i}-${bad.content.trim() ? "d" : "c"}`); if (e) e.focus(); return; }
+      if (bad) { showToast(`${"①②③④⑤⑥⑦⑧⑨"[bad.i]} 줄의 ${bad.content.trim() ? "날짜를" : "내용을"} 넣어 주세요`); splitOpen(id, bad.i, true); const e = document.getElementById(`sp-${id}-${bad.i}-${bad.content.trim() ? "d" : "c"}`); if (e) e.focus(); return; }
       splitBusy = true; const b = document.getElementById("spgo-" + id); if (b) { b.disabled = true; b.textContent = "등록하는 중…"; }
       try {
         const ids = await Store.splitProposal(id, rows.map(x => ({ act: x.act, task: x.act === "update" ? x.task : null, vendor: x.vendor.trim(), content: x.content.trim(), date: x.date,
