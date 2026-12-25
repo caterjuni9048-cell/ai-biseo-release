@@ -1060,7 +1060,7 @@
     out.stocks = (d.stocks || []).filter(x => x && typeof x.product === "string").map(x => ({
       id: x.id, product: esc(x.product), rawProduct: x.product, aliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string").map(esc),
       rawAliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string"), factory: x.factory ? esc(x.factory) : "", rawFactory: x.factory || "",
-      tons: x.tons === null || x.tons === undefined ? null : Number(x.tons), plt: x.plt === null || x.plt === undefined ? null : Number(x.plt), perPlt: x.per_plt ? Number(x.per_plt) : null, fromMsg: x.src === "문자",   // v1.69 공장 재고 글
+      tons: x.tons === null || x.tons === undefined ? null : Number(x.tons), plt: x.plt === null || x.plt === undefined ? null : Number(x.plt), perPlt: x.per_plt ? Number(x.per_plt) : null, fromMsg: x.src === "문자", fromBook: x.src === "장부", company: x.company ? esc(x.company) : "",   // v1.69 공장 재고 글
       asOf: x.as_of ? kst(x.as_of) : null }));
     out.dayChecks = (d.day_checks || []).filter(c => !(c && ((typeof c.slot === "string" && c.slot.startsWith("놓침")) || (c.production && c.production.kind === "지남")))).map(cleanDayCheck).filter(Boolean).slice(0, 5);   // v1.35 놓친 업무 전화 행은 점검 아님
     out.missCall = missCallCfg(d.settings && d.settings.miss_call);   // v1.35
@@ -1249,7 +1249,7 @@
         sb.from("devices").select("id,name,kind,blocked,last_seen").order("created_at", { ascending: false }).limit(50),
         sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200),
         sb.from("chat_messages").select("id,role,content,confirm,confirm_status,ai_provider,ai_fallback,created_at,drafts").is("hidden_at", null).order("created_at", { ascending: false }).limit(30),
-        sb.from("stocks").select("*").is("hidden_at", null).order("product").limit(30),   // v1.28 제품 재고
+        sb.from("stocks").select("*").is("hidden_at", null).order("product").limit(200),   // v1.28 제품 재고
         sb.from("day_checks").select("id,day,slot,run_state,warn,head,body,weather,production,call_state,made_at").order("made_at", { ascending: false }).limit(15),   // v1.28 출고 점검(v1.28.1 가장 최근 먼저)
         sb.from("task_msgs").select("id,kind,src,to_name,body,cars,client_key,sent_at").gte("sent_at", since45).order("sent_at", { ascending: false }).limit(500),   // v1.56 보낸 문자 기록
         sb.from("task_msg_links").select("msg_id,task_id,off_at,msg_at").gte("msg_at", since45).order("msg_at", { ascending: false }).limit(1000)
