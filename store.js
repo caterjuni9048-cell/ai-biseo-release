@@ -341,7 +341,7 @@
       PHONE_RE.lastIndex = aEnd; const ph2 = PHONE_RE.exec(text); PHONE_RE.lastIndex = 0;
       const nl2 = text.indexOf("\n", aEnd);
       const aStop = Math.min(nextP, ph2 && ph2.index < nextP ? ph2.index : nextP, nl2 >= 0 && !(ph2 && ph2.index < nextP) ? nl2 : nextP);
-      const name = carName(text.slice(aEnd, aStop), fWords);
+      const name = carName(text.slice(aEnd, aStop), fWords) || labelName(seg, fWords);
       // v1.33 대배차: 이 차 뒤 ~ 다음 차 앞에 '빠지/취소/안 되'가 있으면 이 차는 빠짐(다음 차가 하차지·날짜 이어받음)
       const cancel = i + 1 < plates.length && CANCEL_RE.test(text.slice(aEnd, nextP));
       const tn = CAR_TONS_RE.exec(rest);   // v1.33.1 이 차에 실을 톤(표시용, '25톤카고' 같은 차 크기 빼고)
@@ -410,6 +410,11 @@
   function carName(s, fWords) {
     const ws = joinName(s).match(/(?<![가-힣])[가-힣]{2,4}(?![가-힣])/g) || [];
     return ws.find(w => !NAME_STOP.test(w) && !/(구|군|시|동|읍|착|톤)$/.test(w) && !(fWords && fWords.has(w))) || "";
+  }
+  /** v1.69.1 "[차주정보] 홍길동 / 010…"처럼 이름이 차량번호 앞에 표시와 함께 적힌 모양(서버 dpLabelName과 같음) */
+  function labelName(s, fWords) {
+    const m = /(?:차주|기사)\s*(?:님|명|성함|이름|정보)*\s*(?:공유)?\s*[\]:：]\s*([가-힣][가-힣 ]{1,5}?)\s*(?=[\/,\n\d(]|$)/.exec(s);
+    return m ? carName(m[1], fWords) : "";
   }
   /** v1.33 차량번호 없는 글: 단골 기사 말(윤기사 등) → 차량 1대 / 배차 취소 말 + 구·동 → 취소. drivers = [{name, alias[], plate, phone}] */
   function textEvents(body, date, org, drivers) {
