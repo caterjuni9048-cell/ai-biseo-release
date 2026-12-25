@@ -1232,10 +1232,10 @@
     .talk-card { width: 100%; max-width: 560px; max-height: 38vh; overflow-y: auto; flex-shrink: 0; background: #fff; border: 2px solid #1d4ed8; border-radius: 16px; padding: 12px 14px; margin-bottom: 12px; box-sizing: border-box; }
     .talk-item { font-size: 17px; font-weight: 700; line-height: 1.5; margin-bottom: 8px; word-break: keep-all; overflow-wrap: anywhere; }
     .talk-card .btn { min-height: 48px; font-size: 17px; flex: 1; } .talk-card .talk-cand { width: 100%; margin-bottom: 8px; text-align: left; white-space: normal; }
-    .talk-btns { display: flex; gap: 34px; flex-shrink: 0; }
-    .talk-b { border: 0; background: none; color: #334155; font-size: 14px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 76px; cursor: pointer; }
+    .talk-btns { display: flex; gap: 14px; flex-shrink: 0; }
+    .talk-b { border: 0; background: none; color: #334155; font-size: 14px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 96px; cursor: pointer; }
     .talk-b i { width: 66px; height: 66px; border-radius: 50%; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-style: normal; color: #1e293b; }
-    .talk-b.on i { background: #1e293b; color: #fff; } .talk-b.end i { background: #dc2626; color: #fff; }
+    #talk-mute i { background: #16a34a; color: #fff; } #talk-mute.on i { background: #c2410c; color: #fff; } .talk-slash { display: none; } #talk-mute.on .talk-slash { display: inline; } .talk-b.end i { background: #dc2626; color: #fff; }
     .talk-endrow { display: none; width: 100%; max-width: 420px; flex-direction: column; gap: 10px; }
     .talk-endrow .btn { min-height: 52px; font-size: 17px; width: 100%; }
     .talk-ov.ended .talk-btns, .talk-ov.ended .talk-min { display: none; } .talk-ov.ended .talk-endrow { display: flex; }
@@ -1910,7 +1910,8 @@
     <div class="talk-lines" id="talk-lines"></div>
     <div class="talk-card" id="talk-card" style="display:none"></div>
     <div class="talk-btns" id="talk-btns">
-      <button class="talk-b" id="talk-mute" onclick="Talk.mute()"><i><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7M4 3l16 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></i><span id="talk-mute-t">음소거</span></button>
+      <button class="talk-b" id="talk-mute" onclick="Talk.mute()"><i><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><g class="talk-slash" fill="none" stroke-linecap="round"><path d="M4 3l16 18" stroke="#c2410c" stroke-width="5.5"/><path d="M4 3l16 18" stroke="#ffffff" stroke-width="2.2"/></g></svg></i><span id="talk-mute-t">내 마이크 켜짐</span></button>
+      <button class="talk-b" id="talk-loud" onclick="Talk.loud()"><i><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.2a8.2 8.2 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></i><span>소리가 안 들려요</span></button>
       <button class="talk-b end" id="talk-end" onclick="Talk.hangup()"><i style="transform:rotate(135deg)"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg></i><span>종료</span></button>
     </div>
     <div class="talk-endrow">
