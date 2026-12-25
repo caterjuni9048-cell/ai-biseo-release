@@ -990,6 +990,9 @@
       category: catOk(p.category) ? p.category : null,   // v1.7.1: AI가 정한 종류(없으면 null)
       tag: dispTag(p.tag, p.category),   // v1.7.2 항상 등록할 보낸 사람(배차)
       details: detEsc(p.details),   // v1.12 업무 칸
+      items: (Array.isArray(p.items) ? p.items : []).filter(x => x && typeof x.summary === "string" && x.summary.trim()).slice(0, 9).map(x => ({   // v1.69 한 통화의 건별 값(원래 글 → 화면에서 escape)
+        content: x.summary, category: catOk(x.category) ? x.category : null, vendor: typeof x.vendor === "string" ? x.vendor : "", date: day(x.date) || "", head: typeof x.head === "string" ? x.head : "",
+        details: detRaw(x.details), task: x.ref_task && taskById[x.ref_task] && taskById[x.ref_task].status === "정상" ? x.ref_task : null })),
       rawFactory: detRaw(p.details).factory || "",   // v1.25 승인 대기 출고 공장(비교·선택용 원래 값)
       rawDetails: detRaw(p.details), rawSummary: ct(p, "summary"),   // v1.26 공장 추천용(화면에 직접 안 씀)
       target: targetOf(p),
@@ -1024,6 +1027,7 @@
       details: detEsc(t.details), rawDetails: detRaw(t.details), detailsDone: t.details != null,   // v1.12 칸 (null = 아직 안 나눔)
       memo: memoOf(t),   // v1.26 진행 메모: 업무가 나온 묶음에 등록 뒤 붙은 단계(업무는 안 바뀜)
       time: t.task_time ? String(t.task_time).slice(0, 5) : "", callState: t.call_state || null, callSeen: !!t.call_seen_at,   // v1.27 비서 전화
+      repeatDays: (Array.isArray(t.repeat_days) ? t.repeat_days : []).filter(x => Number.isInteger(x) && x >= 1 && x <= 7),   // v1.69 반복 요일(1=월)
       dispatch: dispOf(t.dispatch),   // v1.33 배차 완료(글은 화면에서 escape)
       createdAt: t.created_at || "",   // v1.34 같은 출고 의심(나중 것에 표시)
       checks: checksOf(t.checks)   // v1.35 출고 확인(v1.56 불 5개)
@@ -1051,7 +1055,8 @@
     out.stocks = (d.stocks || []).filter(x => x && typeof x.product === "string").map(x => ({
       id: x.id, product: esc(x.product), rawProduct: x.product, aliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string").map(esc),
       rawAliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string"), factory: x.factory ? esc(x.factory) : "", rawFactory: x.factory || "",
-      tons: Number(x.tons), asOf: x.as_of ? kst(x.as_of) : null }));
+      tons: x.tons === null || x.tons === undefined ? null : Number(x.tons), plt: x.plt === null || x.plt === undefined ? null : Number(x.plt), perPlt: x.per_plt ? Number(x.per_plt) : null, fromMsg: x.src === "문자",   // v1.69 공장 재고 글
+      asOf: x.as_of ? kst(x.as_of) : null }));
     out.dayChecks = (d.day_checks || []).filter(c => !(c && ((typeof c.slot === "string" && c.slot.startsWith("놓침")) || (c.production && c.production.kind === "지남")))).map(cleanDayCheck).filter(Boolean).slice(0, 5);   // v1.35 놓친 업무 전화 행은 점검 아님
     out.missCall = missCallCfg(d.settings && d.settings.miss_call);   // v1.35
     out.ttsVoice = /^F[1-5]$/.test(String(d.settings && d.settings.tts_voice || "")) ? d.settings.tts_voice : "phone";   // v1.38 비서 전화 여자 목소리(Supertonic)
@@ -1239,7 +1244,7 @@
         sb.from("devices").select("id,name,kind,blocked,last_seen").order("created_at", { ascending: false }).limit(50),
         sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200),
         sb.from("chat_messages").select("id,role,content,confirm,confirm_status,ai_provider,ai_fallback,created_at,drafts").is("hidden_at", null).order("created_at", { ascending: false }).limit(30),
-        sb.from("stocks").select("id,product,aliases,factory,tons,as_of").is("hidden_at", null).order("product").limit(30),   // v1.28 제품 재고
+        sb.from("stocks").select("*").is("hidden_at", null).order("product").limit(30),   // v1.28 제품 재고
         sb.from("day_checks").select("id,day,slot,run_state,warn,head,body,weather,production,call_state,made_at").order("made_at", { ascending: false }).limit(15),   // v1.28 출고 점검(v1.28.1 가장 최근 먼저)
         sb.from("task_msgs").select("id,kind,src,to_name,body,cars,client_key,sent_at").gte("sent_at", since45).order("sent_at", { ascending: false }).limit(500),   // v1.56 보낸 문자 기록
         sb.from("task_msg_links").select("msg_id,task_id,off_at,msg_at").gte("msg_at", since45).order("msg_at", { ascending: false }).limit(1000)
@@ -1489,6 +1494,13 @@
       scheduleReload();
       return data;
     },
+    async splitProposal(id, items) {   // v1.69 카드 1장 → 고른 줄마다 업무 1건(하나라도 안 되면 모두 취소)
+      if (!needOnline()) throw new Error("오프라인");
+      const { data, error } = await sb.rpc("split_proposal", { p_id: id, p_items: items });
+      if (error) { window.showToast && showToast(friendly(error)); scheduleReload(); throw error; }
+      scheduleReload();
+      return data || [];
+    },
     reject(id) { return rpc("reject_proposal", { p_id: id }); },
     restore(id) { return rpc("restore_proposal", { p_id: id }); },
     moveToContacts(id) { return rpc("move_to_contacts", { p_id: id }); },   // v1.39
@@ -1556,6 +1568,8 @@
       return Array.isArray(j.results) ? j.results : [];
     },
     setTaskTime(id, time) { return rpc("set_task_time", { p_id: id, p_time: time || "" }); },   // v1.27 알림 시각(빈칸 = 지움)
+    setTaskRepeat(id, days) { return rpc("set_task_repeat", { p_id: id, p_days: days && days.length ? days : null }); },   // v1.69 비서 전화 반복
+    setStockPer(id, per) { return rpc("set_stock_per", { p_id: id, p_per: per }); },   // v1.69 1PLT당 톤
     setStock(id, product, aliases, factory, tons) { return rpc("set_stock", { p_id: id || null, p_product: product, p_aliases: aliases || [], p_factory: factory || null, p_tons: tons }); },   // v1.28 제품 재고
     hideStock(id) { return rpc("hide_stock", { p_id: id }); },
     async dayCheckNow() {   // v1.28 지금 점검(서버, 하루 10번)
