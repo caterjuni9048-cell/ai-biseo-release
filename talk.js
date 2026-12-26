@@ -387,6 +387,11 @@ const Talk = (() => {
   async function toolOrder(s, call, text) {
     const t = text.replace(/\s+/g, " ").trim().slice(0, 440), key = flat(t);
     if (key.length < 2) return reply(s, call, { status: "거절", why: "무엇을 할지 다시 물어보세요" });
+    const pc = s.card;   // v1.75.1 카드를 읽은 뒤 한 대답이 저장 말("포장하라"로 잘못 들린 것 포함)인데 새 지시로 받은 때: 카드마다 한 번 되돌림
+    if (pc && pc.armed && !pc.voiceOff && !pc.busy && pc.kind === "save" && !pc.back) {
+      const t0 = Date.now(); while (Date.now() - t0 < 1200 && !(s.ans && s.ans.card === pc.id)) { await sleep(100); if (s.over) return; }   // 받아쓴 글이 늦게 올 수 있음
+      if (s.card === pc && !pc.busy && s.ans && s.ans.card === pc.id && answerOf(s.ans.text, 0).d === "save") { pc.back = true; return reply(s, call, { status: "거절", why: "새 지시가 아닙니다. 준이 저장하라고 대답한 것입니다. 다시 묻지 말고 지금 confirm_card를 save로 부르세요" }); }
+    }
     const dw = dawnStop(s, t); if (dw) return reply(s, call, { status: "거절", why: dw });
     if (s.ordering) return reply(s, call, { status: "처리 중", why: "앞 지시를 처리하고 있습니다. 잠시만 기다려 달라고 하세요" });
     if (s.card && s.order && s.order.key === key && Date.now() - s.order.at < 60000) { const c = s.card; c.armed = false; c.said = ""; c.wait = s.aiTurn; c.voiceOff = false; c.call = call.id; s.ans = null; return reply(s, call, cardReply(c)); }
