@@ -557,7 +557,11 @@
     if ((arr.match(/\d{1,2}\s*\/\s*\d{1,2}|\d{1,2}\s*월\s*\d{1,2}\s*일/g) || []).length > 1 || /~|부터|까지/.test(arr)) return null;   // 날짜 여러 개·기간이면 판단 안 함
     const k = loadKey(Object.assign({}, t, { modePick: "" }));
     if (!k.mode || (k.how !== "time" && k.how !== "word") || !k.a.date) return null;
-    const want = k.night ? addDays(k.a.date, -1) : k.a.date;
+    let want = k.night ? addDays(k.a.date, -1) : k.a.date;
+    if (k.night && t.date === k.a.date && dowOf(want) === "일") {   // v1.75.4 월요일 아침 도착 = 토요일 출고(서버 shipDate와 같음). 일요일 상차 말이 있거나 토요일이 지났으면 일요일
+      const sat = addDays(want, -1), now = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+      if (sat >= now && !/(?:일요일|\(일\))[^\n.]{0,8}(?:상차|출고|야상|출발)/.test(`${t.content || ""} ${d.note || ""}`)) want = sat;
+    }
     if (t.date === want || (t.date !== k.a.date && t.date !== addDays(k.a.date, -1))) return null;
     return { want, arr: k.a.date, mode: k.mode, how: k.how };
   }
