@@ -4,7 +4,7 @@
 const Talk = (() => {
   const $ = id => document.getElementById(id);
   const Q_KEY = "biseo_talk_q", IDLE_MS = 120000, WARN_SEC = 1440, MAX_TRY = 3;
-  const GREET = "(통화가 연결됐습니다. '준님,' 하고 [시작 브리핑]을 그대로 말한 뒤, 이어서 [일정 확인 - 물어볼 것] 1번을 물어보세요. 완료로 되어 있는 건은 다시 묻지 마세요. 물어볼 것이 없으면 브리핑 뒤에 더 확인할 것이 있는지만 물어보세요. 한국어로만 말하세요.)";
+  const GREET = "(통화가 연결됐습니다. '준님,' 하고 [시작 브리핑]을 그대로 말한 뒤, 이어서 [일정 확인 - 물어볼 것] 1번을 물어보세요. 완료로 되어 있는 건은 다시 묻지 마세요. 물어볼 것이 없으면 브리핑 뒤에 시키실 일이 있는지만 짧게 물어보세요. 옆 사람에게 말하듯 자연스럽게 말하세요. 한국어로만 말하세요.)";
   const USED_KEY = "biseo_talk_used";
   const VOL_KEY = "biseo_talk_vol", NEWS_MS = 60000;
   const WARM_MS = 180000, WARM_HOUR = 12, WARM_REST = 600000, WARM_KEEP = 90000;   // 구글은 2분 동안 아무것도 안 보내면 끊음(12/24 실측) → 90초에 무음 0.1초 한 번
@@ -25,13 +25,14 @@ const Talk = (() => {
     }
     if (/(저장|등록)(했|됐|된|한거|할까|하면|되나|되면|인가|이야)/.test(s)) return { d: "unknown" };   // 물음은 대답이 아님
     if (/저장|등록/.test(s)) return { d: "save" };
+    if (/^(?:네|예|응|어)?(?:포장|조장|저짱|저쟁|제장|저정)(?:하라|해라|하자|해|해줘|해주세요|하세요|시켜)$/.test(s)) return { d: "save" };   // v1.75 "저장하라"가 잘못 들린 말(대답 전체가 이 말일 때만)
     if (/^(네|예|응|어|그래|좋아|맞아|오케이|ok|okay|네네|예예|응응|알았어|그렇게해)(요|줘|해|해줘|해요|해주세요|맞아|맞아요|그래|좋아)?$/i.test(s)) return { d: "save" };
     return { d: "unknown" };
   }
   // 비서가 실제로 이 카드를 읽었나: 카드 낱말(2글자 이상)이 하나라도 비서 말에 있어야 함
   function readOk(said, cardText) {
     const r = flat(said); if (r.length < 6) return false;
-    const w = String(cardText || "").split(/[\s·,()/→:.]+/).filter(x => x.length >= 2 && !/^(추가|변경|취소|저장|확인|거래처|미확인|\d+번)$/.test(x) && !/^\d+$/.test(x));
+    const w = String(cardText || "").split(/[\s·,()/→:.]+/).filter(x => x.length >= 2 && !/^(추가|변경|취소|저장|확인|거래처|미확인|\d+번|\d+[월일]|[월화수목금토일]요일)$/.test(x) && !/^\d+$/.test(x));
     return !w.length || w.some(x => r.includes(flat(x)));
   }
 
@@ -296,10 +297,19 @@ const Talk = (() => {
     } catch (e) { reply(s, call, { status: "실패", why: String((e && e.message) || "오류").slice(0, 120) }); }
     finally { s.busy = ""; paint(); }
   }
+  // v1.75 카드 날짜에 요일을 붙임(AI가 요일을 셈하지 않게). 해는 오늘과 가까운 쪽
+  function dowSay(text, now) {
+    const n = new Date((now || Date.now()) + 9 * 3600000);
+    return String(text).replace(/(^|[^\d/.:])(\d{1,2})\/(\d{1,2})(?![\d/]|톤|차)(?:\s*\([월화수목금토일]\))?/g, (m, a, mo, d) => {
+      if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return m;
+      let y = n.getUTCFullYear(); const gap = Date.UTC(y, mo - 1, +d) - n.getTime(); if (gap < -183 * 86400000) y++; else if (gap > 183 * 86400000) y--;
+      const x = new Date(Date.UTC(y, mo - 1, +d)); return x.getUTCDate() !== +d ? m : `${a}${+mo}월 ${+d}일 ${"일월화수목금토"[x.getUTCDay()]}요일`;
+    });
+  }
   function setCard(s, call, id, items, kind) {
     const text = kind === "pick" ? items.map((c, i) => `${i + 1}번, ${c.label || ""}`).join(". ") : voiceItemsText(items);
     const remind = kind === "pick" ? "" : items.map(it => { const a = it.action || it; return a.diff && a.diff.length ? "" : a.remind_text || ""; }).filter(Boolean).join(". ");
-    s.card = { id, items, kind, text: text + (remind ? ". " + remind : ""), armed: false, said: "", wait: s.aiTurn, voiceOff: false, call: call.id }; s.ans = null; paintCard();
+    s.card = { id, items, kind, text: dowSay(text + (remind ? ". " + remind : "")), armed: false, said: "", wait: s.aiTurn, voiceOff: false, call: call.id }; s.ans = null; paintCard();
     return s.card;
   }
   // ---------- v1.51 준이 말한 진행 결과(끝남·도착·배차) → 확인 카드 → 저장 ----------
@@ -373,7 +383,7 @@ const Talk = (() => {
     if (Date.now() - touchAt < WARM_MS) warmTm = setTimeout(warm, 1500);
   }
 
-  const cardReply = c => c.kind === "pick" ? { status: "후보", card: c.text, ask: "번호와 함께 읽고 몇 번인지 물어보세요" } : { status: "확인 대기", card: c.text, ask: "card를 그대로 읽고 저장할까요? 라고 물어보세요" };
+  const cardReply = c => c.kind === "pick" ? { status: "후보", card: c.text, ask: "번호와 함께 읽고 몇 번인지 물어보세요" } : { status: "확인 대기", card: c.text, ask: "card의 날짜·거래처·제품·수량·시각을 빼거나 바꾸지 말고 자연스러운 한두 문장으로 말한 뒤 저장할까요? 라고 물어보세요. 추가·변경 같은 칸 이름은 읽지 마세요" };
   async function toolOrder(s, call, text) {
     const t = text.replace(/\s+/g, " ").trim().slice(0, 440), key = flat(t);
     if (key.length < 2) return reply(s, call, { status: "거절", why: "무엇을 할지 다시 물어보세요" });
@@ -408,7 +418,7 @@ const Talk = (() => {
     const ans = s.ans && s.ans.card === c.id ? s.ans : null; s.ans = null;
     if (!ans) return no(c.armed ? "준의 대답을 아직 못 들었습니다. 저장할지 물어보세요" : "카드를 먼저 읽고 저장할지 물어보세요");
     const v = answerOf(ans.text, c.kind === "pick" ? c.items.length : 0);
-    if (v.d !== a.decision || v.d === "unknown") return no(c.kind === "pick" ? "번호나 취소를 분명히 말해 달라고 하세요" : "저장 또는 취소라고 말해 달라고 하세요");
+    if (v.d !== a.decision || v.d === "unknown") return no(c.kind === "pick" ? "번호나 취소를 분명히 말해 달라고 하세요" : "대답이 또렷하지 않았습니다. 저장할까요? 라고만 짧게 다시 물어보세요");
     if (v.d === "pick" && Number(a.number) !== v.n) return no("번호를 다시 물어보세요");
     await act(s, c, v.d, v.n, (r, nc) => { if (nc) nc.call = call.id; reply(s, call, r); }, call);
   }
@@ -552,5 +562,5 @@ const Talk = (() => {
   window.addEventListener("hashchange", () => { if (location.hash !== "#talk") return; if (linkFromPop()) return; takeLinkHash(); if (CLOUD() && cloudReady) start(true); else linkWait = true; });
   function onReady() { flushLogs(); if (linkWait) { linkWait = false; setTimeout(() => start(true), 300); } }
 
-  return { warm, start, hangup, mute, loud, mini, active, onReady, onData, setVol, vol, flushLogs, again() { hide(); start(false); }, toVoice() { hide(); voiceStart(false); }, _t: { answerOf, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
+  return { warm, start, hangup, mute, loud, mini, active, onReady, onData, setVol, vol, flushLogs, again() { hide(); start(false); }, toVoice() { hide(); voiceStart(false); }, _t: { dowSay, answerOf, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
 })();
