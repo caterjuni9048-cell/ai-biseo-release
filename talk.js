@@ -4,7 +4,8 @@
 const Talk = (() => {
   const $ = id => document.getElementById(id);
   const Q_KEY = "biseo_talk_q", IDLE_MS = 120000, WARN_SEC = 1440, MAX_TRY = 3;
-  const GREET = "(통화가 연결됐습니다. '준님,' 하고 [시작 브리핑]을 그대로 말한 뒤, 이어서 [일정 확인 - 물어볼 것] 1번을 물어보세요. 완료로 되어 있는 건은 다시 묻지 마세요. 물어볼 것이 없으면 브리핑 뒤에 시키실 일이 있는지만 짧게 물어보세요. 옆 사람에게 말하듯 자연스럽게 말하세요. 한국어로만 말하세요.)";
+  // v1.77 준 12/27: 직접 건 통화는 브리핑부터 하지 않고 먼저 물음. 브리핑·일정 확인은 준이 해 달라고 할 때만
+  const GREET = "(통화가 연결됐습니다. '준님, 일정 브리핑을 할까요? 아니면 다른 업무 질문이 있으신가요?'라고만 말하고 준의 대답을 기다리세요. 일정, 건수, 완료 여부는 준이 브리핑을 해 달라고 하기 전에는 말하지 마세요. 한국어로만 말하세요.)";
   const USED_KEY = "biseo_talk_used";
   const VOL_KEY = "biseo_talk_vol", NEWS_MS = 60000;
   const WARM_MS = 180000, WARM_HOUR = 12, WARM_REST = 600000, WARM_KEEP = 90000;   // 구글은 2분 동안 아무것도 안 보내면 끊음(12/24 실측) → 90초에 무음 0.1초 한 번
@@ -158,7 +159,7 @@ const Talk = (() => {
     const c = s.ctx; if (!c || document.hidden || s.reopening) return;
     const stuck = (s.nodes.size > 0 || s.early.length > 0) && (c.state !== "running" || c.currentTime - s.ctxT < 0.05); s.ctxT = c.currentTime; s.stall = stuck ? s.stall + 1 : 0;
     if (s.stall === 2) { s.stalls++; c.resume().catch(() => {}); }
-    if (s.stall >= 4) { s.stall = 0; if (++s.autos > 5) { if (s.autos === 6) showToast("소리가 멈췄습니다. 아래 [소리가 안 들려요]를 눌러 주세요"); return; } reopen(s, [...s.early, ...[...s.nodes].filter(n => n.till > c.currentTime).sort((a, b) => a.till - b.till).map(n => n.x)], s.autos > 1); }
+    if (s.stall >= 4) { s.stall = 0; if (++s.autos > 5) { if (s.autos === 6) showToast("소리가 멈췄습니다. 아래 [소리 복구]를 눌러 주세요"); return; } reopen(s, [...s.early, ...[...s.nodes].filter(n => n.till > c.currentTime).sort((a, b) => a.till - b.till).map(n => n.x)], s.autos > 1); }
   }
   // [소리가 안 들려요]: 소리를 새로 열고, 작게 해 뒀으면 키우고, 마지막 말을 처음부터 다시 틂
   async function loud() {
@@ -169,7 +170,49 @@ const Talk = (() => {
   }
   // v1.67 비서 말에 섞인 다른 나라 낱말(예: todavía)은 자막·기록에서 뺌. 조각으로 오므로 이어 붙인 글에서 봄. 업무 자료에 있는 영어 소문자 이름은 거의 없어 4글자부터
   const ALIEN = /[A-Za-z]*[\u00C0-\u024F][A-Za-z\u00C0-\u024F]*|[\u0370-\u05FF\u0600-\u06FF\u0900-\u0DFF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF]+|(?<![A-Za-z0-9.@_-])[a-z]{4,}(?![A-Za-z0-9.@_-])/g;
-  const koOnly = l => l.who === "ai" ? l.text.replace(ALIEN, " ").replace(/\s+/g, " ").replace(/ ([,.?!])/g, "$1").trim() : l.text.trim();
+  // v1.77 화면·기록에는 숫자로: "스물여덟 점 오 톤" → 28.5톤. 소리는 그대로이고 글자만 바꿈. 헷갈리는 말("이 건", "이 일", "한 번")은 그대로 둠
+  const SINO = { 영: 0, 공: 0, 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 륙: 6, 칠: 7, 팔: 8, 구: 9 }, TEN = { 십: 10, 백: 100, 천: 1000 };
+  const NAT1 = { 한: 1, 하나: 1, 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9 }, NAT10 = { 열: 10, 스물: 20, 스무: 20, 서른: 30, 마흔: 40, 쉰: 50, 예순: 60, 일흔: 70, 여든: 80, 아흔: 90 };
+  const N1 = "하나|다섯|여섯|일곱|여덟|아홉|한|두|둘|세|셋|네|넷", N10 = "스물|스무|서른|마흔|예순|일흔|여든|아흔|열|쉰", SN = "[일이삼사오육륙칠팔구십백천만](?:[일이삼사오육륙칠팔구십백천만]|(?<=[십백천만]) (?=[일이삼사오육륙칠팔구십백천]))*";
+  const NV = `(?:[일이삼사오육칠팔구]?백 ?)?(?:(?:${N10})(?: ?(?:${N1}))?|${N1})`, WORD = `(?:${NV}|${SN}|영|\\d+)`;
+  function koNum(w) {   // 읽는 말 → 숫자. 말이 안 되는 차례면 null
+    w = w.replace(/ /g, ""); if (/^\d+$/.test(w)) return +w; if (w === "영" || w === "공") return 0;
+    const m = w.match(new RegExp(`^(?:([일이삼사오육칠팔구])?(백))?(?:(${N10}))?(${N1})?$`));
+    if (m && (m[3] || m[4])) return (m[2] ? (m[1] ? SINO[m[1]] : 1) * 100 : 0) + (m[3] ? NAT10[m[3]] : 0) + (m[4] ? NAT1[m[4]] : 0);
+    let all = 0, part = 0, d = null, low = 1e9, man = false;
+    for (const c of w) {
+      if (c in SINO) { if (d !== null) return null; d = SINO[c]; }
+      else if (c in TEN) { if (TEN[c] >= low) return null; low = TEN[c]; part += (d === null ? 1 : d) * TEN[c]; d = null; }
+      else if (c === "만") { if (man) return null; man = true; all = (part + (d || 0) || 1) * 10000; part = 0; d = null; low = 1e9; }
+      else return null;
+    }
+    return all + part + (d || 0);
+  }
+  const numOut = n => n >= 10000 && n % 10000 === 0 ? n / 10000 + "만" : String(n);
+  const isSino = w => /^[일이삼사오육륙칠팔구십백천만영 ]+$/.test(w), WT = "톤|킬로그램|킬로|리터|퍼센트|센티미터|센티|밀리미터|밀리|미터";
+  const CNT = "건(?![가-힣]*(?:물|설|강|축|조))|대(?![표로비구전화상])|개월|개(?![인발통선별최])|포대|포(?![장함항천])|박스|파레트|팔레트|시간|시(?![작키행험청공멘도장점설스급중])|장(?![부소비기마갑착])|통(?![화보합장신과])|명(?![세단의령절])|곳|가지";
+  const RX = s => new RegExp(`(^|[^가-힣\\d.])${s}`, "g");
+  const R_DEC = RX(`(${WORD}) ?점 ?([영공일이삼사오육칠팔구]+|\\d+) ?(?=${WT}|배)`), R_RANGE = RX(`(${WORD})( ?(?:에서|내지|~) ?)(?=(?:${WORD}) ?(?:${WT}|개|장|포))`), R_WT = RX(`(${WORD}) ?(${WT})`), R_CNT = RX(`(${WORD}) ?(${CNT})`),
+    R_MD = RX(`(${SN}|시|유) ?월 ?(${SN}) ?일(?![정단부반시찍괄])`), R_MON = RX(`(${SN}) ?월(?!요|드)`), R_DAY = RX(`(${SN}) ?일(?![정단부반시찍괄])`), R_MIN = /(\d시 ?)([일이삼사오육칠팔구십]+) ?분/g, R_YMN = RX(`(${SN}) ?(년|원|분|초)(?![기리할말석야류])`), R_MAL = RX(`(${NV}) ?말(?![씀하이을고])`),
+    R_TEL = RX("공일공[ ,-]*([공영일이삼사오육칠팔구]{4})[ ,-]*([공영일이삼사오육칠팔구]{4})(?![공영일이삼사오육칠팔구])");
+  const digits = w => /^\d+$/.test(w) ? w : [...w].map(c => SINO[c]).join("");
+  function numKo(t) {
+    if (!/[가-힣]/.test(t)) return t;
+    const one = w => isSino(w) && w.replace(/ /g, "").length === 1, put = (f) => (all, pre, w, ...r) => { const n = koNum(w); return n === null ? all : f(all, pre, w, n, ...r); };
+    return t.replace(R_TEL, (a, p, x, y) => `${p}010-${digits(x)}-${digits(y)}`)
+      .replace(R_DEC, put((a, p, w, n, d) => `${p}${n}.${digits(d)}`))
+      .replace(R_RANGE, put((a, p, w, n, mid) => `${p}${numOut(n)}${mid}`))
+      .replace(R_WT, put((a, p, w, n, u) => `${p}${numOut(n)}${u}`))
+      .replace(R_MAL, put((a, p, w, n) => w === "한" ? a : `${p}${n}말`))
+      .replace(R_CNT, put((a, p, w, n, u) => one(w) || (w === "한" && u === "가지") ? a : `${p}${numOut(n)}${u}`))   // "이 건"은 '이것'일 수 있음
+      .replace(R_MD, (a, p, m, d) => { const x = m === "시" ? 10 : m === "유" ? 6 : koNum(m), y = koNum(d); return x >= 1 && x <= 12 && y >= 1 && y <= 31 ? `${p}${x}월 ${y}일` : a; })
+      .replace(R_MON, put((a, p, w, n) => one(w) || n > 12 ? a : `${p}${n}월`))
+      .replace(/(^|[^가-힣\d])([일이삼사오육칠팔구십]) ?일(?= [월화수목금토일]요일)/g, put((a, p, w, n) => `${p}${n}일`))
+      .replace(R_DAY, put((a, p, w, n) => one(w) || n > 31 ? a : `${p}${n}일`))
+      .replace(R_MIN, (a, h, w) => { const n = koNum(w); return n === null || n > 59 ? a : `${h}${n}분`; })
+      .replace(R_YMN, put((a, p, w, n, u) => one(w) ? a : `${p}${numOut(n)}${u}`));
+  }
+  const koOnly = l => numKo(l.who === "ai" ? l.text.replace(ALIEN, " ").replace(/\s+/g, " ").replace(/ ([,.?!])/g, "$1").trim() : l.text.trim());
   const alien = s => [...new Set(s.lines.filter(l => l.who === "ai").flatMap(l => l.text.match(ALIEN) || []))].slice(0, 4).join("/");
   const sndNote = s => `${alien(s) ? `다른 나라 말 ${alien(s).slice(0, 40)}, ` : ""}${s.ctx ? s.ctx.state : "없음"}, 멈춤 ${s.stalls}, 새로 엶 ${s.reopened || 0}, 안 들려요 ${s.helped || 0}, 소리 ${vol()}%`;
 
@@ -449,7 +492,7 @@ const Talk = (() => {
   }
   function tap(d, n) {
     const s = S, c = s && s.card; if (!c || c.busy || s.over) return;
-    act(s, c, d, n, r => { flushPlay(s); say(s, r.status === "확인 대기" ? `(준이 화면에서 ${n}번을 골랐습니다. 이 내용을 읽고 저장할지 물어보세요: ${r.card})` : r.status === "일부 저장" ? `(화면에서 저장을 눌렀는데 일부는 저장하지 못했습니다: ${r.failed}. 짧게 알려 주세요.)` : r.status === "실패" ? "(화면에서 누른 처리가 실패했습니다. 짧게 알려 주세요.)" : `(준이 화면에서 ${d === "save" ? "저장을 눌러 저장됐습니다" : "취소를 눌러 반영하지 않았습니다"}. 짧게 확인만 하고, 남은 일정 확인이 있으면 다음 번호를 물어보세요.)`); });
+    act(s, c, d, n, r => { flushPlay(s); say(s, r.status === "확인 대기" ? `(준이 화면에서 ${n}번을 골랐습니다. 이 내용을 읽고 저장할지 물어보세요: ${r.card})` : r.status === "일부 저장" ? `(화면에서 저장을 눌렀는데 일부는 저장하지 못했습니다: ${r.failed}. 짧게 알려 주세요.)` : r.status === "실패" ? "(화면에서 누른 처리가 실패했습니다. 짧게 알려 주세요.)" : `(준이 화면에서 ${d === "save" ? "저장을 눌러 저장됐습니다" : "취소를 눌러 반영하지 않았습니다"}. 짧게 확인만 하세요. 일정 확인을 하던 중이었으면 다음 번호를 물어보세요.)`); });
   }
 
   // ---------- 걸기·끊기 ----------
@@ -506,7 +549,7 @@ const Talk = (() => {
     if (ok) { if (!talked) { hide(); return; } $("talk-time").textContent = mmss(secOf(s)); $("talk-state").textContent = "통화 종료"; $("talk-btns").style.visibility = "hidden"; setTimeout(() => { if (S === s) hide(); }, 1200); return; }
     const ov = $("talk-ov"); ov.classList.remove("mini"); ov.classList.add("open", "ended");
     $("talk-time").textContent = talked ? mmss(secOf(s)) : ""; $("talk-state").textContent = msg || WHY[why] || WHY.fail;
-    $("talk-again").textContent = why === "gesture" ? "📞 눌러서 통화 시작" : "📞 다시 걸기"; $("talk-voice").style.display = why === "gesture" || why === "mic" || why === "offline" ? "none" : "";
+    $("talk-again").textContent = why === "gesture" ? "📞 통화 시작" : "📞 다시 걸기"; $("talk-voice").style.display = why === "gesture" || why === "mic" || why === "offline" ? "none" : "";
   }
   function hangup() { if (active()) end("user"); else hide(); }
   function mute() { const s = S; if (!active()) return; s.muted = !s.muted; if (s.stream) s.stream.getTracks().forEach(t => { t.enabled = !s.muted; }); paint(); }
@@ -568,5 +611,5 @@ const Talk = (() => {
   window.addEventListener("hashchange", () => { if (location.hash !== "#talk") return; if (linkFromPop()) return; takeLinkHash(); if (CLOUD() && cloudReady) start(true); else linkWait = true; });
   function onReady() { flushLogs(); if (linkWait) { linkWait = false; setTimeout(() => start(true), 300); } }
 
-  return { warm, start, hangup, mute, loud, mini, active, onReady, onData, setVol, vol, flushLogs, again() { hide(); start(false); }, toVoice() { hide(); voiceStart(false); }, _t: { dowSay, answerOf, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
+  return { warm, start, hangup, mute, loud, mini, active, onReady, onData, setVol, vol, flushLogs, again() { hide(); start(false); }, toVoice() { hide(); voiceStart(false); }, _t: { numKo, dowSay, answerOf, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
 })();
