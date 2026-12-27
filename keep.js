@@ -27,14 +27,14 @@
     switchScreen("ai"); setAiSub("chat"); $("chat-input").value = `${when} 업무로 추가해: ${c}`.slice(0, 480); handleChatSend();
   }
   /** 대화의 확인 카드가 등록되면 그 약속을 챙긴 것으로 */
-  function registered() { const p = pend; pend = null; if (!p || Date.now() - p.at > 600000) return; const r = rows.find(x => x.id === p.id); if (r && r.state === "open") set(r, "done", "약속을 업무로 옮겼습니다"); }
+  function registered() { const p = pend; pend = null; if (!p || Date.now() - p.at > 600000) return; const r = rows.find(x => x.id === p.id); if (r && r.state === "open") set(r, "done", "약속을 업무로 등록했습니다"); }
 
   function rowEl(r) {
     const late = r.due && r.due < day(), now = r.due === day(), box = el("div", "kp-row" + (late ? " late" : now ? " now" : ""));
     const top = el("button", "kp-what", r.what); top.type = "button"; top.setAttribute("aria-expanded", why[r.id] ? "true" : "false"); top.addEventListener("click", () => { why[r.id] = !why[r.id]; paint(); });
     box.append(top, el("div", "kp-sub", "", [el("b", "", due(r)), document.createTextNode(` · ${r.who}`)]));
     if (why[r.id]) box.append(el("div", "kp-why", `${at(r.said_at)} ${SRC[r.src] || "연락"}: "${r.quote}"`));
-    const b = el("div", "kp-btns", "", [btn(r.kind === "me" ? "했음" : "받았음", "btn-primary", () => set(r, "done", "챙긴 것으로 옮겼습니다")), btn("업무로", "", () => toTask(r)), btn("빼기", "", () => set(r, "gone", "뺐습니다"))]);
+    const b = el("div", "kp-btns", "", [btn("완료", "btn-primary", () => set(r, "done", "완료 처리했습니다")), btn("업무 등록", "", () => toTask(r)), btn("제외", "", () => set(r, "gone", "제외했습니다"))]);
     if (act[r.id]) b.querySelectorAll("button").forEach(x => x.disabled = true);
     box.append(b); return box;
   }
@@ -46,19 +46,19 @@
     const box = $("home-follow"); if (!box) return; const xs = rows.filter(r => r.kind !== "need"), me = xs.filter(r => r.kind === "me" && live(r)).sort(byDue), them = xs.filter(r => r.kind === "them" && live(r)).sort(byDue);
     const done = xs.filter(r => r.state === "done" && r.closed_at && Date.parse(r.closed_at) > Date.now() - 3 * 86400000).sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at));
     box.style.display = rowsAt ? "" : "none"; if (!rowsAt) return; box.textContent = "";
-    box.append(el("div", "dg-top", "", [el("b", "", "🤝 챙길 약속"), btn(finding ? "찾는 중…" : "지금 찾기", "", find)])); box.querySelector(".dg-top button").disabled = finding;
+    box.append(el("div", "dg-top", "", [el("b", "", "🤝 챙길 약속"), btn(finding ? "찾는 중…" : "약속 찾기", "", find)])); box.querySelector(".dg-top button").disabled = finding;
     if (!me.length && !them.length) box.append(el("div", "muted", "챙길 약속이 없습니다. 통화·문자에서 하기로 한 말이 있으면 여기에 모읍니다."));
-    [group("내가 해 줄 것", "me", me), group("받을 것", "them", them)].forEach(g => g && box.append(g));
+    [group("처리할 약속", "me", me), group("받을 약속", "them", them)].forEach(g => g && box.append(g));
     if (done.length) {
-      box.append(btn(showDone ? "챙긴 것 접기" : `챙긴 것 ${done.length}개 보기`, "", () => { showDone = !showDone; paint(); }));
-      if (showDone) done.forEach(r => box.append(el("div", "kp-done", "", [el("span", "", `✓ ${r.what} · ${r.who}${r.closed_how === "ai" ? " (연락을 보고 비서가 닫음)" : r.closed_how === "replace" ? " (뒤에 말이 바뀜)" : ""}`), btn("되돌리기", "", () => set(r, "open", "되돌렸습니다"))])));
+      box.append(btn(showDone ? "완료 접기" : `완료 ${done.length}건 보기`, "", () => { showDone = !showDone; paint(); }));
+      if (showDone) done.forEach(r => box.append(el("div", "kp-done", "", [el("span", "", `✓ ${r.what} · ${r.who}${r.closed_how === "ai" ? " (연락을 보고 비서가 완료 처리)" : r.closed_how === "replace" ? " (뒤에 말이 바뀜)" : ""}`), btn("되돌리기", "", () => set(r, "open", "되돌렸습니다"))])));
     }
   }
   const T = n => n === null || n === undefined ? "?" : String(Math.round(n * 10) / 10);
   function paintBoard() {
     const box = $("home-stock"); if (!box) return; box.style.display = board || boardErr ? "" : "none"; if (!board && !boardErr) return; box.textContent = "";
     const top = el("div", "dg-top", "", [el("b", "", "🏭 재고와 나갈 것")]); box.append(top);
-    if (!board) { box.append(el("div", "muted", boardErr), btn("다시 읽기", "", () => loadBoard(true))); return; }
+    if (!board) { box.append(el("div", "muted", boardErr), btn("새로고침", "", () => loadBoard(true))); return; }
     const use = board.rows.filter(r => r.tons || r.plt || r.outs.length || r.ins.length || r.short), rest = board.rows.length - use.length, sh = use.filter(r => r.short), heard = board.needs.length + board.other.length;
     top.append(btn(open ? "접기" : "펼치기", "btn-primary", () => { open = !open; try { localStorage.setItem("biseo_board_open", open ? "1" : "0"); } catch (e) {} paint(); }));
     box.append(el("div", sh.length ? "kp-short" : "dg-greet", sh.length ? `부족 ${sh.length}가지: ${sh.slice(0, 4).map(r => `${r.factory} ${r.product} ${T(r.short.need)}톤(${md(r.short.before)} 출고)`).join(", ")}` : "등록된 14일 출고에 모자라는 제품이 없습니다."));
@@ -78,12 +78,12 @@
     if (heard) {
       const g = el("div", "kp-group", "", [el("h4", "", "통화로 들은 앞으로 필요한 양 (확정 아님, 남음에서 빼지 않음)")]);
       board.needs.forEach(n => { const r = el("div", "kp-row", "", [el("div", "kp-prod", `${n.product} · 지금 재고 ${n.where ? n.where + "톤" : "모름"}`)]);
-        n.items.forEach(i => r.append(el("div", "kp-heard" + (i.over ? " over" : ""), "", [el("span", "", "", [el("b", "", i.tons ? i.tons + " " : ""), document.createTextNode(`${i.what} · ${i.who} ${i.when}${i.over ? " · 재고보다 많음" : ""}`)]), btn("빼기", "", () => set(rows.find(x => x.id === i.id) || { id: i.id, kind: "need", state: "open" }, "gone", "뺐습니다"))]))); g.append(r); });
-      board.other.forEach(i => g.append(el("div", "kp-row", "", [el("div", "kp-heard", "", [el("span", "", i.text), btn("빼기", "", () => set(rows.find(x => x.id === i.id) || { id: i.id, kind: "need", state: "open" }, "gone", "뺐습니다"))])])));
+        n.items.forEach(i => r.append(el("div", "kp-heard" + (i.over ? " over" : ""), "", [el("span", "", "", [el("b", "", i.tons ? i.tons + " " : ""), document.createTextNode(`${i.what} · ${i.who} ${i.when}${i.over ? " · 재고보다 많음" : ""}`)]), btn("제외", "", () => set(rows.find(x => x.id === i.id) || { id: i.id, kind: "need", state: "open" }, "gone", "제외했습니다"))]))); g.append(r); });
+      board.other.forEach(i => g.append(el("div", "kp-row", "", [el("div", "kp-heard", "", [el("span", "", i.text), btn("제외", "", () => set(rows.find(x => x.id === i.id) || { id: i.id, kind: "need", state: "open" }, "gone", "제외했습니다"))])])));
       box.append(g);
     }
     if (rest) box.append(el("div", "kp-sub", `재고 0이고 나갈 것도 없는 제품 ${rest}가지는 숨겼습니다(설정에서 볼 수 있음).`));
-    box.append(btn(busyBoard ? "읽는 중…" : "다시 읽기", "", () => loadBoard(true)));
+    box.append(btn(busyBoard ? "읽는 중…" : "새로고침", "", () => loadBoard(true)));
   }
   function paint() { paintKeep(); paintBoard(); }
   const ready = () => typeof CLOUD === "function" && CLOUD() && Store.user;
@@ -97,7 +97,7 @@
   }
   async function find() {
     if (finding) return; finding = true; paintKeep();
-    try { const r = await Store.followFind(); say(r.state === "busy" ? "이미 찾는 중입니다. 잠시 뒤 나옵니다" : r.added || r.closed ? `새로 ${r.added}개, 챙긴 것 ${r.closed}개` : "새로 나온 약속이 없습니다"); if (r.state === "busy") setTimeout(() => loadRows(true), 30000); }
+    try { const r = await Store.followFind(); say(r.state === "busy" ? "이미 찾는 중입니다. 잠시 뒤 나옵니다" : r.added || r.closed ? `새로 ${r.added}개, 완료 ${r.closed}개` : "새로 나온 약속이 없습니다"); if (r.state === "busy") setTimeout(() => loadRows(true), 30000); }
     catch (e) { say((e && e.message) || "약속을 찾지 못했습니다"); } finally { finding = false; await loadRows(true); paintKeep(); loadBoard(true); }
   }
   window.Keep = { home() { loadRows(); loadBoard(); }, changed() { loadRows(true); }, registered, _t: { due, live, set rows(v) { rows = v; rowsAt = 1; paint(); } } };

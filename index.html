@@ -1333,7 +1333,7 @@
           <div class="section-title"><span id="home-date">오늘</span> <span class="sample-tag ds">예시 데이터</span> <span class="cloud-pill" id="cloud-pill">예시 모드</span></div>
           <div class="mini-status"><span class="dot-old" data-src="sms">●문자</span> <span class="dot-old" data-src="kakao">●카톡</span> <span class="dot-old" data-src="call">●통화</span></div>
         </div>
-        <button class="talk-open" id="home-talk-btn" onclick="Talk.start(false)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>비서와 통화하며 보고받기</button>
+        <button class="talk-open" id="home-talk-btn" onclick="Talk.start(false)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>비서와 통화</button>
         <div class="card dg-card" id="home-digest" style="display:none;"></div>
         <div class="card dg-card" id="home-follow" style="display:none;"></div>
         <div class="card dg-card" id="home-stock" style="display:none;"></div>
@@ -1401,9 +1401,9 @@
             <button class="btn btn-sm" onclick="moveTimeline(1)">다음 날 ▶</button>
           </div>
           <div class="filter-row">
-            <button class="btn btn-sm" id="tl-today-btn" onclick="moveTimeline(0)">오늘로</button>
-            <button class="chip-btn active" data-tlf="biz" onclick="setTimelineFilter(false)">업무만</button>
-            <button class="chip-btn" data-tlf="all" onclick="setTimelineFilter(true)">전부</button>
+            <button class="btn btn-sm" id="tl-today-btn" onclick="moveTimeline(0)">오늘로 이동</button>
+            <button class="chip-btn active" data-tlf="biz" onclick="setTimelineFilter(false)">업무</button>
+            <button class="chip-btn" data-tlf="all" onclick="setTimelineFilter(true)">전체</button>
             <button class="btn btn-sm btn-primary" id="ds-btn" onclick="toggleDaySum()">📝 하루 요약</button>
           </div>
           <div class="ds-box" id="ds-box" style="display:none;"></div>
@@ -1419,7 +1419,7 @@
             <button class="btn btn-sm" onclick="moveContacts(1)">다음 날 ▶</button>
           </div>
           <div class="filter-row">
-            <button class="btn btn-sm" id="ct-today-btn" onclick="moveContacts(0)">오늘로</button>
+            <button class="btn btn-sm" id="ct-today-btn" onclick="moveContacts(0)">오늘로 이동</button>
             <button class="btn btn-sm btn-primary" onclick="openManualContact()">➕ 직접 기록</button>
           </div>
           <div class="tl-sum" id="ct-sum"></div>
@@ -1499,7 +1499,7 @@
             <button class="chip-btn" onclick="askPreset('오늘 할 일 알려줘')">오늘 할 일</button>
             <button class="chip-btn" onclick="askPreset('이번 주 일정 정리해줘')">이번 주 일정</button>
             <button class="chip-btn" onclick="askPreset('승인 대기 요약해줘')">승인 대기 요약</button>
-            <button class="chip-btn" id="chat-clear-btn" onclick="clearChat()" style="margin-left:auto;">🗑 대화 비우기</button>
+            <button class="chip-btn" id="chat-clear-btn" onclick="clearChat()" style="margin-left:auto;">🗑 대화 전체 삭제</button>
           </div>
           <div class="filter-row demo-only">
             <button class="chip-btn active" onclick="runPresetNormal()">예시: 정상 등록 요청</button>
@@ -1544,7 +1544,7 @@
           <button class="chip-btn" data-arch="보낸" onclick="setArchiveFilter('보낸')">📤 내가 보낸</button>
           <button class="chip-btn" data-arch="완료" onclick="setArchiveFilter('완료')">완료</button>
           <button class="chip-btn" data-arch="거절" onclick="setArchiveFilter('거절')">거절</button>
-          <button class="chip-btn" data-arch="연락정리" onclick="setArchiveFilter('연락정리')">📒 연락 정리로</button>
+          <button class="chip-btn" data-arch="연락정리" onclick="setArchiveFilter('연락정리')">📒 연락 정리로 이동</button>
           <button class="chip-btn" data-arch="출고취소" onclick="setArchiveFilter('출고취소')">🚫 출고 취소</button>
         </div>
         <!-- v1.8.1 내가 보낸: 카톡 / 문자 / AI 정리 요약 -->
@@ -1631,7 +1631,7 @@
           <div class="card-title">📞 비서 전화 (예약한 시각에 전화처럼 울림)</div>
           <div class="muted" style="font-size:14px;">통화나 AI 대화에서 "내일 아침 9시에 전화해"라고 하거나 업무 [✏️ 수정]에서 알림 시각을 넣으면, 그 시각에 수집 앱이 전화처럼 울립니다. [받기]를 누르면 내용을 읽어 주고, 문자 초안이 필요한 일은 AI 대화에 초안을 만들어 둡니다(보내기는 직접).</div>
           <div id="call-perm" class="call-perm"></div>
-          <div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" id="ring-sound-btn" onclick="openRingSound()">🔔 벨소리 바꾸기</button></div>
+          <div class="btn-row" style="margin-top:8px;"><button class="btn btn-sm" id="ring-sound-btn" onclick="openRingSound()">🔔 벨소리 변경</button></div>
           <div class="muted" style="font-size:13px;">폰 벨소리 목록에서 골라 비서 전화 소리로 씁니다(고른 뒤 폰 상태에 이름이 보이기까지 최대 15분).</div>
           <div class="tv-box" id="tv-box">
             <b>🎙 비서 목소리</b>
@@ -1680,7 +1680,7 @@
             <select class="input" id="stk-factory"></select>
             <input class="input" id="stk-tons" type="number" min="0" max="100000" step="0.1" placeholder="재고 톤" />
           </div>
-          <div class="btn-row"><button class="btn btn-sm btn-primary" id="stk-save" onclick="saveStock()">재고 저장</button><button class="btn btn-sm" id="stk-cancel" style="display:none;" onclick="cancelStockEdit()">고치기 취소</button></div>
+          <div class="btn-row"><button class="btn btn-sm btn-primary" id="stk-save" onclick="saveStock()">재고 저장</button><button class="btn btn-sm" id="stk-cancel" style="display:none;" onclick="cancelStockEdit()">수정 취소</button></div>
           <div class="muted" style="font-size:14px;margin-top:6px;">저장한 시각이 재고 기준입니다. 공장이 아침에 보내는 재고 글(제품 N PLT)은 저절로 들어오고, 그 글은 그날 출고부터 뺍니다. 당진 재고는 노트북의 생산일보 엑셀 '재고총괄'을 저장하면 저절로 들어옵니다(엑셀은 읽기만 함). 직접 넣은 재고는 그다음 날부터 출고 업무(배차는 같은 짐이라 빼지 않음)의 톤을 빼고 생산 업무 톤을 더해, 앞으로 14일 안에 모자라면 "생산 필요 N톤"으로 알립니다. 재고를 새로 세면 다시 저장해 주세요. 재고를 안 넣은 제품은 기록·메시지를 보고 "확인 필요"로만 알립니다.</div>
         </div>
 
@@ -1708,7 +1708,7 @@
         <div class="card cloud-only block" id="callauto-card">
           <div class="card-title">📞 통화 업무 바로 등록</div>
           <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="callauto-on" checked onchange="saveCallAuto()" /> 통화에서 나온 확실한 새 업무는 승인 없이 업무에 등록</label>
-          <div class="muted" style="font-size:14px;">거래처·날짜가 분명한 새 발주·할 일만 바로 등록합니다(업무에 📞 자동 표시). 기존 업무의 변경·취소, 거래처나 날짜가 애매한 것은 지금처럼 승인 대기로 올라옵니다. 잘못 들어가면 [✏️ 고치기] 또는 [등록 취소]로 바로잡으세요. 끄면 통화도 모두 승인 대기로 올라옵니다.</div>
+          <div class="muted" style="font-size:14px;">거래처·날짜가 분명한 새 발주·할 일만 바로 등록합니다(업무에 📞 자동 표시). 기존 업무의 변경·취소, 거래처나 날짜가 애매한 것은 지금처럼 승인 대기로 올라옵니다. 잘못 들어가면 [✏️ 수정] 또는 [등록 취소]로 바로잡으세요. 끄면 통화도 모두 승인 대기로 올라옵니다.</div>
         </div>
 
         <div class="card cloud-only block" id="org-card">
@@ -1727,10 +1727,10 @@
         </div>
 
         <div class="card cloud-only block" id="hidden-card">
-          <div class="card-title">🗑 지운 항목</div>
-          <div class="muted">날짜별 통합·보관함·AI 대화에서 지운 것은 화면에서만 숨겨지고 기록은 남습니다. 여기서 되살릴 수 있습니다.</div>
+          <div class="card-title">🗑 삭제한 항목</div>
+          <div class="muted">날짜별 통합·보관함·AI 대화에서 삭제한 것은 화면에서만 숨겨지고 기록은 남습니다. 여기서 복원할 수 있습니다.</div>
           <div id="hidden-list" style="margin-top:8px;"></div>
-          <div class="btn-row"><button class="btn btn-sm" onclick="renderHiddenCard()">새로 보기</button></div>
+          <div class="btn-row"><button class="btn btn-sm" onclick="renderHiddenCard()">새로고침</button></div>
         </div>
 
         <div class="card cloud-only block" id="workroom-card">
@@ -1740,13 +1740,13 @@
           <div class="btn-row" style="flex-wrap:wrap;">
             <input type="text" id="workroom-input" class="input" placeholder="카톡방 이름" maxlength="80" style="flex:1;min-width:160px;" />
             <button class="btn btn-sm btn-primary" onclick="saveWorkRoom(false)">저장</button>
-            <button class="btn btn-sm" onclick="saveWorkRoom(true)">비우기</button>
+            <button class="btn btn-sm" onclick="saveWorkRoom(true)">초기화</button>
           </div>
         </div>
 
         <div class="card block" id="kroom-card">
           <div class="card-title">💬 문자 붙여 넣을 카톡방</div>
-          <div class="muted">확인·배차 문자 창의 [💬 카톡방으로]를 누르면 수집 앱이 카카오톡을 열고 이 방을 찾아 입력칸에 글을 넣습니다. 전송은 하지 않습니다(직접 누름). 수집 앱의 접근성 '보낸 카톡 읽기'가 켜져 있어야 하며, 이 방을 채팅 목록 맨 위에 고정해 두면 잘 찾습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
+          <div class="muted">확인·배차 문자 창의 [💬 카톡방 열기]를 누르면 수집 앱이 카카오톡을 열고 이 방을 찾아 입력칸에 글을 넣습니다. 전송은 하지 않습니다(직접 누름). 수집 앱의 접근성 '보낸 카톡 읽기'가 켜져 있어야 하며, 이 방을 채팅 목록 맨 위에 고정해 두면 잘 찾습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
           <div id="kroom-now" class="muted" style="margin-top:6px;"></div>
           <div class="btn-row" style="flex-wrap:wrap;">
             <input type="text" id="kroom-input" class="input" placeholder="카톡방 이름" maxlength="40" style="flex:1;min-width:160px;" />
@@ -1763,12 +1763,12 @@
 
         <div class="card cloud-only block" id="dto-card">
           <div class="card-title">🚚 배차 문자 받는 곳</div>
-          <div class="muted">배차 문자 창의 [문자 앱으로]를 누르면 이 번호가 받는 사람으로 채워집니다(전송은 직접). 비워 두면 통화 기록에서 '전진물류'가 들어간 번호를 자동으로 찾습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
+          <div class="muted">배차 문자 창의 [문자 앱 열기]를 누르면 이 번호가 받는 사람으로 채워집니다(전송은 직접). 비워 두면 통화 기록에서 '전진물류'가 들어간 번호를 자동으로 찾습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
           <div id="dto-now" class="muted" style="margin-top:6px;"></div>
           <div class="btn-row" style="flex-wrap:wrap;">
             <input type="tel" id="dto-input" class="input" placeholder="010-0000-0000" maxlength="13" style="flex:1;min-width:160px;" />
             <button class="btn btn-sm btn-primary" onclick="saveDto(false)">저장</button>
-            <button class="btn btn-sm" onclick="saveDto(true)">지우기(자동)</button>
+            <button class="btn btn-sm" onclick="saveDto(true)">자동으로 설정</button>
           </div>
         </div>
 
@@ -1897,7 +1897,7 @@
       <label for="edit-date">날짜</label>
       <input type="date" id="edit-date" class="input" style="width:100%;" />
       <div id="edit-cat-row" style="display:none; margin-top:10px;"><label>종류</label> <span></span></div>
-      <div id="edit-time-row" style="display:none; margin-top:10px;"><label for="edit-time">📞 비서 전화 시각 (그 시각에 폰이 전화처럼 울림, 비우면 없음)</label> <input type="time" id="edit-time" class="input" step="60" /> <button type="button" class="btn btn-sm" onclick="document.getElementById('edit-time').value='';document.getElementById('edit-repeat').value=''">지우기</button>
+      <div id="edit-time-row" style="display:none; margin-top:10px;"><label for="edit-time">📞 비서 전화 시각 (그 시각에 폰이 전화처럼 울림, 비우면 없음)</label> <input type="time" id="edit-time" class="input" step="60" /> <button type="button" class="btn btn-sm" onclick="document.getElementById('edit-time').value='';document.getElementById('edit-repeat').value=''">삭제</button>
         <label for="edit-repeat" style="margin-top:8px;display:block">🔁 반복</label> <select id="edit-repeat" class="input"></select> <div class="muted" id="edit-repeat-note"></div></div>
       <div id="edit-det" style="display:none; margin-top:10px;">
         <div class="muted" style="font-size:14px;">업무 칸 (비워 두면 안 보임)</div>
@@ -1915,8 +1915,8 @@
       <div class="btn-row" style="margin-top:16px;">
         <button class="btn" onclick="closeEditModal()">취소</button>
         <button class="btn btn-primary" id="edit-save-btn" onclick="confirmEditedItem('new')">수정 후 등록</button>
-        <button class="btn btn-primary" id="edit-update-btn" style="display:none" onclick="confirmEditedItem('update')">수정해서 기존 업무 고치기</button>
-        <button class="btn" id="edit-new-btn" style="display:none" onclick="confirmEditedItem('new')">수정해서 새 업무로 추가</button>
+        <button class="btn btn-primary" id="edit-update-btn" style="display:none" onclick="confirmEditedItem('update')">수정 후 기존 업무에 반영</button>
+        <button class="btn" id="edit-new-btn" style="display:none" onclick="confirmEditedItem('new')">수정 후 새 업무로 추가</button>
         <button class="btn btn-primary" id="edit-task-btn" style="display:none" onclick="confirmEditedItem('task')">저장</button>
       </div>
     </div>
@@ -1925,7 +1925,7 @@
   <!-- v1.18 하루 요약 고치기 창 -->
   <!-- v1.49 비서와 통화 -->
   <div id="talk-ov" class="talk-ov" role="dialog" aria-label="비서와 통화">
-    <button class="talk-min" onclick="Talk.mini(true)">작게 보기</button>
+    <button class="talk-min" onclick="Talk.mini(true)">최소화</button>
     <div class="talk-face"><div class="talk-ring" id="talk-ring"></div><img src="icons/A_ai.png" alt=""></div>
     <div class="talk-name">업무비서</div>
     <div class="talk-time" id="talk-time"></div>
@@ -1937,12 +1937,12 @@
     <div class="talk-card" id="talk-card" style="display:none"></div>
     <div class="talk-btns" id="talk-btns">
       <button class="talk-b" id="talk-mute" onclick="Talk.mute()"><i><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><g class="talk-slash" fill="none" stroke-linecap="round"><path d="M4 3l16 18" stroke="#c2410c" stroke-width="5.5"/><path d="M4 3l16 18" stroke="#ffffff" stroke-width="2.2"/></g></svg></i><span id="talk-mute-t">내 마이크 켜짐</span></button>
-      <button class="talk-b" id="talk-loud" onclick="Talk.loud()"><i><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.2a8.2 8.2 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></i><span>소리가 안 들려요</span></button>
+      <button class="talk-b" id="talk-loud" onclick="Talk.loud()"><i><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.2a8.2 8.2 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></i><span>소리 복구</span></button>
       <button class="talk-b end" id="talk-end" onclick="Talk.hangup()"><i style="transform:rotate(135deg)"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg></i><span>종료</span></button>
     </div>
     <div class="talk-endrow">
       <button class="btn btn-primary" id="talk-again" onclick="Talk.again()">📞 다시 걸기</button>
-      <button class="btn" id="talk-voice" onclick="Talk.toVoice()">🎤 말로 저장으로 하기</button>
+      <button class="btn" id="talk-voice" onclick="Talk.toVoice()">🎤 말로 저장으로 전환</button>
       <button class="btn" onclick="Talk.hangup()">닫기</button>
     </div>
     <div class="talk-mini"><span>📞 통화 중 <b id="talk-mini-t"></b></span><button onclick="Talk.mini(false)">열기</button><button class="x" onclick="Talk.hangup()">종료</button></div>
@@ -1955,9 +1955,9 @@
       <div id="voice-heard" class="voice-heard"></div>
       <div id="voice-hint" class="voice-hint"></div>
       <div class="btn-row" style="justify-content:center;">
-        <button class="btn btn-primary voice-big" id="voice-retry" style="display:none" onclick="voiceRetryTap()">🎤 눌러서 말하기</button>
-        <button class="btn btn-primary voice-big" id="voice-end" style="display:none" onclick="VoiceIO.finishNow()">말 끝</button>
-        <button class="btn voice-big" id="voice-stop" onclick="voiceStop('멈췄습니다')">그만</button>
+        <button class="btn btn-primary voice-big" id="voice-retry" style="display:none" onclick="voiceRetryTap()">🎤 음성 입력</button>
+        <button class="btn btn-primary voice-big" id="voice-end" style="display:none" onclick="VoiceIO.finishNow()">입력 완료</button>
+        <button class="btn voice-big" id="voice-stop" onclick="voiceStop('취소했습니다')">취소</button>
       </div>
     </div>
   </div>
@@ -1968,7 +1968,7 @@
       <input type="text" id="cat-input" class="input" maxlength="10" placeholder="예: 샘플 발송" onkeydown="if(event.key==='Enter')saveCustomCat()" />
       <div id="cat-err" class="dse-err"></div>
       <div class="btn-row"><button class="btn btn-primary" id="cat-save" onclick="saveCustomCat()">저장</button><button class="btn" id="cat-cancel" onclick="closeCatModal(null)">취소</button></div>
-      <div class="muted" style="margin-top:10px;">넣어 둔 종류 (누르면 고름 · 빼기는 목록에서만 뺌)</div>
+      <div class="muted" style="margin-top:10px;">넣어 둔 종류 (누르면 선택 · 제외는 목록에서만 빠짐)</div>
       <div id="cat-list"></div>
     </div>
   </div>
@@ -1979,13 +1979,13 @@
       <div class="muted" style="font-size:14px;">PC 카톡 방에서 글을 마우스로 쭉 골라 복사(Ctrl+C)한 뒤 아래에 붙여넣으세요. 이미 있는 글은 건너뛰고 빠진 글만 넣습니다.</div>
       <textarea id="room-paste-tx" class="input" style="width:100%; min-height:180px; box-sizing:border-box;" maxlength="200000" placeholder="[준] [오후 3:12] 글" oninput="roomPasteCheck()"></textarea>
       <div id="room-paste-info" class="muted" style="min-height:22px;"></div>
-      <div class="btn-row"><button class="btn btn-primary" id="room-paste-save" onclick="saveRoomPaste()" disabled>빠진 글 채우기</button><button class="btn" onclick="closeRoomPaste()">취소</button></div>
+      <div class="btn-row"><button class="btn btn-primary" id="room-paste-save" onclick="saveRoomPaste()" disabled>누락된 글 추가</button><button class="btn" onclick="closeRoomPaste()">취소</button></div>
     </div>
   </div>
   <!-- v1.42 업무별 차량 붙이기 -->
   <div id="car-modal" class="modal-backdrop">
     <div class="modal-box">
-      <div class="card-title" id="car-title">🚚 차량 붙이기</div>
+      <div class="card-title" id="car-title">🚚 차량 연결</div>
       <div class="muted" id="car-task" style="font-size:14px;"></div>
       <div id="car-now"></div>
       <div id="car-form">
@@ -2001,7 +2001,7 @@
       <div id="car-list"></div>
       <div class="btn-row" style="margin-top:12px;">
         <button class="btn" type="button" onclick="closeCarPick()">닫기</button>
-        <button class="btn btn-primary" type="button" id="car-save" onclick="saveCarManual()">넣은 차 붙이기</button>
+        <button class="btn btn-primary" type="button" id="car-save" onclick="saveCarManual()">입력한 차량 연결</button>
       </div>
     </div>
   </div>
@@ -2033,17 +2033,17 @@
       <div class="muted" style="font-size:13px;">자동으로 보내지 않습니다. 받는 사람·내용을 확인하고 직접 보내 주세요.</div>
       <div class="muted" id="msg-kroom-name" style="font-size:12px;margin-top:4px;"></div>
       <div class="btn-row msg-acts">
-        <div class="msg-row"><button class="btn btn-primary" id="msg-kroom" onclick="msgKakaoRoom()">💬 카톡방으로</button></div>
+        <div class="msg-row"><button class="btn btn-primary" id="msg-kroom" onclick="msgKakaoRoom()">💬 카톡방 열기</button></div>
         <div class="msg-row">
           <button class="btn" id="msg-kakao" onclick="msgKakao()">카톡 공유</button>
-          <button class="btn" id="msg-sms" onclick="msgSms()">문자 앱으로</button>
+          <button class="btn" id="msg-sms" onclick="msgSms()">문자 앱 열기</button>
         </div>
         <div class="msg-row">
           <button class="btn" onclick="closeMsgModal()">닫기</button>
           <button class="btn" id="msg-save" onclick="msgSave()">저장</button>
           <button class="btn" id="msg-copy" onclick="msgCopy()">복사</button>
         </div>
-        <div class="msg-row" id="msg-mark-row" style="display:none;"><button class="btn" id="msg-mark" onclick="msgMark()">✅ 발송함 (다른 곳에서 이미 보냈을 때)</button></div>
+        <div class="msg-row" id="msg-mark-row" style="display:none;"><button class="btn" id="msg-mark" onclick="msgMark()">✅ 발송 완료 처리 (다른 곳에서 발송한 경우)</button></div>
       </div>
     </div>
   </div>
@@ -2055,7 +2055,7 @@
   </div>
   <div id="ds-edit-modal" class="modal-backdrop">
     <div class="modal-box">
-      <div class="card-title">✏️ 하루 요약 고치기</div>
+      <div class="card-title">✏️ 하루 요약 수정</div>
       <div class="muted" style="font-size:14px;">여러 줄 칸은 한 줄에 한 건씩 적습니다. 빈 줄은 버립니다.</div>
       <label for="dse-head">총평 (120자까지)</label>
       <input type="text" id="dse-head" class="input" maxlength="120" style="width:100%;" />
@@ -2230,7 +2230,7 @@
     }
     function lateRow(t) {
       return `<div class="late-row"><div class="late-tx"><b>${mdw(t.date)}</b> ${WG_ICON[taskGK(t).group]} <b>${t.vendor}${coHd(t)}</b> ${noBr(escText(unesc(t.summary).replace(/\s+/g, " ").slice(0, 70)))}</div>`
-        + `<div class="late-btns"><button class="btn btn-sm btn-primary" type="button" onclick="toggleTaskDone(${idArg(t.id)})">완료</button><button class="btn btn-sm" type="button" onclick="lateToToday(${idArg(t.id)})">오늘로 옮기기</button><button class="btn btn-sm" type="button" onclick="goTask(${idArg(t.id)})">업무 보기</button></div></div>`;
+        + `<div class="late-btns"><button class="btn btn-sm btn-primary" type="button" onclick="toggleTaskDone(${idArg(t.id)})">완료</button><button class="btn btn-sm" type="button" onclick="lateToToday(${idArg(t.id)})">오늘로 변경</button><button class="btn btn-sm" type="button" onclick="goTask(${idArg(t.id)})">업무 보기</button></div></div>`;
     }
     let lateAll = false;
     function lateHtml(list) {
@@ -2329,7 +2329,7 @@
           ${p.target ? `<div class="change-box">
             <div><span class="change-label">기존 업무${p.target.direct ? " · 직접 등록" : ""}</span> ${p.target.date} · ${p.target.summary}${p.target.done ? " (완료됨)" : ""}</div>
             <div><span class="change-label new">바뀔 내용</span> ${p.date || p.target.date} · 위 요약대로</div>
-            ${splitRows(p) ? `<div class="muted">아래 줄에서 같은 일은 '기존 업무 고치기'를 고르세요.</div>` : `<div class="muted">같은 일이 바뀐 것이면 [기존 업무 고치기], 다른 일이면 [새 업무로 추가]를 누르세요.${p.target.direct ? " 직접 등록한 업무는 날짜만 바뀌고, 적어 둔 내용은 그대로 두고 아래에 변경 내용이 붙습니다." : ""}</div>`}
+            ${splitRows(p) ? `<div class="muted">아래 줄에서 같은 일은 '기존 업무 수정'을 고르세요.</div>` : `<div class="muted">같은 일이 바뀐 것이면 [기존 업무 수정], 다른 일이면 [새 업무로 추가]를 누르세요.${p.target.direct ? " 직접 등록한 업무는 날짜만 바뀌고, 적어 둔 내용은 그대로 두고 아래에 변경 내용이 붙습니다." : ""}</div>`}
           </div>` : ""}
           ${p.sameDay && p.sameDay.length ? `<div class="same-day-warn">⚠ 같은 날 같은 거래처 업무: ${p.sameDay.map(t => `${t.vendor} · ${t.summary}${t.direct ? " (직접 등록)" : ""}`).join(" / ")}</div>` : ""}
           ${CLOUD() ? `<div class="cat-pick">종류 ${catPickSelect("pc-" + p.id, propCatShown(p), `setPropCat(${idArg(p.id)}, v)`)}</div>` : ""}
@@ -2343,7 +2343,7 @@
             ${approveButtons(p)}
             <button class="btn btn-sm" onclick="openEditProposal(${idArg(p.id)})">수정</button>
             <button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button>
-            ${CLOUD() ? `<button class="btn btn-sm route-btn" onclick="routeToContacts(${idArg(p.id)}, this)">📒 연락 정리로</button>` : ""}
+            ${CLOUD() ? `<button class="btn btn-sm route-btn" onclick="routeToContacts(${idArg(p.id)}, this)">📒 연락 정리로 이동</button>` : ""}
           </div>
         </div>
       `; }).join("");
@@ -2407,11 +2407,11 @@
     // v1.5: 묶음에 등록된 업무가 있으면 [승인] 대신 [기존 업무 고치기]·[새 업무로 추가] (그냥 덮어쓰기 없음)
     function approveButtons(p, home) {
       if (splitRows(p)) {   // v1.69 한 통화 여러 건: 건별 등록이 기본. 홈에서는 줄이 안 보이므로 카드로 감
-        if (home) return `<button class="btn btn-sm btn-primary" onclick="openSplitCard(${idArg(p.id)})">건별로 보고 등록</button>`;
+        if (home) return `<button class="btn btn-sm btn-primary" onclick="openSplitCard(${idArg(p.id)})">건별 확인 후 등록</button>`;
         return `<button class="btn btn-sm btn-primary" id="spgo-${p.id}" onclick="splitApprove(${idArg(p.id)})">${splitGoText(p)}</button>`
-          + `<button class="btn btn-sm" onclick="approveProposal(${idArg(p.id)}, 'new')">하나로 묶어 등록</button>`;
+          + `<button class="btn btn-sm" onclick="approveProposal(${idArg(p.id)}, 'new')">1건으로 등록</button>`;
       }
-      if (p.target) return `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'update')">기존 업무 고치기</button>`
+      if (p.target) return `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'update')">기존 업무 수정</button>`
         + `<button class="btn btn-sm" onclick="approveProposal(${idArg(p.id)}, 'new')">새 업무로 추가</button>`;   // v1.34 같은 건 새로 추가(중복) 줄이기: 고치기만 굵게
       return `<button class="btn btn-sm btn-primary" onclick="approveProposal(${idArg(p.id)}, 'new')">승인</button>`;
     }
@@ -2586,7 +2586,7 @@
         const ts = splitTargets(p, x), k = `sp-${p.id}-${i}`;
         return `<div class="spl-row${x.on ? "" : " off"}${x.open ? " open" : ""}">
           <div class="spl-h"><label class="spl-on"><input type="checkbox" id="${k}-on"${x.on ? " checked" : ""} onchange="splitSet(${id}, ${i}, 'on', this.checked)"> ${"①②③④⑤⑥⑦⑧⑨"[i]}</label>
-            <span class="spl-i" id="${k}-i">${splitInfo(x)}</span><button class="btn btn-sm spl-e" id="${k}-e" onclick="splitOpen(${id}, ${i})">${x.open ? "접기" : "고치기"}</button></div>
+            <span class="spl-i" id="${k}-i">${splitInfo(x)}</span><button class="btn btn-sm spl-e" id="${k}-e" onclick="splitOpen(${id}, ${i})">${x.open ? "접기" : "수정"}</button></div>
           ${x.dup || x.note ? `<div class="spl-dup">${x.dup ? `이미 등록됨: ${escText(x.dup)}` : escText(x.note)}</div>` : ""}
           <div class="spl-c" id="${k}-t">${escText(x.content)}</div>
           ${x.act === "update" && !x.note && ts.length ? `<div class="spl-u muted" id="${k}-u">등록하면 기존 업무를 고칩니다: ${escText(mdKey((ts.find(t => t.id === x.task) || ts[0]).date) + " " + String((ts.find(t => t.id === x.task) || ts[0]).rawContent || "").slice(0, 30))}</div>` : ""}
@@ -2594,7 +2594,7 @@
             <input class="input" id="${k}-v" aria-label="거래처" placeholder="거래처 미확인" maxlength="100" value="${escText(x.vendor)}" oninput="splitSet(${id}, ${i}, 'vendor', this.value)">
             <input class="input" type="date" id="${k}-d" aria-label="날짜" value="${escText(x.date)}" onchange="splitSet(${id}, ${i}, 'date', this.value)"></div>
           <textarea class="input" id="${k}-c" aria-label="내용" rows="${Math.min(6, Math.max(2, Math.ceil(x.content.length / 24)))}" maxlength="2000" oninput="splitSet(${id}, ${i}, 'content', this.value)">${escText(x.content)}</textarea>
-          ${ts.length ? `<select class="input" id="${k}-a" aria-label="등록 방식" onchange="splitSet(${id}, ${i}, 'act', this.value)"><option value="new">새 업무로 추가</option>${ts.map(t => `<option value="${escText(t.id)}"${x.act === "update" && x.task === t.id ? " selected" : ""}>기존 업무 고치기: ${escText(mdKey(t.date) + " " + String(t.rawContent || "").slice(0, 30))}</option>`).join("")}</select>` : ""}</div>
+          ${ts.length ? `<select class="input" id="${k}-a" aria-label="등록 방식" onchange="splitSet(${id}, ${i}, 'act', this.value)"><option value="new">새 업무로 추가</option>${ts.map(t => `<option value="${escText(t.id)}"${x.act === "update" && x.task === t.id ? " selected" : ""}>기존 업무 수정: ${escText(mdKey(t.date) + " " + String(t.rawContent || "").slice(0, 30))}</option>`).join("")}</select>` : ""}</div>
         </div>`;
       }).join("");
     }
@@ -2602,7 +2602,7 @@
       const p = pendingProposals.find(x => x.id === id), x = p && (splitRows(p) || [])[i]; if (!x) return;
       x.open = on === undefined ? !x.open : on;
       const b = document.getElementById(`sp-${id}-${i}-e`), row = b && b.closest(".spl-row"); if (!row) return;
-      row.classList.toggle("open", x.open); b.textContent = x.open ? "접기" : "고치기";
+      row.classList.toggle("open", x.open); b.textContent = x.open ? "접기" : "수정";
     }
     function splitSet(id, i, k, v) {
       const p = pendingProposals.find(x => x.id === id), x = p && (splitRows(p) || [])[i]; if (!x) return;
@@ -2695,7 +2695,7 @@
       if (newTapAt[k] && now - newTapAt[k] < 4000) { delete newTapAt[k]; return true; }
       newTapAt[k] = now;
       const s = String(p.target.summary || "").replace(/<[^>]*>/g, "").slice(0, 30);
-      showToast(`⚠ 이미 등록된 업무(${p.target.date} ${s})를 가리키는 카드입니다. 같은 건이면 [기존 업무 고치기]를, 정말 새로 추가하려면 4초 안에 한 번 더 누르세요`, { ms: 4000 });
+      showToast(`⚠ 이미 등록된 업무(${p.target.date} ${s})를 가리키는 카드입니다. 같은 건이면 [기존 업무 수정]을, 정말 새로 추가하려면 4초 안에 한 번 더 누르세요`, { ms: 4000 });
       return false;
     }
     async function approveProposal(id, mode) {
@@ -2725,7 +2725,7 @@
         const res = await Store.detailsFill([taskId]);
         const r = (res || []).find(x => x && x.id === taskId);
         if (r && r.details && Object.keys(r.details).length) await Store.fillEmptyDetails(taskId, r.details);
-      } catch (e) { console.warn("칸 자동 나누기 실패", e); setTimeout(() => showToast("업무는 등록됨 · 칸 자동 나누기는 실패(✏️ 고치기에서 넣을 수 있음)"), 2500); }   // 등록 알림 뒤에 보이게
+      } catch (e) { console.warn("칸 자동 나누기 실패", e); setTimeout(() => showToast("업무는 등록됨 · 칸 자동 나누기는 실패(✏️ 수정에서 넣을 수 있음)"), 2500); }   // 등록 알림 뒤에 보이게
     }
 
     // v1.32.1 직접 등록 업무도 상자 칸으로: 칸이 비어 있으면(공장만 있어도) 글에서 AI로 칸을 나눠 채움. 글·날짜·거래처는 그대로, 업무마다 한 번만 시도, 되돌리기 있음
@@ -2879,11 +2879,11 @@
     }
     function coOfEdit(vendor, det) { const v = String(vendor || "").trim() || String((det && det.company) || "").trim(); return v && v !== "미확인" ? v.slice(0, 40) : ""; }
     async function coPersonDel(name) {
-      try { coPeople = await Store.setCoPerson(name, null) || coPeople; renderCoPeople(); showToast(`인수자 ${name} 기억을 지웠습니다`); } catch (e) {}
+      try { coPeople = await Store.setCoPerson(name, null) || coPeople; renderCoPeople(); showToast(`인수자 ${name} 기억을 삭제했습니다`); } catch (e) {}
     }
     function renderCoPeople() {
       const el = document.getElementById("co-people"); if (!el) return;
-      el.innerHTML = coPeople.length ? coPeople.map(x => `<div class="co-row"><span>${escText(x.name)} → <b>${escText(x.company)}</b></span> <button class="btn btn-sm" onclick="coPersonDel('${escText(x.name)}')">지우기</button></div>`).join("")
+      el.innerHTML = coPeople.length ? coPeople.map(x => `<div class="co-row"><span>${escText(x.name)} → <b>${escText(x.company)}</b></span> <button class="btn btn-sm" onclick="coPersonDel('${escText(x.name)}')">삭제</button></div>`).join("")
         : `<div class="muted">아직 없습니다. 업무 [✏️ 수정]에서 회사를 고치면 그 업무의 인수자를 기억합니다.</div>`;
     }
     async function confirmEditedItem(mode) {
@@ -3009,7 +3009,7 @@
         if (prev) prev.textContent = "◀ 전날";
         if (next) next.textContent = "다음 날 ▶";
         titleEl.innerHTML = selectedDate === today ? `${dayLabel(selectedDate)}<span class="today-badge">오늘</span>`
-          : `${dayLabel(selectedDate)} <button class="btn btn-sm cal-today-btn" onclick="goToday()">오늘로</button>`;
+          : `${dayLabel(selectedDate)} <button class="btn btn-sm cal-today-btn" onclick="goToday()">오늘로 이동</button>`;
         const ts = live.filter(t => t.date === selectedDate);
         grid.innerHTML = `<div class="cal-oneday"><div class="big">${selectedDate.slice(0, 4)}년 ${dayLabel(selectedDate)}</div><div class="sub">업무 ${ts.length}건 · 완료 ${ts.filter(t => t.done).length}건</div></div>`;
         return;
@@ -3145,7 +3145,7 @@
     function ctLineHtml(x, idx) {
       const f = x.first, line = x.lines.slice(0, 2).join(" · ") || "(내용 없음)";
       const un = f.pkey && f.pkey.startsWith("msg|") && ctData.aliases[f.pkey] ? ` <button class="btn btn-sm" onclick="event.preventDefault(); ctUnassign('${f.pkey.slice(4)}')">지정 취소</button>` : "";
-      const del = CLOUD() ? `<div class="btn-row"><button class="btn btn-sm ct-del-line" data-ids="${x.items.map(i => i.id).join(",")}" onclick="ctDelLine(this)">🗑 이 연락만 지우기</button></div>` : "";   // v1.40
+      const del = CLOUD() ? `<div class="btn-row"><button class="btn btn-sm ct-del-line" data-ids="${x.items.map(i => i.id).join(",")}" onclick="ctDelLine(this)">🗑 이 연락만 삭제</button></div>` : "";   // v1.40
       return `<details class="ct-line"><summary><span class="tl-time">${f.time}</span> ${f.outgoing ? "보냄" : "받음"}${x.items.length > 1 ? ` (${x.items.length})` : ""} · ${line}${un}</summary><div class="tl-body">${x.items.map(i => talkHtml(i.body)).join("")}${del}</div></details>`;
     }
     // v1.44 내 업무 정리방(차량 오더 / E.T.C) 칸: 그날 적은 글을 시간 순서대로 원문 그대로. 승인 카드는 안 만듦
@@ -3155,7 +3155,7 @@
     function roomFoldToggle() { const v = roomFolded() ? "0" : "1"; try { prefSet(ROOM_FOLD, v); } catch (e) {} renderContacts(); }
     function ctRoomCard(g, idx) {
       const n = g.items.length, fold = roomFolded(), show = fold ? g.items.slice(-ROOM_SHORT) : g.items;
-      const rows = show.map(i => `<div class="ct-note-row"><span class="tl-time">${i.timeUnknown ? `<span class="ct-notime">시각<br>미확인</span>` : i.time}</span><div class="ct-note-tx">${i.body}</div>${CLOUD() ? `<button class="btn btn-sm ct-del-line" data-ids="${i.id}" onclick="ctDelLine(this)" aria-label="이 글 지우기">🗑</button>` : ""}</div>`).join("");
+      const rows = show.map(i => `<div class="ct-note-row"><span class="tl-time">${i.timeUnknown ? `<span class="ct-notime">시각<br>미확인</span>` : i.time}</span><div class="ct-note-tx">${i.body}</div>${CLOUD() ? `<button class="btn btn-sm ct-del-line" data-ids="${i.id}" onclick="ctDelLine(this)" aria-label="이 글 삭제">🗑</button>` : ""}</div>`).join("");
       const more = n - show.length, day = ctDate || todayStr();
       const foldBtn = n ? `<button class="btn btn-sm ct-room-fold" aria-expanded="${!fold}" onclick="roomFoldToggle()">${!fold ? "▲ 접기" : more > 0 ? `▼ 펼치기 (앞의 글 ${more}개 더)` : "▼ 펼치기"}</button>` : "";
       return `<div class="ct-card ct-room${g.day.done ? " done" : ""}${fold ? " fold" : ""}" data-ct="${idx}">
@@ -3164,10 +3164,10 @@
           ${foldBtn}
           ${rows || `<div class="muted">이날 적은 글이 없습니다</div>`}
           ${!fold && n > ROOM_SHORT ? foldBtn : ""}
-          ${CLOUD() ? `<div class="btn-row ct-room-get">${day === todayStr() && /Android/i.test(navigator.userAgent || "") ? `<button class="btn btn-sm" onclick="roomRead()">📥 카톡에서 오늘 글 가져오기</button>` : ""}<button class="btn btn-sm" onclick="openRoomPaste()">📋 붙여넣어 채우기</button></div>` : ""}
+          ${CLOUD() ? `<div class="btn-row ct-room-get">${day === todayStr() && /Android/i.test(navigator.userAgent || "") ? `<button class="btn btn-sm" onclick="roomRead()">📥 카톡에서 오늘 글 가져오기</button>` : ""}<button class="btn btn-sm" onclick="openRoomPaste()">📋 붙여넣기로 추가</button></div>` : ""}
           ${n || g.day.memo ? `<div class="ct-note-box"><div class="ct-sec-h">📝 내 정리</div>
             <textarea class="input ct-note" id="ct-note-${idx}" maxlength="500" rows="2" placeholder="직접 확인하고 정리한 내용(저장을 눌러야 저장)" oninput="ctNoteDirty(${idx})">${escText(g.day.memo || "")}</textarea>
-            <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="ctNoteSave(${idx})">저장</button><button class="btn btn-sm${g.day.done ? " btn-primary" : ""}" onclick="ctToggleDone(${idx})">${g.day.done ? "✔ 정리 끝(취소)" : "✔ 정리 끝"}</button><button class="btn btn-sm" onclick="ctHide(${idx}, ${g.day.hidden ? "false" : "true"})">${g.day.hidden ? "다시 보이기" : "칸 숨기기"}</button></div><span class="muted ct-note-st" id="ct-note-st-${idx}"></span></div>` : ""}</div>`;
+            <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="ctNoteSave(${idx})">저장</button><button class="btn btn-sm${g.day.done ? " btn-primary" : ""}" onclick="ctToggleDone(${idx})">${g.day.done ? "✔ 정리 완료(취소)" : "✔ 정리 완료"}</button><button class="btn btn-sm" onclick="ctHide(${idx}, ${g.day.hidden ? "false" : "true"})">${g.day.hidden ? "숨김 해제" : "칸 숨기기"}</button></div><span class="muted ct-note-st" id="ct-note-st-${idx}"></span></div>` : ""}</div>`;
     }
     // 폰: 수집 앱 1.25.0(biseo://room-read)이 카톡방을 열고 오늘 날짜 줄까지 올리며 읽음(보내기·고치기 없음)
     function roomRead() { roomReadAt = Date.now(); showToast("카톡 방을 열어 오늘 글을 읽습니다. 끝날 때까지 화면을 만지지 마세요"); location.href = colIntent("room-read", "room-read"); }
@@ -3193,7 +3193,7 @@
     let roomPasteDay = "";
     function openRoomPaste() {
       roomPasteDay = ctDate || todayStr(); document.getElementById("room-paste-tx").value = ""; roomPasteCheck();
-      document.getElementById("room-paste-title").textContent = `📋 ${workRoom} · ${roomPasteDay.slice(5).replace("-", "/")} 글 채우기`;
+      document.getElementById("room-paste-title").textContent = `📋 ${workRoom} · ${roomPasteDay.slice(5).replace("-", "/")} 글 추가`;
       document.getElementById("room-paste-modal").classList.add("open");
     }
     function closeRoomPaste() { document.getElementById("room-paste-modal").classList.remove("open"); }
@@ -3226,7 +3226,7 @@
       const all = contactGroups(ctData), vis = all.filter(g => !g.day.hidden), main = vis.filter(g => !g.off), offs = vis.filter(g => g.off), hid = all.filter(g => g.day.hidden);
       const its = ctData.tl.items, n = s => its.filter(i => i.source === s).length;
       const ppl = vis.filter(g => !g.unknown && !g.wr), wg = all.find(g => g.wr);
-      sumEl.innerHTML = (wg ? `📒 ${escText(workRoom)} ${wg.items.length} · ` : "") + `사람 ${ppl.length} · 📞 ${n("call")} · 💬 ${n("sms")} · 💛 ${n("kakao")}${ctData.manuals.length ? ` · ✍ 직접 ${ctData.manuals.length}` : ""}<br>⏳ 승인 대기 ${vis.reduce((a, g) => a + g.pend.length, 0)} · 📒 넘어옴 ${vis.filter(g => !g.day.done).reduce((a, g) => a + g.routed.length, 0)} · ✔ 정리 끝 ${ppl.filter(g => g.day.done).length}/${ppl.length}`
+      sumEl.innerHTML = (wg ? `📒 ${escText(workRoom)} ${wg.items.length} · ` : "") + `사람 ${ppl.length} · 📞 ${n("call")} · 💬 ${n("sms")} · 💛 ${n("kakao")}${ctData.manuals.length ? ` · ✍ 직접 ${ctData.manuals.length}` : ""}<br>⏳ 승인 대기 ${vis.reduce((a, g) => a + g.pend.length, 0)} · 📒 넘어옴 ${vis.filter(g => !g.day.done).reduce((a, g) => a + g.routed.length, 0)} · ✔ 정리 완료 ${ppl.filter(g => g.day.done).length}/${ppl.length}`
         + (ctData.tl.more ? `<br>⚠ 하루 400건까지만 보입니다` : "");
       // 사람 지정 목록: 그날 사람 + 최근 연락 이름 + 별칭 이름
       const names = [...new Set([...ppl.filter(g => !g.room).map(g => g.name), ...(contacts || []).map(c => c.name), ...Object.values(ctData.aliases || {}).map(a => a.name)].filter(Boolean))].slice(0, 200);
@@ -3234,17 +3234,17 @@
         if (g.wr) return ctRoomCard(g, idx);
         if (g.unknown) {
           const rows = g.items.map(i => `<div class="ct-line ct-un"><span class="tl-time">${i.time}</span> 보냄 · ${i.line || escText(String(i.body).slice(0, 40))}
-            <span class="ct-pick"><input class="input ct-pick-in" id="ct-pick-${i.id}" list="ct-names" maxlength="40" placeholder="받는 사람"><button class="btn btn-sm btn-primary" onclick="ctAssign('${i.id}')">사람 지정</button><button class="btn btn-sm ct-del-un" data-ids="${i.id}" onclick="ctDelLine(this)">🗑 지우기</button></span>
+            <span class="ct-pick"><input class="input ct-pick-in" id="ct-pick-${i.id}" list="ct-names" maxlength="40" placeholder="받는 사람"><button class="btn btn-sm btn-primary" onclick="ctAssign('${i.id}')">사람 지정</button><button class="btn btn-sm ct-del-un" data-ids="${i.id}" onclick="ctDelLine(this)">🗑 삭제</button></span>
             <details><summary class="muted">원문</summary><div class="tl-body">${talkHtml(i.body)}</div></details></div>`).join("");
           return `<div class="ct-card ct-unknown" data-ct="${idx}"><div class="ct-head"><b>📤 받는 사람 미확인</b> <span class="muted">보낸 문자 ${g.items.length}</span></div>
-            <div class="muted" style="font-size:13px;">폰이 보낸 문자의 받는 사람을 못 읽었습니다. 문자마다 받는 사람을 고르면 그 사람 카드로 옮깁니다(원래 기록은 안 바뀜). 필요 없으면 [🗑 지우기](목록에서 빠짐, 설정 '지운 항목'에서 되살림).</div>${rows}</div>`;
+            <div class="muted" style="font-size:13px;">폰이 보낸 문자의 받는 사람을 못 읽었습니다. 문자마다 받는 사람을 고르면 그 사람 카드로 옮깁니다(원래 기록은 안 바뀜). 필요 없으면 [🗑 삭제](목록에서 빠짐, 설정 '삭제한 항목'에서 복원).</div>${rows}</div>`;
         }
         const sec = [];
         ["call", "sms", "kakao"].forEach(s => {
           const it = g.items.filter(i => i.source === s); if (!it.length) return;
           sec.push(`<div class="ct-sec"><div class="ct-sec-h">${CT_SRC[s][0]} ${CT_SRC[s][1]} ${it.length}</div>${tlGroups(it).map(x => ctLineHtml(x, idx)).join("")}</div>`);
         });
-        if (g.manuals.length) sec.push(`<div class="ct-sec"><div class="ct-sec-h">✍ 직접 ${g.manuals.length}</div>${g.manuals.map(m => `<div class="ct-line ct-manual"><span class="tl-time">${m.time}</span> ${CT_CH[m.channel] || ""} ${escText(m.channel)}${m.memo ? " · " + escText(m.memo) : ""} <button class="btn btn-sm" onclick="editManualContact('${m.id}')">고치기</button> <button class="btn btn-sm" onclick="hideManualContact('${m.id}')">지우기(숨김)</button></div>`).join("")}</div>`);
+        if (g.manuals.length) sec.push(`<div class="ct-sec"><div class="ct-sec-h">✍ 직접 ${g.manuals.length}</div>${g.manuals.map(m => `<div class="ct-line ct-manual"><span class="tl-time">${m.time}</span> ${CT_CH[m.channel] || ""} ${escText(m.channel)}${m.memo ? " · " + escText(m.memo) : ""} <button class="btn btn-sm" onclick="editManualContact('${m.id}')">수정</button> <button class="btn btn-sm" onclick="hideManualContact('${m.id}')">숨김</button></div>`).join("")}</div>`);
         const nm = escText(g.name), vd = g.vendor ? escText(g.vendor) + " · " : "";
         const counts = [g.call ? `📞 ${g.call}` : "", g.sms ? `💬 ${g.sms}` : "", g.kakao ? `💛 ${g.kakao}` : "", g.manuals.length ? `✍ ${g.manuals.length}` : ""].filter(Boolean).join(" · ");
         return `<div class="ct-card${g.day.done ? " done" : ""}" data-ct="${idx}">
@@ -3256,10 +3256,10 @@
             <textarea class="input ct-note" id="ct-note-${idx}" maxlength="500" rows="2" placeholder="직접 확인하고 정리한 내용(저장을 눌러야 저장)" oninput="ctNoteDirty(${idx})">${escText(g.day.memo || "")}</textarea>
             <div class="btn-row"><button class="btn btn-sm btn-primary" onclick="ctNoteSave(${idx})">저장</button><button class="btn btn-sm" onclick="ctNoteAi(${idx})">AI 요약 가져오기</button><span class="muted ct-note-st" id="ct-note-st-${idx}"></span></div></div>
           <div class="btn-row ct-btns">
-            <button class="btn btn-sm${g.day.done ? " btn-primary" : ""}" onclick="ctToggleDone(${idx})">${g.day.done ? "✔ 정리 끝(취소)" : "✔ 정리 끝"}</button>
-            ${g.keys.size ? `<button class="btn btn-sm" onclick="ctRename(${idx})">✏️ 사람 고치기</button>` : ""}
-            <button class="btn btn-sm" onclick="ctHide(${idx}, ${g.day.hidden ? "false" : "true"})">${g.day.hidden ? "다시 펼치기" : "접어 두기"}</button>
-            <button class="btn btn-sm ct-del" onclick="ctDelPerson(${idx})">🗑 지우기</button>
+            <button class="btn btn-sm${g.day.done ? " btn-primary" : ""}" onclick="ctToggleDone(${idx})">${g.day.done ? "✔ 정리 완료(취소)" : "✔ 정리 완료"}</button>
+            ${g.keys.size ? `<button class="btn btn-sm" onclick="ctRename(${idx})">✏️ 사람 정보 수정</button>` : ""}
+            <button class="btn btn-sm" onclick="ctHide(${idx}, ${g.day.hidden ? "false" : "true"})">${g.day.hidden ? "숨김 해제" : "숨김"}</button>
+            <button class="btn btn-sm ct-del" onclick="ctDelPerson(${idx})">🗑 삭제</button>
           </div></div>`;
       };
       window.__ctAll = all;
@@ -3267,7 +3267,7 @@
       let h = `<datalist id="ct-names">${names.map(x => `<option value="${escText(x)}"></option>`).join("")}</datalist>`;
       h += main.length ? main.map(g => card(g, idxOf(g))).join("") : `<div class="muted">${vis.length ? "업무 연락이 없습니다" : "이날 연락이 없습니다"}</div>`;
       if (offs.length) h += `<button class="btn btn-sm ct-more" onclick="ctShowOff = !ctShowOff; renderContacts()">${ctShowOff ? "업무 아닌 연락 접기" : `업무 아닌 연락 ${offs.length}명 보기`}</button>` + (ctShowOff ? offs.map(g => card(g, idxOf(g))).join("") : "");
-      if (hid.length) h += `<button class="btn btn-sm ct-more" onclick="ctShowHidden = !ctShowHidden; renderContacts()">${ctShowHidden ? "접어 둔 사람 닫기" : `접어 둔 사람 ${hid.length}명 보기`}</button>` + (ctShowHidden ? hid.map(g => card(g, idxOf(g))).join("") : "");
+      if (hid.length) h += `<button class="btn btn-sm ct-more" onclick="ctShowHidden = !ctShowHidden; renderContacts()">${ctShowHidden ? "숨긴 사람 닫기" : `숨긴 사람 ${hid.length}명 보기`}</button>` + (ctShowHidden ? hid.map(g => card(g, idxOf(g))).join("") : "");
       const open = new Set([...listEl.querySelectorAll("details.ct-line[open]")].map(x => x.textContent.slice(0, 40)));
       listEl.innerHTML = h;
       listEl.querySelectorAll("details.ct-line").forEach(x => { if (open.has(x.textContent.slice(0, 40))) x.open = true; });
@@ -3277,8 +3277,8 @@
       catch (e) { showToast("저장 실패: " + e.message); return false; }
     }
     function ctG(i) { return (window.__ctAll || [])[i]; }
-    async function ctToggleDone(i) { const g = ctG(i); if (!g) return; const was = g.day.done; if (await ctSaveDay(g, { done: !was })) showToast(was ? "정리 끝을 취소했습니다" : "정리 끝으로 표시했습니다"); }
-    async function ctHide(i, hide) { const g = ctG(i); if (g && await ctSaveDay(g, { hidden: !!hide })) showToast(hide ? "접어 뒀습니다(지우지 않음, 아래 '접어 둔 사람 보기'에서 다시 펼침)" : "다시 보입니다"); }
+    async function ctToggleDone(i) { const g = ctG(i); if (!g) return; const was = g.day.done; if (await ctSaveDay(g, { done: !was })) showToast(was ? "정리 완료를 취소했습니다" : "정리 완료로 표시했습니다"); }
+    async function ctHide(i, hide) { const g = ctG(i); if (g && await ctSaveDay(g, { hidden: !!hide })) showToast(hide ? "접어 뒀습니다(지우지 않음, 아래 '숨긴 사람 보기'에서 다시 펼침)" : "다시 보입니다"); }
     // ---- v1.40 연락 정리 지우기 = 숨기기(진짜 삭제 아님). 메시지 hidden_at + 그날 직접 기록 숨김. 사람 묶음 정리 끝·메모·별칭은 안 건드림 ----
     const ctDelBusy = new Set();
     function ctPendOf(ids) {   // 이 연락들에 걸린 승인 대기 카드(제안됨·미확인)
@@ -3292,12 +3292,12 @@
         if (ids.length) await Store.setHidden("msg", ids, true);
         for (const id of manualIds) { await Store.contactHide(id, true); hidM.push(id); }
       } catch (e) {
-        showToast("지우기 실패: " + (e.message || "인터넷 연결 확인")); ctDelBusy.delete(key);
+        showToast("삭제 실패: " + (e.message || "인터넷 연결 확인")); ctDelBusy.delete(key);
         try { if (ids.length) await Store.setHidden("msg", ids, false); for (const id of hidM) await Store.contactHide(id, false); } catch (e2) {}
         await loadContacts(); return;
       }
       ctDelBusy.delete(key);
-      showToast(`${label} 지웠습니다(설정 '지운 항목'에서 되살림)`, { label: "되돌리기", ms: 5000, run: async () => {
+      showToast(`${label} 삭제했습니다(설정 '삭제한 항목'에서 복원)`, { label: "되돌리기", ms: 5000, run: async () => {
         try { if (ids.length) await Store.setHidden("msg", ids, false); for (const id of manualIds) await Store.contactHide(id, false); showToast("되돌렸습니다"); } catch (e) { showToast("되돌리기 실패: " + e.message); }
         await loadContacts();
       } });
@@ -3305,17 +3305,17 @@
     }
     function ctDelPerson(i) {
       const g = ctG(i); if (!g) return;
-      if (g.pend.length) { showToast(`승인 대기 ${g.pend.length}건이 걸려 있어 못 지웁니다. 먼저 승인·거절·[📒 연락 정리로]를 해 주세요`); return; }
+      if (g.pend.length) { showToast(`승인 대기 ${g.pend.length}건이 걸려 있어 삭제할 수 없습니다. 먼저 승인·거절·[📒 연락 정리로 이동]을 해 주세요`); return; }
       const ids = g.items.map(x => x.id), mids = g.manuals.map(m => m.id);
       if (!ids.length && !mids.length) return;
-      if (!confirmTwice("ctdel-" + g.k, `한 번 더 누르면 ${g.name.replace(/^💛 /, "")}의 이날 연락 ${ids.length + mids.length}건을 지웁니다(목록·보관함에서 빠짐, 되살릴 수 있음)`)) return;
+      if (!confirmTwice("ctdel-" + g.k, `한 번 더 누르면 ${g.name.replace(/^💛 /, "")}의 이날 연락 ${ids.length + mids.length}건을 삭제합니다(목록·보관함에서 빠짐, 복원할 수 있음)`)) return;
       ctDelRun("p:" + g.k, ids, mids, `${g.name.replace(/^💛 /, "")} 연락 ${ids.length + mids.length}건`);
     }
     function ctDelLine(btn) {
       const ids = String(btn.dataset.ids || "").split(",").filter(Boolean); if (!ids.length) return;
       const pd = ctPendOf(ids);
-      if (pd.length) { showToast(`이 연락에 승인 대기 ${pd.length}건이 걸려 있어 못 지웁니다. 먼저 승인·거절·[📒 연락 정리로]를 해 주세요`); return; }
-      if (!confirmTwice("ctdl-" + ids[0], `한 번 더 누르면 이 연락 ${ids.length}건을 지웁니다(되살릴 수 있음)`)) return;
+      if (pd.length) { showToast(`이 연락에 승인 대기 ${pd.length}건이 걸려 있어 삭제할 수 없습니다. 먼저 승인·거절·[📒 연락 정리로 이동]을 해 주세요`); return; }
+      if (!confirmTwice("ctdl-" + ids[0], `한 번 더 누르면 이 연락 ${ids.length}건을 삭제합니다(복원할 수 있음)`)) return;
       ctDelRun("l:" + ids[0], ids, [], `연락 ${ids.length}건`);
     }
     function ctNoteDirty(i) { ctDirty.add(i); const s = document.getElementById("ct-note-st-" + i); if (s) s.textContent = "저장 안 됨"; }
@@ -3461,7 +3461,7 @@
         + (tlData.more ? `<br>⚠ 하루 400개까지만 보입니다` : "");
       const openIds = new Set([...listEl.querySelectorAll("details.tl-row[open]")].map(d => d.dataset.tl));   // v1.17 다시 그려도 펼친 줄 유지
       const shown = tlAll ? gs : gs.filter(g => !g.hideable);
-      if (!shown.length) { listEl.innerHTML = `<div class="muted">${its.length ? "업무 연락이 없습니다 ([전부]를 누르면 모두 보입니다)" : "이날 연락이 없습니다"}</div>`; return; }
+      if (!shown.length) { listEl.innerHTML = `<div class="muted">${its.length ? "업무 연락이 없습니다 ([전체]를 누르면 모두 보입니다)" : "이날 연락이 없습니다"}</div>`; return; }
       listEl.innerHTML = shown.map(g => {
         const f = g.first, chip = TL_CHIP[g.state] || TL_CHIP["기록"];
         const many = g.items.length > 1 ? ` (${g.items.length})` : "";
@@ -3535,8 +3535,8 @@
         + sec("남은 일", s.todo)
         + (n ? `<div class="ds-stale" id="ds-stale">요약한 뒤 새 연락 ${n}건이 있습니다</div>` : "")
         + `<div class="ds-meta">${s.date === d ? "" : s.date.slice(5).replace("-", "/") + " "}${s.time} 요약 · 연락 ${s.msgCount}건 기준${s.edited ? ` · ✏️ ${s.editedTime} 직접 고침` : ""}</div>`
-        + (dsAsk ? `<div class="ds-confirm" id="ds-confirm">직접 고친 내용이 지워지고 AI가 다시 요약합니다.<div class="btn-row"><button class="btn btn-sm" id="ds-redo-yes" onclick="makeDaySum(true, true)">지우고 다시 요약</button><button class="btn btn-sm" id="ds-redo-no" onclick="dsAsk=false; renderDaySum()">그만</button></div></div>` : "")
-        + `<div class="btn-row"><button class="btn btn-sm" id="ds-edit" onclick="openDsEdit()" ${dsBusy ? "disabled" : ""}>✏️ 고치기</button>`
+        + (dsAsk ? `<div class="ds-confirm" id="ds-confirm">직접 고친 내용이 지워지고 AI가 다시 요약합니다.<div class="btn-row"><button class="btn btn-sm" id="ds-redo-yes" onclick="makeDaySum(true, true)">삭제 후 다시 요약</button><button class="btn btn-sm" id="ds-redo-no" onclick="dsAsk=false; renderDaySum()">취소</button></div></div>` : "")
+        + `<div class="btn-row"><button class="btn btn-sm" id="ds-edit" onclick="openDsEdit()" ${dsBusy ? "disabled" : ""}>✏️ 수정</button>`
         + `<button class="btn btn-sm" id="ds-redo" onclick="${s.edited ? "dsAsk=true; renderDaySum()" : "makeDaySum(true)"}" ${dsBusy ? "disabled" : ""}>${dsBusy ? "요약하는 중…" : "🔄 다시 요약"}</button>`
         + (s.edited && s.hasAi ? `<button class="btn btn-sm" id="ds-restore" onclick="restoreDaySum()" ${dsBusy ? "disabled" : ""}>↩ AI 요약으로</button>` : "") + `</div>`;
     }
@@ -3549,7 +3549,7 @@
       const who = document.createElement("input"); who.type = "text"; who.className = "input dse-who"; who.maxLength = 30; who.placeholder = "거래처·공장 이름"; who.value = g.who || "";
       const st = document.createElement("select"); st.className = "input dse-st";
       DSE_ST.forEach(x => st.add(new Option(x, x))); st.value = DSE_ST.includes(g.state) ? g.state : "진행";
-      const del = document.createElement("button"); del.className = "btn btn-sm dse-del"; del.textContent = "빼기"; del.addEventListener("click", () => box.remove());
+      const del = document.createElement("button"); del.className = "btn btn-sm dse-del"; del.textContent = "제외"; del.addEventListener("click", () => box.remove());
       top.append(who, st, del);
       const lines = document.createElement("textarea"); lines.className = "input dse-lines"; lines.rows = 3; lines.style.width = "100%"; lines.placeholder = "내용 (한 줄에 한 건)";
       lines.value = (g.lines || []).join("\n");
@@ -3807,7 +3807,7 @@
       if (!what) return "";
       const from = j.from === "sent" ? `준이 보낸 배차 문자${j.at ? " " + new Date(j.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : ""}` : "진행 중인 같은 공장 업무";
       return `<div class="job-row" id="tjob-${t.id}">🔗 같은 건으로 보임: <b>${escText(what)}</b> <span class="muted">(${escText(from)})</span>`
-        + (CLOUD() ? ` <button class="btn btn-sm" onclick="fillJob(${idArg(t.id)})">채우기</button>` : "") + `</div>`;
+        + (CLOUD() ? ` <button class="btn btn-sm" onclick="fillJob(${idArg(t.id)})">자동 입력</button>` : "") + `</div>`;
     }
     // v1.32 출고 업무 날짜 제안: "📅 도착 12/23(수) 오전 → 야상 출고일 12/22 [12/22로 옮기기]" (자동으로 안 바꿈, 누를 때만)
     function taskDateFix(t) {
@@ -3818,7 +3818,7 @@
     function taskDateRow(t) {
       const f = taskDateFix(t); if (!f) return "";
       const why = f.how === "time" ? `도착 ${mdw(f.arr)} ${f.mode === "야상" ? "오전" : "오후"}` : `도착 ${mdw(f.arr)} · 글에 '${f.mode}'`;
-      return `<div class="date-fix">📅 ${escText(why)} → ${f.mode} 출고일은 <b>${mdw(f.want)}</b> <button class="btn btn-sm" type="button" onclick="moveTaskDate(${idArg(t.id)})">${mdw(f.want).replace(/\(.\)/, "")}로 옮기기</button></div>`;
+      return `<div class="date-fix">📅 ${escText(why)} → ${f.mode} 출고일은 <b>${mdw(f.want)}</b> <button class="btn btn-sm" type="button" onclick="moveTaskDate(${idArg(t.id)})">${mdw(f.want).replace(/\(.\)/, "")}로 변경</button></div>`;
     }
     // v1.33 배차 완료(서버가 전진물류 문자로 자동 연결 / 준이 붙임). 뗀 것(떼기)은 안 보임
     function hm(iso) { const t = Date.parse(iso || ""); if (!Number.isFinite(t)) return ""; const d = new Date(t + 9 * 3600000); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; }
@@ -3830,7 +3830,7 @@
       const day = ms => new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
       const it = carItems().find(c => c.change && !c.hidden && !c.usedBy && !c.c.gu.length && !c.c.dong.length && Date.parse(c.m.at) > last && c.m.date === day(last) && (!c.c.factory || c.c.factory === ((t.rawDetails || {}).factory || c.c.factory)));
       if (!it) return "";
-      return `<div class="car-chg">🔁 이 뒤에 <b>차량 변경</b> 문자가 왔습니다: ${escText(it.c.plate)} ${escText(it.c.name || "")} (${hm(it.m.at)}). 어느 업무인지는 글에 없습니다. <button class="btn btn-sm" type="button" onclick="carChangeTo(${idArg(t.id)}, ${idArg(it.key)})">이 차로 바꾸기</button> <button class="btn btn-sm" type="button" onclick="dmHide(${idArg(it.key)})">이 업무 아님</button></div>`;
+      return `<div class="car-chg">🔁 이 뒤에 <b>차량 변경</b> 문자가 왔습니다: ${escText(it.c.plate)} ${escText(it.c.name || "")} (${hm(it.m.at)}). 어느 업무인지는 글에 없습니다. <button class="btn btn-sm" type="button" onclick="carChangeTo(${idArg(t.id)}, ${idArg(it.key)})">이 차량으로 변경</button> <button class="btn btn-sm" type="button" onclick="dmHide(${idArg(it.key)})">해당 없음</button></div>`;
     }
     // v1.42 회사 미확인 출고: 90일 안 같은 도착지·같은 인수자 전화의 회사가 1곳뿐이면 추천(누를 때만 저장)
     function coRecommend(t) {
@@ -3877,7 +3877,7 @@
       const o = dupOf(t); if (!o) return "";
       const d = o.rawDetails || {}, what = [d.product, d.dest].filter(Boolean).join(" · ");
       return `<div class="dup-row">⚠ 같은 출고로 보임: <b>${escText(what)}</b> <span class="muted">(${o.origin === "직접" ? "직접 등록" : "자동 등록"})</span>`
-        + (CLOUD() ? `<div class="dup-btns"><button class="btn btn-sm" type="button" onclick="cancelDup(${idArg(t.id)})">이 업무 등록 취소</button><button class="btn btn-sm" type="button" onclick="markNotDup(${idArg(t.id)}, ${idArg(o.id)})">같은 건 아님</button></div>` : "") + `</div>`;
+        + (CLOUD() ? `<div class="dup-btns"><button class="btn btn-sm" type="button" onclick="cancelDup(${idArg(t.id)})">이 업무 등록 취소</button><button class="btn btn-sm" type="button" onclick="markNotDup(${idArg(t.id)}, ${idArg(o.id)})">별도 건</button></div>` : "") + `</div>`;
     }
     // 등록 취소는 4초 안에 한 번 더 눌러야 취소(보관함 [되돌리기]로 되돌림). 원래 제안은 승인 대기로 안 되돌림(되돌리면 같은 카드가 또 생김)
     const dupTapAt = {};
@@ -3890,7 +3890,7 @@
     function markNotDup(a, b) {
       const v = notDup().filter(x => x !== dupKey(a, b)); v.push(dupKey(a, b));
       try { prefSet("biseo_notdup", JSON.stringify(v.slice(-200))); } catch (e) {}
-      renderWorkList(); showToast("같은 건 아님으로 기억했습니다");
+      renderWorkList(); showToast("별도 건으로 기억했습니다");
     }
     // v1.33.2 제품 줄이 차 여러 대 분량이면 줄별 업무로 나누기(누를 때만, 자동 등록 업무는 서버가 다음 문자 때 자동으로)
     function taskSplitLines(t) {
@@ -3923,7 +3923,7 @@
       const last = cs[cs.length - 1];
       const disp = { state: "완료", plate: last.plate, name: last.name, phone: last.phone, driver: last.driver, tons: last.tons, place: prev.place, msg_id: last.msg_id, msg_at: last.msg_at, cars: cs };
       try { await Store.setDispatch(id, disp); } catch (e) { showToast("빼지 못했습니다: " + (e.message || e)); return; }
-      showToast(`차량 ${key}를 뺐습니다`, { label: "되돌리기", ms: 6000, run: async () => { try { await Store.setDispatch(id, prev); showToast("되돌렸습니다"); } catch (e) { showToast("되돌리지 못했습니다"); } } });
+      showToast(`차량 ${key}를 제외했습니다`, { label: "되돌리기", ms: 6000, run: async () => { try { await Store.setDispatch(id, prev); showToast("되돌렸습니다"); } catch (e) { showToast("되돌리지 못했습니다"); } } });
     }
     async function moveTaskDate(id) {
       const t = approvedTasks.find(x => x.id === id); if (!t) return;
@@ -3936,7 +3936,7 @@
     async function fillJob(id) {
       const t = approvedTasks.find(x => x.id === id); if (!t) return;
       const j = taskJob(t); if (!j) { showToast("같은 건을 다시 찾지 못했습니다"); return; }
-      let r; try { r = await Store.fillJobDetails(id, j.fill); } catch (e) { showToast("채우기 실패: " + (e.message || e)); return; }
+      let r; try { r = await Store.fillJobDetails(id, j.fill); } catch (e) { showToast("자동 입력 실패: " + (e.message || e)); return; }
       if (r === "skip") { showToast("그사이 칸이 바뀌어 채우지 않았습니다"); return; }
       showToast("빈 칸을 채웠습니다", { label: "되돌리기", ms: 6000, run: async () => { try { const u = await Store.undoFillJob(id, r.filled); showToast(u === "skip" ? "그사이 칸이 바뀌어 되돌리지 않았습니다" : "되돌렸습니다"); } catch (e) { showToast("되돌리지 못했습니다"); } } });
     }
@@ -4035,7 +4035,7 @@
       const el = document.getElementById("stock-list"); if (!el) return;
       const row = s => `<div class="stock-row"><b>${s.product}</b> ${s.plt !== null ? `${escText(String(s.plt))}PLT` : ""}${s.tons === null ? "" : (s.plt !== null ? " = " : "") + escText(String(s.tons)) + "톤"}${s.fromMsg ? ` <span class="muted">· 공장 재고 글</span>` : s.fromBook ? ` <span class="muted">· ${s.company} 생산일보 장부</span>` : ""}${s.aliases.length ? ` <span class="muted">· 별칭 ${s.aliases.join(", ")}</span>` : ""} <span class="muted">· ${s.asOf ? s.asOf.date.slice(5).replace("-", "/") + (s.fromBook ? "" : " " + s.asOf.time) : ""} 기준</span> ${stockStat(s)}
         ${s.plt !== null ? `<span class="stk-per${s.perPlt ? "" : " need"}">1PLT당 <input class="input" id="stkper-${s.id}" type="number" inputmode="decimal" step="0.1" min="0.1" max="10" aria-label="${s.product} 1PLT당 톤" value="${s.perPlt || ""}"> 톤 <button class="btn btn-sm" onclick="saveStockPer(${idArg(s.id)})">저장</button>${s.perPlt ? "" : " ⚠ 넣어야 부족한지 계산합니다"}</span>` : ""}
-        <button class="btn btn-sm" onclick="editStock(${idArg(s.id)})">고치기</button><button class="btn btn-sm" onclick="hideStock(${idArg(s.id)})">빼기</button></div>`;
+        <button class="btn btn-sm" onclick="editStock(${idArg(s.id)})">수정</button><button class="btn btn-sm" onclick="hideStock(${idArg(s.id)})">제외</button></div>`;
       const facs = [...new Set(stocks.map(s => s.factory))].sort((x, y) => (x ? 0 : 1) - (y ? 0 : 1) || x.localeCompare(y, "ko"));
       const opened = new Set([...el.querySelectorAll("details[open]")].map(d => d.dataset.fac));   // 새로 그려도 펼친 것은 그대로
       el.innerHTML = facs.map(f => {   // v1.71 공장별로 묶고 장부의 0톤 제품은 접어 둠
@@ -4052,7 +4052,7 @@
       stockEditId = id;
       document.getElementById("stk-product").value = s.rawProduct; document.getElementById("stk-aliases").value = s.rawAliases.join(", ");
       document.getElementById("stk-factory").value = s.rawFactory; document.getElementById("stk-tons").value = s.tons === null ? "" : String(s.tons);
-      document.getElementById("stk-save").textContent = "고친 재고 저장"; document.getElementById("stk-cancel").style.display = "";
+      document.getElementById("stk-save").textContent = "수정한 재고 저장"; document.getElementById("stk-cancel").style.display = "";
       document.getElementById("stk-product").focus();
     }
     async function saveStockPer(id) {   // v1.69 공장 재고 글의 PLT → 톤
@@ -4078,7 +4078,7 @@
     async function hideStock(id) {
       const s = stocks.find(x => x.id === id); if (!s) return;
       if (!confirm(`${s.rawProduct}${s.rawFactory ? "(" + s.rawFactory + ")" : ""} 재고를 목록에서 뺄까요? 지우지 않고 숨깁니다(기록은 남음).`)) return;
-      try { await Store.hideStock(id); showToast("재고를 뺐습니다(숨김)"); if (stockEditId === id) cancelStockEdit(); } catch (e) {}
+      try { await Store.hideStock(id); showToast("재고를 제외했습니다(숨김)"); if (stockEditId === id) cancelStockEdit(); } catch (e) {}
     }
     // ---- v1.35 벨소리 바꾸기(수집 앱 1.18.0 biseo://ring-sound) · 놓친 새 업무 전화 설정 · 앱 본 시각 ----
     function colIntent(host, oldTag) { return "intent://" + host + "#Intent;scheme=biseo;package=" + COLLECTOR_PKG + ";S.browser_fallback_url=" + encodeURIComponent(location.href.split("#")[0] + "#col-old-" + oldTag) + ";end"; }
@@ -4102,7 +4102,7 @@
     function renderTtsVoice() { const el = document.getElementById("tv-voice"); if (!el || tvForm === ttsVoice) return; tvForm = ttsVoice; const ph = document.getElementById("tv-ph"); if (ph) ph.hidden = ttsVoice !== "phone"; el.value = ttsVoice; }
     // v1.38.1 여자 1~5 견본 듣기(미리 만든 mp3, 파일 받기 전에도 들림). 소리 1개만, 같은 번호 다시 누르면 멈춤
     let tvAudio = null, tvPlaying = "";
-    function tvMark() { const b = document.getElementById("tv-play"); if (b) b.textContent = tvPlaying ? "■ 멈춤" : "▶ 듣기"; }
+    function tvMark() { const b = document.getElementById("tv-play"); if (b) b.textContent = tvPlaying ? "■ 정지" : "▶ 듣기"; }
     function tvPlay() { const v = document.getElementById("tv-voice").value; if (!/^F[1-5]$/.test(v)) { showToast("여자 1~5 중에서 고르세요"); return; } tvTry(v); }
     // v1.48 목소리 파일(약 400MB)은 비서 전화용으로 처음 한 번만: 폰이 '받음'이라고 알리면 단추를 숨김
     // v1.62 지난 비서 전화에서 받고 첫 소리까지 걸린 시간(수집 앱 1.30.0이 잼)
@@ -4297,7 +4297,7 @@
     function renderCatList() {
       const box = document.getElementById("cat-list");
       const mine = customCats.filter(catValid);
-      box.innerHTML = mine.length ? mine.map(x => `<div class="cat-item"><button class="chip-btn" onclick="pickCustomCat('${x}')">${catLabel(x)}</button><button class="btn btn-sm" onclick="removeCustomCat('${x}')">빼기</button></div>`).join("")
+      box.innerHTML = mine.length ? mine.map(x => `<div class="cat-item"><button class="chip-btn" onclick="pickCustomCat('${x}')">${catLabel(x)}</button><button class="btn btn-sm" onclick="removeCustomCat('${x}')">제외</button></div>`).join("")
         : `<div class="muted">아직 넣어 둔 종류가 없습니다.</div>`;
     }
     function pickCustomCat(x) { if (catValid(x)) closeCatModal(x); }
@@ -4319,7 +4319,7 @@
     }
     async function removeCustomCat(x) {
       const next = customCats.filter(y => y !== x);
-      try { await Store.saveSettingsChecked({ custom_cats: next }); customCats = next; renderCatList(); showToast(`'${x}'을(를) 목록에서 뺐습니다 (그 종류인 업무는 그대로)`); }
+      try { await Store.saveSettingsChecked({ custom_cats: next }); customCats = next; renderCatList(); showToast(`'${x}'을(를) 목록에서 제외했습니다 (그 종류인 업무는 그대로)`); }
       catch (e) { showToast("목록에서 빼지 못했습니다: " + ((e && e.message) || "")); }
     }
     const CAT_LABEL = { "원료입고": "원료 입고", "액상입고": "액상 입고", "지대입고": "지대 입고" };
@@ -4551,7 +4551,7 @@
 
       container.innerHTML = cards.map((c, idx) => c.cloud ? `
         <div class="card">
-          <div class="card-title"><span>${c.title}</span><span style="display:flex;gap:6px;align-items:center;"><span class="badge badge-type">${c.state}</span><button class="btn btn-sm del-btn case-del" onclick="hideItems([{ k: 'case', id: '${c.id}' }])">🗑 지우기</button></span></div>
+          <div class="card-title"><span>${c.title}</span><span style="display:flex;gap:6px;align-items:center;"><span class="badge badge-type">${c.state}</span><button class="btn btn-sm del-btn case-del" onclick="hideItems([{ k: 'case', id: '${c.id}' }])">🗑 삭제</button></span></div>
           <div class="flow-line">
             ${c.steps.map(s => `<div>${s.icon} <strong>${s.time}</strong> ${s.ch} ${s.text}</div>`).join("")}
           </div>
@@ -4738,7 +4738,7 @@
           <button class="btn btn-sm" onclick="moveSentDay(-1)">◀</button><strong id="sent-day">${sentDay}</strong>
           <button class="btn btn-sm" onclick="moveSentDay(1)" ${sentDay >= TODAY ? "disabled" : ""}>▶</button></div>
           <div id="sent-sum-body" class="muted" style="margin-top:10px;">불러오는 중…</div>
-          <button class="btn btn-primary" id="sent-sum-btn" style="width:100%; margin-top:10px;" onclick="makeSentSummary()">AI로 요약하기</button></div>`;
+          <button class="btn btn-primary" id="sent-sum-btn" style="width:100%; margin-top:10px;" onclick="makeSentSummary()">AI 요약</button></div>`;
       if (!CLOUD()) { document.getElementById("sent-sum-body").textContent = "로그인하면 볼 수 있습니다."; return; }
       try { showSentSummary(await Store.sentSummary(sentDay)); }
       catch (e) { document.getElementById("sent-sum-body").textContent = "불러오기 실패: " + e.message; }
@@ -4746,9 +4746,9 @@
     function showSentSummary(d) {
       const el = document.getElementById("sent-sum-body"); if (!el) return;
       const btn = document.getElementById("sent-sum-btn");
-      if (!d) { sentCur = null; el.innerHTML = "아직 요약이 없습니다. [AI로 요약하기]를 누르세요."; return; }
+      if (!d) { sentCur = null; el.innerHTML = "아직 요약이 없습니다. [AI 요약]을 누르세요."; return; }
       if (sentCur && sentCur.day !== d.day) sentEditIdx = null;
-      if (btn) btn.textContent = "다시 요약하기";
+      if (btn) btn.textContent = "다시 요약";
       if (d.final || (workRoom && !d.items.length)) {   // v1.9 업무 정리방 최종안 (v1.9.1 직접 고치기)
         sentCur = d;
         const rows = d.items.map((i, idx) => ({ i, idx }));
@@ -4759,10 +4759,10 @@
           + live.map(({ i, idx }) =>
           `<div class="sent-sum-row" data-sidx="${idx}" style="margin-top:8px; padding:8px 10px; border-radius:12px; background:#eef5ff;">
             <div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start;"><strong>${i.date ? `<span class="chip">${i.date}</span> ` : ""}${i.title}</strong>
-            <button class="btn btn-sm sent-edit-btn" onclick="openSentEdit(${idx})">✏️ 고치기</button></div>
+            <button class="btn btn-sm sent-edit-btn" onclick="openSentEdit(${idx})">✏️ 수정</button></div>
             ${i.changed ? `<span style="color:#c2410c; font-weight:700;">(변경)</span> ` : ""}${i.edited ? `<span class="sent-edited" style="color:#15803d; font-weight:700;">✏️ 직접 고침</span>` : ""}${i.released ? `<span class="sent-released muted" style="font-size:14px;">🤖 다시 요약하기 때 AI가 정리</span>` : ""}
             <div>${i.final}</div>${i.changed && i.before ? `<div class="muted" style="font-size:14px;">이전: ${i.before}</div>` : ""}</div>${form(idx)}`).join("")
-          + (gone.length ? `<div class="muted sent-gone" style="margin-top:10px;">🚫 취소된 건 ${gone.length}건: ${gone.map(({ i, idx }) => `${i.title}${sentReason(i)}${i.edited ? " ✏️" : ""}${i.released ? " 🤖" : ""} <a href="#" onclick="openSentEdit(${idx}); return false;">고치기</a>`).join(", ")}</div>` + gone.map(({ idx }) => form(idx)).join("") : "")
+          + (gone.length ? `<div class="muted sent-gone" style="margin-top:10px;">🚫 취소된 건 ${gone.length}건: ${gone.map(({ i, idx }) => `${i.title}${sentReason(i)}${i.edited ? " ✏️" : ""}${i.released ? " 🤖" : ""} <a href="#" onclick="openSentEdit(${idx}); return false;">수정</a>`).join(", ")}</div>` + gone.map(({ idx }) => form(idx)).join("") : "")
           + `<div id="sent-hidden" class="muted" style="margin-top:8px;"></div>`
           + `<button class="btn btn-sm" id="sent-add-btn" style="margin-top:10px;" onclick="openSentEdit(-1)">+ 항목 추가</button>${form(-1)}`;
         if (sentEditIdx !== null) fillSentEdit(sentEditIdx);
@@ -4785,7 +4785,7 @@
     function sentEditForm(idx) {
       const it = idx >= 0 && sentCur ? sentCur.items[idx] : null;
       return `<div class="card" id="sent-edit" style="margin-top:8px; border:2px solid #2563eb;">
-        <div class="card-title">${idx >= 0 ? "✏️ 항목 고치기" : "+ 항목 추가"}</div>
+        <div class="card-title">${idx >= 0 ? "✏️ 항목 수정" : "+ 항목 추가"}</div>
         <input type="text" id="se-title" class="input" maxlength="40" placeholder="제목 (예: 거래처·제품)" style="width:100%;" />
         <input type="text" id="se-final" class="input" maxlength="160" placeholder="최종 내용" style="width:100%; margin-top:6px;" />
         <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
@@ -4795,9 +4795,9 @@
         <div class="btn-row" style="flex-wrap:wrap;">
           <button class="btn btn-sm btn-primary" id="se-save" onclick="saveSentEdit()">저장</button>
           <button class="btn btn-sm" onclick="closeSentEdit()">닫기</button>
-          ${it && it.edited && it.eid ? `<button class="btn btn-sm" id="se-release" onclick="releaseSentEdit()">AI에 맡기기</button>` : ""}
+          ${it && it.edited && it.eid ? `<button class="btn btn-sm" id="se-release" onclick="releaseSentEdit()">AI 자동 정리로 전환</button>` : ""}
         </div>
-        <div class="muted" style="font-size:14px; margin-top:4px;">고친 내용이 기준이 됩니다. [다시 요약하기]를 눌러도 그대로 두고, 고친 뒤 정리방에 이 건을 바꾸는 카톡을 새로 보냈을 때만 AI가 다시 고칩니다.</div>
+        <div class="muted" style="font-size:14px; margin-top:4px;">수정한 내용이 기준이 됩니다. [다시 요약]을 눌러도 그대로 두고, 고친 뒤 정리방에 이 건을 바꾸는 카톡을 새로 보냈을 때만 AI가 다시 고칩니다.</div>
       </div>`;
     }
     function fillSentEdit(idx) {
@@ -4827,19 +4827,19 @@
       try {
         const items = await Store.saveSentEdit(sentCur.day, idx, it.eid, { status: "해제", orig: it.raw.title });
         sentCur = Object.assign({}, sentCur, { items }); sentEditIdx = null; showSentSummary(sentCur);
-        showToast("AI에 맡겼습니다 — [다시 요약하기] 때 AI가 정리합니다");
+        showToast("AI 자동 정리로 전환했습니다 — [다시 요약] 때 AI가 정리합니다");
       } catch (e) { /* 안내는 Store가 띄움 */ }
     }
     async function loadSentHidden() {
       const box = document.getElementById("sent-hidden"); if (!box || !CLOUD()) return;
       try {
         const hs = await Store.hiddenEdits();
-        box.innerHTML = hs.length ? `🙈 숨긴 건 ${hs.length}건: ` + hs.map(h => `${h.title} <a href="#" onclick="unhideSent('${h.id}'); return false;">다시 보이기</a>`).join(", ") : "";
+        box.innerHTML = hs.length ? `🙈 숨긴 건 ${hs.length}건: ` + hs.map(h => `${h.title} <a href="#" onclick="unhideSent('${h.id}'); return false;">숨김 해제</a>`).join(", ") : "";
       } catch (e) { box.textContent = ""; }
     }
     async function unhideSent(id) {
       if (!/^[0-9a-f-]{36}$/i.test(id)) return;
-      try { await Store.saveSentEdit(sentCur.day, -1, id, { status: "해제" }); loadSentHidden(); showToast("다시 보이기 — [다시 요약하기]를 누르면 나옵니다"); }
+      try { await Store.saveSentEdit(sentCur.day, -1, id, { status: "해제" }); loadSentHidden(); showToast("숨김을 해제했습니다 — [다시 요약]을 누르면 나옵니다"); }
       catch (e) { /* 안내는 Store가 띄움 */ }
     }
     async function makeSentSummary() {
@@ -4926,7 +4926,7 @@
           <div class="card arch-item" style="padding:13px 16px; margin-bottom:10px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
               <strong>${archiveSelecting && entry.hid && CLOUD() ? `<input type="checkbox" class="arch-chk" data-k="${entry.hk}" data-id="${entry.hid}" ${archiveSel.has(entry.hk + ":" + entry.hid) ? "checked" : ""} onchange="toggleArchSel(this)" style="width:20px;height:20px;vertical-align:middle;margin-right:6px;">` : ""}${entry.icon} ${entry.kind} · ${entry.vendor}</strong>
-              <span style="display:flex;gap:6px;">${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${idArg(entry.rejectId)})">복구</button>` : ""}${entry.undoTask && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm" onclick="restoreTask(${idArg(entry.undoTask)}${entry.undoShip ? ", true" : ""})">되돌리기</button>` : ""}${entry.hid && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm del-btn arch-del" title="지우기" onclick="hideItems([{ k: '${entry.hk}', id: '${entry.hid}' }])">🗑</button>` : ""}</span>
+              <span style="display:flex;gap:6px;">${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${idArg(entry.rejectId)})">복구</button>` : ""}${entry.undoTask && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm" onclick="restoreTask(${idArg(entry.undoTask)}${entry.undoShip ? ", true" : ""})">되돌리기</button>` : ""}${entry.hid && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm del-btn arch-del" title="삭제" onclick="hideItems([{ k: '${entry.hk}', id: '${entry.hid}' }])">🗑</button>` : ""}</span>
             </div>
             <div style="margin-top:4px;">${entry.talk ? `<div class="muted">${entry.time}</div>` + ptsHtml(entry.points) + talkHtml(entry.text) : entry.text}</div>
           </div>
@@ -4956,7 +4956,7 @@
       items.forEach(x => { (byK[x.k] = byK[x.k] || []).push(x.id); });
       let n = 0;
       try { for (const k of Object.keys(byK)) n += await Store.setHidden(k, byK[k], true); } catch (e) { return; }
-      showToast(`${label || ""}${n}건 지웠습니다`, { label: "되돌리기", ms: 5000, run: async () => {
+      showToast(`${label || ""}${n}건 삭제했습니다`, { label: "되돌리기", ms: 5000, run: async () => {
         try { for (const k of Object.keys(byK)) await Store.setHidden(k, byK[k], false); showToast("되돌렸습니다"); } catch (e) {}
       } });
       archiveSel = new Set(); archiveSelecting = false;
@@ -4967,9 +4967,9 @@
       if (!CLOUD() || (archiveFilter === "보낸" && sentSub === "ai")) { box.innerHTML = ""; return; }
       box.innerHTML = archiveSelecting
         ? `<button class="btn btn-sm" id="arch-sel-all" onclick="archSelectAll()">보이는 것 모두 선택(${archiveVisible.length})</button>
-           <button class="btn btn-sm btn-danger" id="arch-sel-del" onclick="archDeleteSel()" ${archiveSel.size ? "" : "disabled"}>선택한 ${archiveSel.size}건 지우기</button>
+           <button class="btn btn-sm btn-danger" id="arch-sel-del" onclick="archDeleteSel()" ${archiveSel.size ? "" : "disabled"}>선택한 ${archiveSel.size}건 삭제</button>
            <button class="btn btn-sm" onclick="archiveSelecting=false;archiveSel=new Set();renderArchive()">취소</button>`
-        : `<button class="btn btn-sm" id="arch-sel-start" onclick="archiveSelecting=true;renderArchive()">☑ 선택해서 지우기</button>`;
+        : `<button class="btn btn-sm" id="arch-sel-start" onclick="archiveSelecting=true;renderArchive()">☑ 선택 삭제</button>`;
     }
     function toggleArchSel(el) {
       const key = el.dataset.k + ":" + el.dataset.id;
@@ -4981,7 +4981,7 @@
       const items = [...archiveSel].map(s => { const i = s.indexOf(":"); return { k: s.slice(0, i), id: s.slice(i + 1) }; });
       hideItems(items, "보관함 ");
     }
-    // v1.22 대화마다 지우기(숨기기). 되돌리기·설정 '지운 항목'에서 되살리기
+    // v1.22 대화마다 지우기(숨기기). 되돌리기·설정 '삭제한 항목'에서 되살리기
     async function delChatTurn(btn) {
       if (!CLOUD() || btn.disabled) return;
       const ids = String(btn.dataset.ids || "").split(",").filter(Boolean);
@@ -4992,7 +4992,7 @@
       catch (e) { btn.disabled = false; return; }
       cloudChat = cloudChat.filter(m => !ids.includes(m.id));
       renderCloudChat();
-      showToast(`대화 1개 지웠습니다${pend ? " (등록 안 한 확인 카드도 함께)" : ""}`, { label: "되돌리기", ms: 5000, run: async () => {
+      showToast(`대화 1개 삭제했습니다${pend ? " (등록 안 한 확인 카드도 함께)" : ""}`, { label: "되돌리기", ms: 5000, run: async () => {
         try { await Store.setHidden("chat", ids, false); showToast("되돌렸습니다"); } catch (e) {}
       } });
     }
@@ -5009,11 +5009,11 @@
       let c = {};
       try { c = await Store.hiddenCounts(); } catch (e) { box.innerHTML = `<div class="muted">불러오지 못했습니다</div>`; return; }
       const rows = Object.keys(HIDDEN_NAME).filter(k => (c[k] || 0) > 0);
-      box.innerHTML = rows.length ? rows.map(k => `<div class="home-row hidden-row"><span>${HIDDEN_NAME[k]} <strong>${c[k]}</strong>건</span><button class="btn btn-sm" onclick="unhideKind('${k}')">되살리기</button></div>`).join("")
-        : `<div class="muted">지운 항목이 없습니다.</div>`;
+      box.innerHTML = rows.length ? rows.map(k => `<div class="home-row hidden-row"><span>${HIDDEN_NAME[k]} <strong>${c[k]}</strong>건</span><button class="btn btn-sm" onclick="unhideKind('${k}')">복원</button></div>`).join("")
+        : `<div class="muted">삭제한 항목이 없습니다.</div>`;
     }
     async function unhideKind(k) {
-      try { const n = await Store.setHidden(k, null, false); showToast(`${HIDDEN_NAME[k]} ${n}건 되살렸습니다`); } catch (e) {}
+      try { const n = await Store.setHidden(k, null, false); showToast(`${HIDDEN_NAME[k]} ${n}건 복원했습니다`); } catch (e) {}
       setTimeout(renderHiddenCard, 500);
     }
 
@@ -5162,7 +5162,7 @@
       cloudChat.forEach(m => { if (m.role === "user" || !turns.length) turns.push([]); turns[turns.length - 1].push(m); });
       const endOf = {};
       turns.forEach(tn => { const last = tn[tn.length - 1]; endOf[last.id] = { ids: tn.map(x => x.id).join(","), pend: tn.some(x => (x.items || []).length && (x.status === "대기" || x.status === "후보")) ? 1 : 0 }; });
-      const delBtn = m => endOf[m.id] ? `<div class="chat-del-row"><button class="chat-del" data-ids="${endOf[m.id].ids}" data-pend="${endOf[m.id].pend}" onclick="delChatTurn(this)">🗑 이 대화 지우기</button></div>` : "";
+      const delBtn = m => endOf[m.id] ? `<div class="chat-del-row"><button class="chat-del" data-ids="${endOf[m.id].ids}" data-pend="${endOf[m.id].pend}" onclick="delChatTurn(this)">🗑 이 대화 삭제</button></div>` : "";
       cloudChat.forEach(m => {
         if (m.role === "user") { html += `<div class="msg msg-user">${m.text}</div>` + delBtn(m); return; }
         let card = "";
@@ -5193,7 +5193,7 @@
       if (!ds.length) return "";
       return `<div class="drafts">${ds.map((d, i) => { const ed = draftEditGet(m.id, i), txt = ed != null ? ed : learnDraft(d.raw);
         return `<div class="draft-box" id="dr-${m.id}-${i}"><div class="draft-to">✉️ ${d.to}${ed != null ? `<span class="draft-edited">고침</span>` : ""}</div><div class="draft-text">${Store.esc(txt)}</div>`
-        + `<div class="btn-row"><button class="btn btn-sm" onclick="copyDraft('${m.id}', ${i})">복사</button><a class="btn btn-sm" href="sms:?body=${encodeURIComponent(txt)}" onclick="draftSmsCopy('${m.id}', ${i})">문자 앱으로</a><button class="btn btn-sm" onclick="draftKakao('${m.id}', ${i})">카톡으로</button><button class="btn btn-sm" onclick="editDraft('${m.id}', ${i})">수정</button></div></div>`; }).join("")}`
+        + `<div class="btn-row"><button class="btn btn-sm" onclick="copyDraft('${m.id}', ${i})">복사</button><a class="btn btn-sm" href="sms:?body=${encodeURIComponent(txt)}" onclick="draftSmsCopy('${m.id}', ${i})">문자 앱 열기</a><button class="btn btn-sm" onclick="draftKakao('${m.id}', ${i})">카톡 열기</button><button class="btn btn-sm" onclick="editDraft('${m.id}', ${i})">수정</button></div></div>`; }).join("")}`
         + `<div class="muted" style="font-size:13px;">초안만 만들었습니다. 받는 사람·내용을 확인하고 직접 보내 주세요.</div></div>`;
     }
     async function copyDraft(mid, i) {
@@ -5267,7 +5267,7 @@
       if (!hit) { el.style.display = "none"; return; }
       const d = new Date(hit.at), p = n => String(n).padStart(2, "0");
       el.appendChild(document.createTextNode(`💾 저장한 글 (${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())})`));
-      const b = document.createElement("button"); b.className = "btn btn-sm"; b.textContent = "칸으로 다시 만들기";
+      const b = document.createElement("button"); b.className = "btn btn-sm"; b.textContent = "기본 문구로 다시 작성";
       b.addEventListener("click", () => { msgCur.keys.forEach(k => msgEditSet(k, null)); document.getElementById("msg-text").value = msgCur.make(); msgSavedLine(); msgModeRow(); learnBase(); showToast("칸 값으로 다시 만들었습니다"); });
       el.appendChild(b); el.style.display = "";
     }
@@ -5526,7 +5526,7 @@
       if (inp && document.activeElement !== inp) inp.value = t && !t.auto ? BiseoMsg.phoneFmt(t.num) : "";
     }
     function saveDto(clear) {
-      if (clear) { try { prefSet(DTO_KEY, null); } catch (e) {} renderDtoSetting(); showToast("지웠습니다(자동 찾기로 돌아감)"); return; }
+      if (clear) { try { prefSet(DTO_KEY, null); } catch (e) {} renderDtoSetting(); showToast("삭제했습니다(자동 찾기로 돌아감)"); return; }
       const num = document.getElementById("dto-input").value.replace(/\D/g, "");
       if (!/^01[016789]\d{7,8}$/.test(num)) { showToast("휴대폰 번호(010…)로 넣어 주세요"); return; }
       try { prefSet(DTO_KEY, JSON.stringify({ name: DTO_WORD, num })); } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return; }
@@ -5538,7 +5538,7 @@
     function dmSetHidden(list) { try { prefSet(DM_HIDE, JSON.stringify(list.slice(-100))); return true; } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return false; } }
     function dmHide(key) {   // '차량 변경' 안내에서 [이 업무 아님]
       if (!dmSetHidden([...dmHidden().filter(k => k !== key), key])) return;
-      renderWorkList(); showToast("이 안내를 뺐습니다. 문자는 [🚚 차량 붙이기]·보관함에 그대로 있습니다", { label: "되돌리기", ms: 6000, run: () => dmUnhide(key) });
+      renderWorkList(); showToast("이 안내를 제외했습니다. 문자는 [🚚 차량 연결]·보관함에 그대로 있습니다", { label: "되돌리기", ms: 6000, run: () => dmUnhide(key) });
     }
     function dmUnhide(key) { if (!dmSetHidden(dmHidden().filter(k => k !== key))) return; renderWorkList(); }
     /** v1.42 최근 3일 전진물류 차량 전부(최신 먼저): 붙은 업무·숨김·차량 변경 표시 */
@@ -5572,7 +5572,7 @@
       if (to) linkFlash(document.getElementById("trow-" + to.id));
       const car = it ? [it.c.plate, it.c.name].filter(Boolean).join(" ") : "";
       showToast(used ? `${car} 차는 이 업무에 붙어 있습니다` : !it ? "차량번호가 없는 배차 문자입니다. 글은 보관함에서 볼 수 있습니다"
-        : to ? `${car} 문자입니다. 맞는 업무에서 [🚚 차량 붙이기]를 눌러 고르세요` : `${car} 문자에 맞는 출고 업무를 못 찾았습니다. 맞는 업무에서 [🚚 차량 붙이기]를 눌러 주세요`);
+        : to ? `${car} 문자입니다. 맞는 업무에서 [🚚 차량 연결]을 눌러 고르세요` : `${car} 문자에 맞는 출고 업무를 못 찾았습니다. 맞는 업무에서 [🚚 차량 연결]을 눌러 주세요`);
       return true;
     }
     function tonHitW(c, t) { const m = /(\d+(?:\.\d+)?)\s*톤/.exec(String(((t.details || {}).product) || "")); return c.tons && m && +m[1] === +c.tons ? 0 : 1; }
@@ -5582,7 +5582,7 @@
     function carPlain(c) { return { plate: c.plate, name: c.name, phone: c.phone, driver: c.driver, tons: c.tons || "", msg_id: c.msg_id, msg_at: c.msg_at }; }
     /** 되돌리기용: 차마다 지금 확인 상태까지 적은 배차 값 */
     function dispFull(t) { const d = t && t.dispatch; if (!d || d.state === "떼기") return null; const oks = BiseoMsg.carOks(d, t.checks); return { ...d, cars: oks.map(({ c, ok }) => ({ ...carPlain(c), ok_at: ok ? c.ok_at || d.set_at || new Date().toISOString() : "" })) }; }
-    function carChangeTo(id, key) { const t = shipTaskById(id); if (dispCars(t).length > 1) { openCarPick(id); showToast("바꿀 차를 먼저 고르고, 아래 문자에서 [이 차로]를 누르세요", { ms: 4000 }); return; } return attachCar(id, key, 0); }
+    function carChangeTo(id, key) { const t = shipTaskById(id); if (dispCars(t).length > 1) { openCarPick(id); showToast("바꿀 차를 먼저 고르고, 아래 문자에서 [변경]을 누르세요", { ms: 4000 }); return; } return attachCar(id, key, 0); }
     async function attachCar(tid, key, swap = -1) {
       const it = carItems().find(x => x.key === key); if (!it) { showToast("그 문자를 다시 찾지 못했습니다"); return false; }
       if (it.usedBy && it.usedBy !== tid) {
@@ -5600,7 +5600,7 @@
       if (old) cs[swap] = mine; else if (same >= 0) cs[same] = mine; else cs.push(mine);
       if (cs.length > BiseoMsg.CAR_MAX) { showToast(`차는 업무 하나에 ${BiseoMsg.CAR_MAX}대까지 붙일 수 있습니다`); return false; }
       try { await Store.setDispatch(tid, { state: "완료", ...rec, place: place || (prev && prev.place) || "", cars: cs }); } catch (e) { showToast("붙이지 못했습니다: " + (e.message || e)); return false; }
-      showToast(old && old.plate !== rec.plate ? `차를 바꿨습니다: ${old.plate || old.driver} → ${rec.plate}` : `배차 완료로 붙였습니다: ${rec.plate}${cs.length > 1 ? ` (모두 ${cs.length}대)` : ""}`, { label: "되돌리기", ms: 6000, run: async () => { try { await Store.setDispatch(tid, prev); showToast("되돌렸습니다"); } catch (e) { showToast("되돌리지 못했습니다"); } } });
+      showToast(old && old.plate !== rec.plate ? `차를 바꿨습니다: ${old.plate || old.driver} → ${rec.plate}` : `배차 완료로 연결했습니다: ${rec.plate}${cs.length > 1 ? ` (모두 ${cs.length}대)` : ""}`, { label: "되돌리기", ms: 6000, run: async () => { try { await Store.setDispatch(tid, prev); showToast("되돌렸습니다"); } catch (e) { showToast("되돌리지 못했습니다"); } } });
       return true;
     }
     // ---- v1.42 업무별 [🚚 차량 붙이기] 창 ----
@@ -5612,23 +5612,23 @@
       carEditIdx = c ? i : -1;
       [["car-plate", c && c.plate], ["car-name", c && (c.name || c.driver)], ["car-phone", c && c.phone]].forEach(([k, v]) => { document.getElementById(k).value = v || ""; });
       document.getElementById("car-form-t").textContent = !c ? "직접 넣기" : cs.length > 1 ? `차량 수정 (${i + 1}호차)` : "차량 수정";
-      document.getElementById("car-save").textContent = c ? "저장" : "넣은 차 붙이기";
+      document.getElementById("car-save").textContent = c ? "저장" : "입력한 차량 연결";
       document.querySelectorAll("#car-now .car-item").forEach((r, n) => r.classList.toggle("on", n === i));
     }
     function renderCarNow(t, at) {
       const cs = dispCars(t), add = carPickAdd && cs.length > 0, box = document.getElementById("car-now"), modal = document.querySelector("#car-modal .modal-box"); box.textContent = "";
-      document.getElementById("car-title").textContent = add ? `🚚 차량 추가 (지금 ${cs.length}대)` : cs.length ? "🚚 차량 수정" : "🚚 차량 붙이기";
+      document.getElementById("car-title").textContent = add ? `🚚 차량 추가 (지금 ${cs.length}대)` : cs.length ? "🚚 차량 수정" : "🚚 차량 연결";
       // 수정 = 고치기 칸 먼저, 새로 붙이기 = 받은 문자 먼저
       const form = document.getElementById("car-form"), lt = document.getElementById("car-list-t"), li = document.getElementById("car-list");
       if (cs.length && !add) modal.insertBefore(form, lt); else li.after(form);
       if (add) { lt.textContent = "추가할 차: 받은 배차 문자(최근 3일)"; box.textContent = "지금 차: " + cs.map(c => c.plate || c.driver).join(", "); carEditPick(-1); return; }
-      lt.textContent = cs.length ? `${cs.length > 1 ? "위에서 고른 차를 " : ""}다른 차로 바꾸기: 받은 배차 문자(최근 3일)` : "받은 배차 문자(최근 3일)";
+      lt.textContent = cs.length ? `${cs.length > 1 ? "위에서 고른 차를 " : ""}다른 차량으로 변경: 받은 배차 문자(최근 3일)` : "받은 배차 문자(최근 3일)";
       cs.forEach((c, i) => {
         const row = document.createElement("div"); row.className = "car-item";
         const tx = document.createElement("div"); tx.className = "car-tx"; tx.style.fontWeight = "700"; tx.textContent = [c.plate || "번호 미확인", c.name || c.driver].filter(Boolean).join(" "); row.appendChild(tx);
         const bs = document.createElement("span"); bs.className = "disp-btns";
-        if (cs.length > 1) { const e = document.createElement("button"); e.type = "button"; e.className = "btn btn-sm"; e.textContent = "고르기"; e.addEventListener("click", () => carEditPick(i)); bs.appendChild(e); }
-        const d = document.createElement("button"); d.type = "button"; d.className = "btn btn-sm"; d.textContent = "이 차 빼기";
+        if (cs.length > 1) { const e = document.createElement("button"); e.type = "button"; e.className = "btn btn-sm"; e.textContent = "선택"; e.addEventListener("click", () => carEditPick(i)); bs.appendChild(e); }
+        const d = document.createElement("button"); d.type = "button"; d.className = "btn btn-sm"; d.textContent = "이 차량 제외";
         d.addEventListener("click", () => { const id = carPickId; closeCarPick(); if (cs.length > 1) removeDispCar(id, BiseoMsg.carKey(c)); else unlinkDispatch(id); }); bs.appendChild(d);
         row.appendChild(bs); box.appendChild(row);
       });
@@ -5665,7 +5665,7 @@
         const tags = [sc >= 3 ? "✅ 이 업무와 맞음" : "", it.change ? "🔁 차량 변경 문자" : "", it.usedBy === id ? "이 업무에 붙어 있음" : o ? `다른 업무에 붙음: ${o.date.slice(5).replace("-", "/")} ${((o.rawDetails || {}).dest || "").split(/\s+/).slice(0, 3).join(" ")}` : ""].filter(Boolean);
         if (tags.length) { const g = document.createElement("div"); g.className = "muted"; g.style.fontSize = "13px"; g.textContent = tags.join(" · "); tx.appendChild(g); }
         row.appendChild(tx);
-        if (it.usedBy !== id) { const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-sm btn-primary"; b.textContent = !dispCars(t).length ? "붙이기" : carPickAdd ? "추가" : "이 차로"; b.addEventListener("click", async () => { if (await attachCar(id, it.key, carPickAdd ? -1 : carEditIdx)) closeCarPick(); }); row.appendChild(b); }
+        if (it.usedBy !== id) { const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-sm btn-primary"; b.textContent = !dispCars(t).length ? "연결" : carPickAdd ? "추가" : "변경"; b.addEventListener("click", async () => { if (await attachCar(id, it.key, carPickAdd ? -1 : carEditIdx)) closeCarPick(); }); row.appendChild(b); }
         box.appendChild(row);
       });
       document.getElementById("car-modal").classList.add("open");
@@ -5974,7 +5974,8 @@
       VoiceIO.beep(2);
       if (!rec) return { text: "", none: true };
       voiceUi("✍️ 받아쓰는 중…", undefined, "");
-      const r = await Store.voice(rec.b64, mode, chatId, n);
+      const slow = setTimeout(() => { if (voiceSess === S && !S.abort) voiceUi("✍️ 받아쓰는 중…", undefined, "응답이 늦어 한 번 더 시도합니다. 안 되면 바로 알려 드립니다"); }, 10000);
+      let r; try { r = await Store.voice(rec.b64, mode, chatId, n); } finally { clearTimeout(slow); }
       return { text: r.text, decision: r.decision, pick: r.pick, none: !r.text };
     }
     async function voiceStart(fromLink) {
@@ -6010,7 +6011,7 @@
         if (!speakOn) { voiceUi("✅ 보냈습니다", "🎤 " + heard.text, body.confirm_status ? "확인 카드는 화면에서 눌러 주세요" : ""); return; }
         await voiceResult(S, body);
       } catch (e) {
-        if (!S.abort) { const m = (e && e.message) || "오류"; voiceUi("⚠️ " + m, undefined, ""); if (voiceSpeakOn()) await VoiceIO.speak(m); }
+        if (!S.abort) { const m = (e && e.message) || "오류"; voiceUi("⚠️ " + m, undefined, ""); showToast(m); if (voiceSpeakOn()) await VoiceIO.speak(m); }
       } finally { voiceEnd(S); }
     }
     function voiceItemsText(items) { return voiceItemsLines(items).join(". "); }
@@ -6273,7 +6274,7 @@
     }
     async function saveWorkRoom(clear) {
       const v = clear ? "" : document.getElementById("workroom-input").value.trim();
-      if (!clear && !v) { showToast("방 이름을 넣으세요 (모든 방으로 되돌리려면 [비우기])"); return; }
+      if (!clear && !v) { showToast("방 이름을 넣으세요 (모든 방으로 되돌리려면 [초기화])"); return; }
       if (v.length > 80) { showToast("80자까지 넣을 수 있습니다"); return; }
       try { await Store.saveSettingsChecked({ work_room: v || null }); renderWorkRoom({ work_room: v }); renderArchive(); showToast(v ? `저장했습니다: ${v}` : "비웠습니다 (모든 방)"); }
       catch (e) { showToast("저장하지 못했습니다: " + (e.message || e)); }
@@ -6302,7 +6303,7 @@
     async function removeSender(i) {
       const x = alwaysSenders[i]; if (!x) return;
       if (!confirm(`'${x.match}'을(를) 목록에서 뺄까요? 이후 이 보낸 사람의 문자는 AI 판단대로만 등록됩니다.`)) return;
-      await saveSenders(alwaysSenders.filter((_, j) => j !== i), "목록에서 뺐습니다");
+      await saveSenders(alwaysSenders.filter((_, j) => j !== i), "목록에서 제외했습니다");
     }
     // ---- v1.7 구글 캘린더 ----
     function renderGcal(st) {

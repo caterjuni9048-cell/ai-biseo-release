@@ -208,10 +208,10 @@ window.BiseoLearn = (() => {
   const kn = k => String(k || "").slice(2).replace(/#/g, "○");
   const q = s => `'${String(s).trim().replace(/\s*\n\s*/g, " / ")}'`;
   function say(r) {
-    if (r.undo) return `전에 기억한 것 지우기: ${say(r.r)}`;
-    if (r.t === "rep") return r.b.trim() ? `${q(r.a)} → ${q(r.b)}` : `${q(r.a)} 빼기`;
+    if (r.undo) return `기억한 내용 삭제: ${say(r.r)}`;
+    if (r.t === "rep") return r.b.trim() ? `${q(r.a)} → ${q(r.b)}` : `${q(r.a)} 제외`;
     if (r.t === "line") return `${q(kn(r.p))} 줄 → ${q(r.b.replace(/\{\d+\}/g, "○"))}`;
-    if (r.t === "del") return `${q(kn(r.p))} 줄 빼기`;
+    if (r.t === "del") return `${q(kn(r.p))} 줄 제외`;
     if (r.t === "move") return `${q(kn(r.p))} 줄을 ${q(kn(r.a))} 줄 ${r.b === "before" ? "위로" : "아래로"}`;
     return `${q(r.b)} 넣기 (${r.p === "end" ? "맨 아래" : r.p === "top" ? "맨 위" : `${q(kn(r.a))} 줄 ${r.p === "before" ? "위" : "아래"}`})`;
   }
@@ -345,7 +345,7 @@ function renderLearn() {
   const g = new Map(); rs.forEach(r => { const n = `${LEARN_KIND[r.k] || "그 밖의 글"} · ${r.w || "모두"}`; g.set(n, [...(g.get(n) || []), r]); });
   [...g.keys()].sort().forEach(n => { box.appendChild(mkEl("learn-g", n)); g.get(n).forEach(r => {
     const row = mkEl("learn-r"); row.appendChild(mkEl("learn-t", BiseoLearn.say(r)));
-    row.appendChild(mkBtn("지우기", () => { const m = learnMap(), v = m[r.id]; delete m[r.id]; if (!learnPut(m)) return; renderLearn(); showToast("기억에서 지웠습니다", { label: "되돌리기", ms: 6000, run: () => { const x = learnMap(); x[r.id] = v; learnPut(x); renderLearn(); } }); }, "btn btn-sm")); box.appendChild(row); }); });
+    row.appendChild(mkBtn("삭제", () => { const m = learnMap(), v = m[r.id]; delete m[r.id]; if (!learnPut(m)) return; renderLearn(); showToast("기억에서 삭제했습니다", { label: "되돌리기", ms: 6000, run: () => { const x = learnMap(); x[r.id] = v; learnPut(x); renderLearn(); } }); }, "btn btn-sm")); box.appendChild(row); }); });
 }
 /** 서버 표가 180일 안 바뀐 줄을 지우므로, 60일 지난 기억은 확인 날짜만 고쳐 살려 둠(서버 값을 읽은 뒤에만 부름) */
 function learnKeep() {

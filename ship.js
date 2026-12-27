@@ -67,8 +67,8 @@ function shipCars(t) {   // {inline: 정보 칸 안(차 1대), wide: 아래 넓�
   const x = t.dispatch, c = BiseoMsg.carLamp(stepTask(t)), can = canCarPick(t) && !t.done, id = idArg(t.id);   // 완료한 건은 [차량 수정]만
   const btn = (fn, nm, cls = "") => `<button class="btn ${cls}" type="button" onclick="${fn}">${nm}</button>`;
   if (!c.cars.length || c.re) {
-    if (c.re) return { wide: `<div class="disp-warn cmb"><div class="disp-head"><span>🚚 <b>배차 다시 확인</b></span></div><div class="disp-note">${escText((x && x.note) || "배차 안 됨 문자")}</div>${can ? `<div class="cb-b">${btn(`openCarPick(${id})`, "🚚 차량 붙이기")}</div>` : ""}</div>` };
-    return { inline: canCarPick(t) && (!t.done || t.date >= addDaysW(TODAY, -1)) ? `<button class="btn sh-car car-btn" type="button" onclick="openCarPick(${id})">🚚 차량 붙이기</button>` : "" };
+    if (c.re) return { wide: `<div class="disp-warn cmb"><div class="disp-head"><span>🚚 <b>배차 다시 확인</b></span></div><div class="disp-note">${escText((x && x.note) || "배차 안 됨 문자")}</div>${can ? `<div class="cb-b">${btn(`openCarPick(${id})`, "🚚 차량 연결")}</div>` : ""}</div>` };
+    return { inline: canCarPick(t) && (!t.done || t.date >= addDaysW(TODAY, -1)) ? `<button class="btn sh-car car-btn" type="button" onclick="openCarPick(${id})">🚚 차량 연결</button>` : "" };
   }
   const nIp = msgLog(t, "i").n, ip = n => c.okN && !t.done ? btn(`ipchaTap(${id})`, `🚗 입차 문자${n > 1 ? ` ${n}대` : ""}${nIp ? ` · ${nIp}건 발송` : ""}`, "car-ip") : "";
   const fix = t.done && canCarPick(t) ? `<div class="cb-b">${btn(`openCarPick(${id})`, "차량 수정", "car-btn")}</div>` : "";
@@ -190,7 +190,7 @@ function openCarLamp(id) {
   const bs = mkEl("lm-col"), wait = c.cars.filter(y => !y.ok);
   if (wait.length && !t.done) bs.appendChild(mkBtn(wait.length > 1 ? "✅ 모두 맞음" : "✅ 맞음", () => carOkAll(id), "btn btn-primary"));
   if (!wait.length && c.st === "wait" && !t.done) bs.appendChild(mkBtn(`${c.cars.length}대로 끝 (톤수로는 ${c.need}대 필요)`, () => carFinish(id), "btn btn-primary"));
-  if (canCarPick(t)) bs.appendChild(mkBtn(c.cars.length ? "차량 수정" : "🚚 차량 붙이기", () => { closeLamp(); openCarPick(id); }));
+  if (canCarPick(t)) bs.appendChild(mkBtn(c.cars.length ? "차량 수정" : "🚚 차량 연결", () => { closeLamp(); openCarPick(id); }));
   if (c.okN && !t.done) bs.appendChild(mkBtn("확인 취소", () => carSend(id, null, false, false, "배차 확인을 취소했습니다")));
   if (c.manual) bs.appendChild(mkBtn("확인 취소", () => carManual(id, false)));
   w.appendChild(bs);
