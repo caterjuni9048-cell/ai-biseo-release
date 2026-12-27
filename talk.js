@@ -292,6 +292,7 @@ const Talk = (() => {
       if (call.name === "set_volume") { const v = setVol(vol() + (a.dir === "up" ? 20 : -20)); return reply(s, call, { status: "바꿈", now: v + "%", note: v <= 0 ? "소리가 꺼짐" : "짧게 '이 정도면 괜찮으세요?'라고만 말하기" }); }
       if (call.name === "confirm_card") return await toolConfirm(s, call, a);
       if (call.name === "work_now") { s.busy = "새 자료 읽는 중"; paint(); const r = await Store.talk("talk-now", {}); takeItems(s, r.items); takeNews(s, r.news, true); return reply(s, call, { status: "새 자료", data: r.text }); }
+      if (call.name === "look_up") { s.busy = "지난 기록 찾는 중"; paint(); const r = await Store.talk("talk-find", { text: String(a.text || "").slice(0, 200) }); return reply(s, call, { status: "찾음", data: r.text }); }   // v1.76
       if (call.name === "end_call") { reply(s, call, { status: "끊는 중" }); const t0 = Date.now(); await sleep(600); while (!s.over && (playing(s) || s.aiTurn) && Date.now() - t0 < 8000) await sleep(150); if (S === s && !s.over) end("bye"); return; }
       reply(s, call, { status: "거절", why: "없는 도구" });
     } catch (e) { reply(s, call, { status: "실패", why: String((e && e.message) || "오류").slice(0, 120) }); }

@@ -1282,6 +1282,7 @@
     return false;
   }
 
+  let keepT = 0;
   function scheduleReload() { clearTimeout(reloadTimer); reloadTimer = setTimeout(loadAll, 400); }
 
   function subscribe() {
@@ -1293,6 +1294,7 @@
         scheduleReload();
       });
     });
+    channel.on("postgres_changes", { event: "*", schema: "public", table: "followups", filter: "owner_id=eq." + user.id }, () => { clearTimeout(keepT); keepT = setTimeout(() => window.Keep && Keep.changed(), 800); });   // v1.76
     channel.on("postgres_changes", { event: "*", schema: "public", table: "ui_state", filter: "owner_id=eq." + user.id }, uiPullSoon);   // v1.43 다른 기기에서 고른 것
     let first = true;
     channel.subscribe(st => {
@@ -1883,6 +1885,17 @@
       const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error(j.error || "정리를 만들지 못했습니다");
       return res.status === 202 ? null : cleanDigest(j);
     },
+    // v1.76 챙길 약속: 읽기는 본인 것만(RLS), 상태 바꾸기는 함수로, 찾기·재고 셈은 서버
+    async followups() {
+      if (!sb || !user) throw new Error("로그인 필요");
+      const from = new Date(Date.now() - 60 * 86400000).toISOString();
+      const { data, error } = await sb.from("followups").select("id,kind,who,what,due,due_text,src,said_at,quote,state,closed_how,closed_at").gte("said_at", from).order("said_at", { ascending: false }).limit(300);
+      if (error) throw new Error(friendly(error));
+      return data || [];
+    },
+    async followSet(id, state) { if (!needOnline()) throw new Error("오프라인"); const { error } = await sb.rpc("followup_set", { p_id: id, p_state: state }); if (error) throw error; },
+    followFind() { return this.talk("follow", {}); },
+    stockBoard() { return this.talk("stock-board", {}); },
     // 지금 나와 있어야 하는 정리(시각이 지난 것 중 마지막)
     digestDue() {
       const st = mySettings || {}, k = new Date(Date.now() + 9 * 3600000), hm = k.toISOString().slice(11, 16), dow = k.getUTCDay() || 7, days = Array.isArray(st.brief_days) ? st.brief_days : [1, 2, 3, 4, 5, 6], ok = days.includes(dow);

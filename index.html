@@ -1218,6 +1218,11 @@
     /* v1.49 비서와 통화 */
     .talk-open { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; margin-bottom: 14px; border: 0; border-radius: 18px; background: linear-gradient(135deg, #3b82f6, #1d4ed8); color: #fff; font-size: 18px; font-weight: 800; cursor: pointer; box-shadow: 0 6px 16px rgba(29,78,216,.28); }
     body:not(.cloud) .talk-open { display: none; }
+    .kp-group { margin-top: 14px; } .kp-group h4 { margin: 0 0 6px; font-size: 17px; color: #1d4ed8; } .kp-row { padding: 10px 0 10px 12px; border-left: 3px solid #bfdbfe; margin-bottom: 8px; } .kp-row.late { border-left-color: #dc2626; } .kp-row.now { border-left-color: #f59e0b; }
+    .kp-what { display: block; width: 100%; min-height: 40px; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: 17px; font-weight: 700; line-height: 1.5; color: #0f172a; cursor: pointer; word-break: keep-all; overflow-wrap: anywhere; }
+    .kp-sub { font-size: 15px; color: #475569; line-height: 1.5; word-break: keep-all; } .kp-row.late .kp-sub b, .kp-sub.warn { color: #b91c1c; } .kp-row.now .kp-sub b { color: #b45309; } .kp-why { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #f1f5f9; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+    .kp-btns { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; } .kp-done, .kp-heard { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 0; font-size: 15px; line-height: 1.5; color: #334155; word-break: keep-all; } .kp-done > span, .kp-heard > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .kp-done button, .kp-heard button { flex: none; } .kp-heard.over b { color: #b91c1c; } .kp-prod { font-size: 16px; font-weight: 800; }
+    .kp-short { font-size: 17px; font-weight: 800; line-height: 1.6; color: #b91c1c; word-break: keep-all; } .kp-tb { width: 100%; border-collapse: collapse; font-size: 16px; } .kp-tb th, .kp-tb td { padding: 8px 4px; border-bottom: 1px solid #e2e8f0; text-align: right; vertical-align: top; } .kp-tb th { font-size: 14px; color: #475569; } .kp-tb th:first-child, .kp-tb td:first-child { text-align: left; overflow-wrap: anywhere; } .kp-tb td:first-child { font-weight: 700; } .kp-tb small { display: block; font-size: 13px; font-weight: 500; color: #475569; } .kp-tb tr.bad td:last-child { color: #b91c1c; font-weight: 800; }
     .dg-card { padding: 16px; } .dg-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; } .dg-top b { font-size: 18px; flex: 1; min-width: 150px; }
     .dg-tabs { display: flex; gap: 6px; } .dg-tabs button { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 15px; font-weight: 700; cursor: pointer; } .dg-tabs button.on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
     .dg-greet { font-size: 17px; line-height: 1.6; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; } .dg-sec { margin-top: 16px; } .dg-sec h4 { margin: 0 0 8px; font-size: 17px; color: #1d4ed8; }
@@ -1330,6 +1335,8 @@
         </div>
         <button class="talk-open" id="home-talk-btn" onclick="Talk.start(false)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>비서와 통화하며 보고받기</button>
         <div class="card dg-card" id="home-digest" style="display:none;"></div>
+        <div class="card dg-card" id="home-follow" style="display:none;"></div>
+        <div class="card dg-card" id="home-stock" style="display:none;"></div>
         <div class="tile-grid">
           <button class="tile" onclick="switchScreen('work')"><img src="icons/A_approve.png" alt=""><span class="tile-label">승인 대기</span><span class="tile-sub" id="home-pending">0건</span></button>
           <button class="tile" onclick="switchScreen('work')"><img src="icons/A_work.png" alt=""><span class="tile-label">오늘 업무</span><span class="tile-sub" id="home-today">0/0</span></button>
@@ -5091,6 +5098,7 @@
         ? merged.slice(0, 2).map(m => homeRow(`<div class="muted">${m.title}</div><strong>${m.finalText}</strong>`)).join("")
         : `<div class="muted">통합된 건 없음</div>`;
       loadDigest(); if (dgRows.length) renderDigest();
+      if (window.Keep) Keep.home();   // v1.76 챙길 약속·재고판
     }
     // ---- v1.67 아침·낮·저녁 정리: 서버가 만들어 둔 것을 보여 줌. 시각이 지났는데 없으면 한 번 만들게 함 ----
     const DG_NAME = { am: "🌅 아침 정리", noon: "☀️ 낮 정리", eve: "🌙 저녁 정리" }, DG_ORD = { am: 0, noon: 1, eve: 2 };
@@ -5791,7 +5799,7 @@
       if (btn) btn.disabled = true;
       const m = cloudChat.find(x => x.id === id);
       const cats = m ? m.items.map((it, i) => (it.type || "add") === "add" && catValid(chatCatPick[id + ":" + i]) ? chatCatPick[id + ":" + i] : null) : [];
-      try { const n = await Store.confirmChat(id, cats); showToast(`${n}건을 업무 일정에 반영했습니다`); }
+      try { const n = await Store.confirmChat(id, cats); showToast(`${n}건을 업무 일정에 반영했습니다`); if (n && window.Keep) Keep.registered(); }
       catch (e) { if (btn) btn.disabled = false; }
     }
     async function pickChatCandidate(id, idx) { try { await Store.pickCandidate(id, idx); } catch (e) {} }
@@ -6537,6 +6545,7 @@
     if (history.state && history.state.biseo === "sub") { try { history.replaceState({ biseo: "home" }, ""); } catch (e) {} }
     window.addEventListener("DOMContentLoaded", () => { if (window.Store) Store.init(); });
   </script>
+  <script src="keep.js"></script>
   <script src="talk.js"></script>
   <div id="login-overlay">
     <div class="card">
