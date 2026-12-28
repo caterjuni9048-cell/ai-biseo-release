@@ -215,7 +215,7 @@ const Cmd = (() => {
   /** 창이 닫히거나 [다음 단계]를 누를 때까지 */
   async function waitMsg() {
     nextTap = () => { nextTap = null; if ($("msg-modal").classList.contains("open")) closeMsgModal(); }; bar();
-    while (run && !run.stop && ($("msg-modal").classList.contains("open") || $("learn-modal").classList.contains("open"))) await sleep(300);
+    while (run && !run.stop && $("msg-modal").classList.contains("open")) await sleep(300);
     nextTap = null; if (run) bar();
   }
   /** 다른 앱으로 넘어가 봄. 화면이 실제로 바뀌었으면 true (누름 없이는 브라우저가 막을 수 있음) */
@@ -245,7 +245,7 @@ const Cmd = (() => {
     const t0 = Date.now(); let v = null;
     while (run && !run.stop) { try { v = await Store.kakaoState(id); } catch (e) {} if (v && v.st === "done") break; if (Date.now() - t0 > WAIT_DONE && !document.hidden) break; await sleep(1500); }
     if (!v || v.st !== "done") return { res: "none" };   // 표는 남겨 두고 나중에 확인(kakaoLate)
-    ksSet(null); if ((v.res === "sent" || v.res === "pasted") && msgCur === cur) { await msgLogged("app"); await Store.reload(); }
+    ksSet(null); if ((v.res === "sent" || v.res === "pasted") && msgCur === cur) { await msgLogged("app"); await msgUse(true); await Store.reload(); }
     return v;
   }
   /** 카톡에 다녀오는 사이 앱이 새로 열렸을 때: 결과를 보고 발송 표시만 마저 남김 */
@@ -356,7 +356,7 @@ const Cmd = (() => {
         st.keys = r.keys; st.one = r.one || r.keys.length > 1; st.dayOff = r.dayOff; }
       }
       let ts = st.keys.map(id => approvedTasks.find(x => x.id === id)).filter(Boolean); if (!ts.length) return bad(st, "그 업무를 찾지 못했습니다");
-      const all = approvedTasks.filter(shipTask).map(msgTask), grp = t => k === "d" || k === "f" ? BiseoMsg.dispatchGroup(msgTask(t), all).map(x => x.id) : [t.id];
+      const all = shipFill(), grp = t => k === "d" || k === "f" ? BiseoMsg.dispatchGroup(msgTaskF(t), all).map(x => x.id) : [t.id];
       if (st.one && ts.length > 1) { const g = grp(ts[0]); if (!ts.every(t => g.includes(t.id))) { const t = await choose(ts, "어느 업무인지 골라 주세요."); if (!t) return bad(st, `${nm}는 만들지 않았습니다`); ts = [t]; } }
       if (!await dayOk(st, ts)) return bad(st, `${nm}는 만들지 않았습니다`);
       let total = 0, res = ""; const q = [...ts];
@@ -403,7 +403,7 @@ const Cmd = (() => {
           await say(`${what}을 문자 앱으로 옮깁니다. 전송은 직접 눌러 주세요.`);
           if (run.stop) break;
           if (!await leaveOr("sms:" + num + "?body=" + encodeURIComponent(text), "브라우저가 막아 문자 앱으로 바로 넘어가지 못했습니다. 화면의 버튼을 한 번 눌러 주세요.", "💬 문자 앱 열기")) return bad(st, `${what}을 문자 앱으로 옮기지 못했습니다. 창을 열어 두었습니다`);
-          await msgLogged("app"); while (document.hidden) await sleep(500);
+          await msgLogged("app"); await msgUse(true); while (document.hidden) await sleep(500);
           total += n; res = "sms"; if (msgCur === cur) closeMsgModal();
         }
       }

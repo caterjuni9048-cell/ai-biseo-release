@@ -1158,6 +1158,10 @@
     .learn-q { font-weight:700; } .learn-sc { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; } .learn-n { font-size:13px; margin-top:4px; }
     .learn-g { font-weight:700; margin-top:10px; } .learn-r { display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid rgba(128,128,128,.25); }
     .learn-t { flex:1; min-width:0; overflow-wrap:anywhere; } .learn-r .btn { flex-shrink:0; white-space:nowrap; }
+    /* v1.85 자동으로 채운 것·비어 있는 칸 */
+    .fill-box { font-size:14px; line-height:1.45; margin:6px 0; padding:8px 10px; border:1px solid rgba(128,128,128,.35); border-radius:10px; }
+    .fill-a { overflow-wrap:anywhere; } .fill-q { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:6px; } .fill-l { font-weight:700; overflow-wrap:anywhere; }
+    .fill-q .input { flex:1 1 170px; min-width:0; } .fill-q .btn { flex-shrink:0; }
     .msg-saved { font-size:13px; color:#9fd3a8; margin:2px 0 4px; }
     .modal-box > .btn-row.msg-acts { flex-direction:column; align-items:stretch; gap:8px; }
     .msg-row { display:flex; gap:8px; }
@@ -1795,7 +1799,7 @@
 
         <div class="card block" id="learn-card">
           <div class="card-title">🧠 기억한 문자 고침</div>
-          <div class="muted">문자 창에서 글을 고치고 [다음에도]를 누른 것입니다. 다음 글을 만들 때 그대로 씁니다. 날짜·톤수·차량번호·전화번호·주소는 기억하지 않습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
+          <div class="muted">문자 창에서 고친 글을 저절로 기억해 다음 글에 씁니다. 줄을 넣거나 뺀 것은 같은 수정이 한 번 더 나올 때부터 씁니다. 날짜·톤수·차량번호·전화번호·주소는 기억하지 않습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
           <div id="learn-list" style="margin-top:6px;"></div>
         </div>
 
@@ -2085,6 +2089,7 @@
       <div id="msg-parts" style="display:none;"></div>
       <div class="msg-mode" id="msg-intake" style="display:none;"></div>
       <div class="msg-saved" id="msg-saved" style="display:none;"></div>
+      <div id="msg-fill" class="fill-box" style="display:none;"></div>
       <label for="msg-text">글 (바로 고칠 수 있습니다)</label>
       <div class="msg-saved" id="msg-learned" style="display:none;"></div>
       <textarea id="msg-text" class="input" maxlength="2000"></textarea>
@@ -2118,12 +2123,6 @@
       <div class="btn-row"><button class="btn btn-primary" type="button" onclick="Cmd.errCopy()">복사</button><button class="btn" type="button" onclick="Cmd.errClose()">닫기</button></div>
     </div>
   </div>
-  <div id="learn-modal" class="modal-backdrop">
-    <div class="modal-box">
-      <div class="card-title">🧠 고친 글 기억</div>
-      <div id="learn-body" class="learn-box"></div>
-    </div>
-  </div>
   <div id="ds-edit-modal" class="modal-backdrop">
     <div class="modal-box">
       <div class="card-title">✏️ 하루 요약 수정</div>
@@ -2146,6 +2145,7 @@
   </div>
 
   <script src="learn.js"></script>
+  <script src="fill.js"></script>
   <script src="ship.js"></script>
   <script src="intake.js"></script>
   <script>
@@ -5417,7 +5417,7 @@
       const v = document.getElementById("msg-text").value.replace(/\r/g, "");
       if (!v.trim()) { showToast("빈 글은 저장할 수 없습니다"); return; }
       if (!msgEditSet(msgCur.key, v)) { showToast("이 기기에 저장하지 못했습니다"); return; }
-      msgSavedLine(); msgCur.usedText = true; showToast("저장했습니다");
+      msgSavedLine(); showToast("저장했습니다"); msgUse(false);
     }
     async function shareKakao(text) {
       if (navigator.share) {
@@ -5427,8 +5427,8 @@
       copyText(text, "복사했습니다. 카톡 방에 붙여넣으세요");
     }
     // v1.30.2 야상·당착을 안 골라 글이 비었으면 보내기·복사 막고 안내
-    function msgEmpty() { const v = document.getElementById("msg-text").value; if (/야상\/당착 확인/.test(v)) { showToast("글에 '야상/당착 확인'이 남아 있습니다. 🌙 야상 / ☀️ 당착을 골라 주세요"); return true; } if (v.trim()) return false; showToast(document.getElementById("msg-mode").style.display === "" ? "먼저 🌙 야상 / ☀️ 당착을 골라 주세요" : "글이 비었습니다"); return true; }
-    async function msgKakao() { if (msgEmpty()) return; const c = msgCur; if (c) c.usedText = true; if (await shareKakao(document.getElementById("msg-text").value) && msgCur === c) msgLogged("app"); }
+    function msgEmpty(send) { const v = document.getElementById("msg-text").value; if (/야상\/당착 확인/.test(v)) { showToast("글에 '야상/당착 확인'이 남아 있습니다. 🌙 야상 / ☀️ 당착을 골라 주세요"); return true; } if (v.trim()) return !!send && fillStop(msgCur); showToast(document.getElementById("msg-mode").style.display === "" ? "먼저 🌙 야상 / ☀️ 당착을 골라 주세요" : "글이 비었습니다"); return true; }
+    async function msgKakao() { if (msgEmpty(true)) return; const c = msgCur; if (c) c.usedText = true; if (await shareKakao(document.getElementById("msg-text").value) && msgCur === c) { msgLogged("app"); msgUse(true); } }
     // v1.29.1 카톡방 자동 이동: 수집 앱 1.17.0(biseo://kakao-room)이 방을 찾아 입력칸에 붙여 넣음(전송 안 함). 안 되면 [카톡 공유]
     const KROOM_KEY = "biseo_kakao_room", KROOM_DEFAULT = "차량 오더 / E.T.C", COLLECTOR_PKG = "kr.srtnc.biseo.collector";
     function kroomName() { let v = ""; try { v = (localStorage.getItem(KROOM_KEY) || "").trim(); } catch (e) {} return v || KROOM_DEFAULT; }
@@ -5439,13 +5439,13 @@
         + ";S.browser_fallback_url=" + encodeURIComponent(back) + ";end";
     }
     function msgKakaoRoom() {
+      if (msgEmpty(true)) return;
       const v = document.getElementById("msg-text").value.replace(/\r/g, "");
-      if (msgEmpty()) return;
       const room = kroomName(); if (msgCur) msgCur.usedText = true;
       try { navigator.clipboard.writeText(v).catch(() => {}); } catch (e) {}
       if (!/Android/i.test(navigator.userAgent || "")) { showToast("휴대폰(안드로이드)에서만 카톡방으로 갑니다. 글은 복사했습니다"); return; }
       showToast(`카톡 「${room}」 방으로 갑니다. 글은 복사해 두었습니다(전송은 직접)`);
-      msgLogged("app", "글은 복사해 두었습니다");
+      msgLogged("app", "글은 복사해 두었습니다"); msgUse(true);
       location.href = kroomUrl(v.slice(0, 2000), room);
     }
     function kroomOld() {
@@ -5514,67 +5514,66 @@
     document.getElementById("msg-mode-y").addEventListener("click", () => msgPickMode("야상"));
     document.getElementById("msg-mode-d").addEventListener("click", () => msgPickMode("당착"));
     function closeMsgModal() { const c = msgCur, v = document.getElementById("msg-text").value; document.getElementById("msg-modal").classList.remove("open"); msgCur = null; clearTimeout(learnTimer); learnClose(c, v); }
-    function msgCopy() { if (msgEmpty()) return; if (msgCur) msgCur.usedText = true; copyText(document.getElementById("msg-text").value, "문자를 복사했습니다"); }
+    function msgCopy() { if (msgEmpty()) return; copyText(document.getElementById("msg-text").value, "문자를 복사했습니다"); msgUse(false); }
     function msgSms() {
-      if (msgEmpty()) return;
+      if (msgEmpty(true)) return;
       const v = document.getElementById("msg-text").value; if (msgCur) msgCur.usedText = true;
       try { navigator.clipboard.writeText(v).catch(() => {}); } catch (e) {}
       showToast(v.length > 1000 ? "글이 길어 문자 앱에서 잘릴 수 있습니다. 복사해 두었으니 잘리면 붙여넣으세요" : "글을 복사해 두었습니다. 문자 앱에 글이 안 보이면 붙여넣으세요");
       const num = msgCur && msgCur.smsTo && (!msgCur.toEdit || msgToName() === msgCur.fresh.to) && /^01[016789]\d{7,8}$/.test(msgCur.smsTo) ? msgCur.smsTo : "";
-      msgLogged("app", "글은 복사해 두었습니다");
+      msgLogged("app", "글은 복사해 두었습니다"); msgUse(true);
       location.href = "sms:" + num + "?body=" + encodeURIComponent(v);
     }
     function openConfirmMsg(kind, id, again) {
       let t, to, keys, x0 = null;
       if (kind === "p") {
         const p = pendingProposals.find(x => x.id === id); if (!p) return;
-        t = { date: p.date, details: Object.assign({}, p.rawDetails || {}, { factory: propFacValue(p) }) };
+        t = msgTaskF({ id: p.id, date: p.date, status: "정상", vendor: (p.raw && p.raw.vendor) || "", content: p.rawSummary || "", details: Object.assign({}, p.rawDetails || {}, { factory: propFacValue(p) }) });
         to = (p.rawDetails && p.rawDetails.company) || (p.raw && p.raw.vendor) || "";
         keys = ["p:" + id];
       } else {
         const x = approvedTasks.find(y => y.id === id); if (!x) return;
-        x0 = x; t = msgTask(x); to = (x.rawDetails && x.rawDetails.company) || x.rawVendor || "";
+        x0 = x; t = msgTaskF(x); to = (x.rawDetails && x.rawDetails.company) || x.rawVendor || "";
         keys = ["t:" + id].concat(x.proposalId ? ["p:" + x.proposalId] : []);   // 승인 전 카드에서 저장한 글 이어 받음
       }
-      const d = t.details || {};
-      const miss = [!d.arrive && "도착일시", !d.dest && "납품장소", !d.product && "제품", !d.receiver && !d.phone && "인수자"].filter(Boolean);
-      openMsgModal("✉️ 출고 발주 확인", to ? to + " (발주처)" : "", miss.length ? `칸이 비어 "(확인 필요)"로 둔 것: ${miss.join(", ")}` : "", ...msgOpenArgs(x0, "o", again, { key: keys[0], keys, make: () => BiseoMsg.confirmText(t), lk: "o", lt: x0 ? [id] : [], ...(x0 ? {} : { ld: t.details, lw: learnCo(to) }), log: x0 && useShipCard(x0) ? { kind: "o", tasks: [id], to: to || "" } : null }));
+      const warnFn = () => { const d = t.details || {}, miss = [!d.arrive && "도착일시", !d.dest && "납품장소", !d.product && "제품", !d.receiver && !d.phone && "인수자"].filter(Boolean); return miss.length ? `아직 모르는 것: ${miss.join(", ")}` : ""; };
+      openMsgModal("✉️ 출고 발주 확인", to ? to + " (발주처)" : "", warnFn(), ...msgOpenArgs(x0, "o", again, { key: keys[0], keys, make: () => BiseoMsg.confirmText(t), fts: [t], warnFn, lk: "o", lt: x0 ? [id] : [], ...(x0 ? {} : { ld: t.details, lw: learnCo(to) }), log: x0 && useShipCard(x0) ? { kind: "o", tasks: [id], to: to || "" } : null }));
     }
     /** 문자 창에 넣을 [글, msgCur]. again = 추가 문자(마지막 글 불러오기) */
     function msgOpenArgs(x, k, again, cur) { const last = again && cur.log ? againSetup(x, k, cur) : null; return [last || cur.make(), cur]; }
     function openDispatchMsg(id, again) {
       const x = approvedTasks.find(y => y.id === id); if (!x) return;
-      const all = approvedTasks.filter(shipTask).map(msgTask), me = msgTask(x);
+      const all = shipFill(), me = all.find(t => t.id === id) || msgTaskF(x), sent = fillSent();
       const k = BiseoMsg.loadKey(me);
       const full = k.factory ? all.filter(y => y.id === me.id || (!y.done && y.status === "정상" && (() => { const ky = BiseoMsg.loadKey(y); return ky.day === k.day && ky.factory === k.factory && ky.mode === k.mode; })())) : [me];
       // v1.43.2 같은 묶음에 이미 보낸 배차가 있으면 아직 안 보낸 것만 '추가'로(없앤 '보낼 배차 문자' 상자에서 하던 일)
-      let ex = null; try { ex = BiseoMsg.pendingDispatch(shipLive(), TODAY, sentDispatch, orgData.factories || []).find(g => g.extra && g.ts.some(t => t.id === id)); } catch (e) {}
+      let ex = null; try { ex = BiseoMsg.pendingDispatch(all, TODAY, sentDispatch, orgData.factories || []).find(g => g.extra && g.ts.some(t => t.id === id)); } catch (e) {}
       const grp = ex ? [...ex.ts.filter(t => t.id === id), ...ex.ts.filter(t => t.id !== id)].slice(0, 6) : BiseoMsg.dispatchGroup(me, all);
       const warn = [];
       if (!k.factory) warn.push("출고 공장이 미확인이라 이 업무만 넣었습니다");
       if (ex) warn.push(ex.ts.length > 6 ? `${ex.ts.length}건 중 6건만 '추가'로 넣었습니다` : "같은 날 이미 보낸 배차가 있어 안 보낸 것만 '추가'로 만들었습니다");
       else if (full.length > grp.length) warn.push(`같은 묶음 ${full.length}건 중 ${grp.length}건만 넣었습니다. 나머지는 그 업무에서 다시 누르세요`);
       warn.push("상차시간은 최근 보낸 배차 문자 기준입니다. 차량(25톤·5톤축 등)은 직접 고쳐 주세요");
-      const make = () => BiseoMsg.dispatchText(grp, TODAY, orgData.factories || [], sentDispatch, !!ex);
+      const make = () => BiseoMsg.dispatchText(grp, TODAY, orgData.factories || [], sent, !!ex);
       const to = dispatchTo();
       if (k.how === "word") warn.unshift(`도착 시각이 없어 업무 글의 '${k.mode}' 말로 정했습니다`);
-      openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), ...msgOpenArgs(x, "d", again, { key: "d:" + id + (ex ? "|추가" : ""), keys: ["d:" + id + (ex ? "|추가" : "")], make, lk: "d", lw: "", lt: grp.map(t => t.id), smsTo: to && to.num, modeTs: grp, reopen: () => openDispatchMsg(id, again), log: useShipCard(x) ? { kind: "d", tasks: grp.map(t => t.id), to: to ? to.name : "" } : null }));
+      openMsgModal("🚚 배차 문자", to ? `${to.name} ${BiseoMsg.phoneFmt(to.num)}${to.auto ? " (자동으로 찾음 · 설정에서 바꿈)" : ""}` : "물류 배차 (받는 번호 없음 · 설정에서 넣기)", warn.join(" · "), ...msgOpenArgs(x, "d", again, { key: "d:" + id + (ex ? "|추가" : ""), keys: ["d:" + id + (ex ? "|추가" : "")], make, fts: grp, lk: "d", lw: "", lt: grp.map(t => t.id), smsTo: to && to.num, modeTs: grp, reopen: () => openDispatchMsg(id, again), log: useShipCard(x) ? { kind: "d", tasks: grp.map(t => t.id), to: to ? to.name : "" } : null }));
     }
     // v1.54 공장 출고 문자(준 12/24): 같은 상차일·공장·야상/당착 건을 한 통으로. 전송은 준이 함
     function openFactoryMsg(id, again) {
       const x = approvedTasks.find(y => y.id === id); if (!x) return;
-      const me = msgTask(x), all = approvedTasks.filter(shipTask).map(msgTask), k = BiseoMsg.loadKey(me), grp = BiseoMsg.dispatchGroup(me, all);
+      const all = shipFill(), me = all.find(t => t.id === id) || msgTaskF(x), k = BiseoMsg.loadKey(me), grp = BiseoMsg.dispatchGroup(me, all);
       if (BiseoMsg.isBuildchem(k.factory, orgData.factories || [])) return openBuildchemMsg(x, k, me, all, again);
       const same = k.factory ? all.filter(y => { if (y.done || y.status !== "정상") return false; const z = BiseoMsg.loadKey(y); return z.day === k.day && z.factory === k.factory && z.mode === k.mode; }).length : 1;
-      const r = BiseoMsg.factoryText(grp), warn = [];
+      const warnFn = () => { const r = BiseoMsg.factoryText(grp), warn = [];
       if (r.need.length) warn.push(`확인할 것: ${r.need.join(", ")}`);
       if (!k.factory) warn.push("출고 공장이 미확인이라 이 업무만 넣었습니다");
       if (same > grp.length) warn.push(`같은 묶음 ${same}건 중 ${grp.length}건만 넣었습니다. 나머지는 그 업무에서 다시 누르세요`);
       const inv = grp.map(t => BiseoMsg.invoiceTons((t.details || {}).note)).filter(v => v !== null);
       if (inv.length) warn.push(`송장 표기 ${inv.join("·")}톤은 이 글에 없습니다. 필요하면 적어 주세요`);
-      warn.push("맨 아래 @ 두 줄(송장 팩스·차량 수배)은 실제로 했는지 보고 보내세요");
+      warn.push("맨 아래 @ 두 줄(송장 팩스·차량 수배)은 실제로 했는지 보고 보내세요"); return warn.join(" · "); };
       const fl = BiseoMsg.factoryLabel(k.factory, orgData.factories || []);
-      openMsgModal("🏭 공장 출고 문자", `${k.factory ? fl.label : "공장 미확인"} (번호는 문자 앱에서 고름)`, warn.join(" · "), ...msgOpenArgs(x, "f", again, { key: "f:" + id, keys: ["f:" + id], make: () => BiseoMsg.factoryText(grp).text, lk: "f", lw: k.factory || "", lt: grp.map(t => t.id), modeTs: grp, reopen: () => openFactoryMsg(id, again), noRoom: true, log: useShipCard(x) ? { kind: "f", tasks: grp.map(t => t.id), to: k.factory ? fl.label : "" } : null }));
+      openMsgModal("🏭 공장 출고 문자", `${k.factory ? fl.label : "공장 미확인"} (번호는 문자 앱에서 고름)`, warnFn(), ...msgOpenArgs(x, "f", again, { warnFn, key: "f:" + id, keys: ["f:" + id], make: () => BiseoMsg.factoryText(grp).text, fts: grp, lk: "f", lw: k.factory || "", lt: grp.map(t => t.id), modeTs: grp, reopen: () => openFactoryMsg(id, again), noRoom: true, log: useShipCard(x) ? { kind: "f", tasks: grp.map(t => t.id), to: k.factory ? fl.label : "" } : null }));
     }
     // v1.78 빌드켐(공주) 출고 문자. 저장 칸은 f2:(옛 양식으로 저장한 글이 섞이지 않게)
     function openBuildchemMsg(x, k, me, all, again) {
@@ -5583,13 +5582,13 @@
       const extra = !sentF(me) && same.some(y => y.id !== id && sentF(y));   // 앞서 보낸 뒤 늘어난 건만
       const live = all.filter(y => y.id === id || !extra || !sentF(y));
       const grp = BiseoMsg.dispatchGroup(me, live).map(t => { const o = shipTaskById(t.id), l = o ? BiseoMsg.carLamp(stepTask(o)) : null; return { ...t, carDone: !!l && l.st === "on" }; });
-      const left = same.filter(y => !y.done && (!extra || !sentF(y))).length - grp.length, make = () => BiseoMsg.buildchemText(grp, facSender(), extra), r = make(), warn = [];
+      const left = same.filter(y => !y.done && (!extra || !sentF(y))).length - grp.length, make = () => BiseoMsg.buildchemText(grp, facSender(), extra), warnFn = () => { const r = make(), warn = [];
       if (r.need.length) warn.push(`확인할 것: ${r.need.join(", ")}`);
       if (extra) warn.push("같은 날 이미 보낸 글이 있어 안 보낸 것만 '추가'로 만들었습니다");
       if (left > 0) warn.push(`${left}건은 이 글에 없습니다. 그 업무에서 다시 누르세요`);
-      warn.push("도착지와 송장 첨부를 확인하고 보내세요");
+      warn.push("도착지와 송장 첨부를 확인하고 보내세요"); return warn.join(" · "); };
       const fl = BiseoMsg.factoryLabel(k.factory, orgData.factories || []);
-      openMsgModal("🏭 공장 출고 문자", `${fl.label} (번호는 문자 앱에서 고름)`, warn.join(" · "), ...msgOpenArgs(x, "f", again, { key: "f2:" + id, keys: ["f2:" + id], make: () => make().text, lk: "f", lw: k.factory, lt: grp.map(t => t.id), modeTs: grp, reopen: () => openFactoryMsg(id, again), noRoom: true, log: useShipCard(x) ? { kind: "f", tasks: grp.map(t => t.id), to: fl.label } : null }));
+      openMsgModal("🏭 공장 출고 문자", `${fl.label} (번호는 문자 앱에서 고름)`, warnFn(), ...msgOpenArgs(x, "f", again, { warnFn, key: "f2:" + id, keys: ["f2:" + id], make: () => make().text, fts: grp, bk: true, lk: "f", lw: k.factory, lt: grp.map(t => t.id), modeTs: grp, reopen: () => openFactoryMsg(id, again), noRoom: true, log: useShipCard(x) ? { kind: "f", tasks: grp.map(t => t.id), to: fl.label } : null }));
     }
     // 빌드켐 글의 업체명·연락처(번호는 공개 코드에 안 넣고 설정에만)
     const FSD_KEY = "biseo_fac_sender";
@@ -5621,7 +5620,7 @@
     /** v1.56 업무의 [입차 문자]: 같은 상차일·공장에서 준이 확인한 차를 모두 넣고 창에서 고름 */
     function openIpchaTask(id, again) {
       const x = shipTaskById(id); if (!x) return;
-      const all = shipLive(), me = all.find(t => t.id === id) || msgTask(x), g0 = BiseoMsg.ipchaGroup(me, all), group = g0.some(t => t.id === id) ? g0 : [me];
+      const all = shipFill(), me = all.find(t => t.id === id) || msgTaskF(x), g0 = BiseoMsg.ipchaGroup(me, all), group = g0.some(t => t.id === id) ? g0 : [me];
       let left = 0; const items = [], sent = new Set();
       group.forEach(t => {
         const o = shipTaskById(t.id), lamp = BiseoMsg.carLamp(stepTask(o)); left += lamp.finish ? 0 : Math.max(0, lamp.total - lamp.okN);
@@ -5630,7 +5629,7 @@
       });
       const fresh = items.filter(c => c.ok && !sent.has(c.task + c.key));
       items.forEach(c => { c.on = c.ok && (fresh.length ? fresh.includes(c) : true); });
-      const text = on => { const cars = new Map(); on.forEach(c => cars.set(c.task, [...(cars.get(c.task) || []), { ...c.car, no: c.no, of: items.filter(y => y.task === c.task).length }])); return BiseoMsg.ipchaText(group, cars, orgData.factories || [], sentDispatch, left); };
+      const text = on => { const cars = new Map(); on.forEach(c => cars.set(c.task, [...(cars.get(c.task) || []), { ...c.car, no: c.no, of: items.filter(y => y.task === c.task).length }])); return BiseoMsg.ipchaText(group, cars, orgData.factories || [], fillSent(), left); };
       const make = () => text(items.filter(c => c.on)), gk = "i:" + [...new Set(group.map(BiseoMsg.ipchaGroupKey))].sort().join(",");
       const warn = ["확인한 차만 넣었습니다. 보내기 전에 차량번호·연락처를 한 번 더 보세요"]; if (items.some(c => !c.ok)) warn.push("확인 전인 차는 [맞음]을 누른 뒤 넣을 수 있습니다"); if (fresh.length && fresh.length < items.filter(c => c.ok).length) warn.push("이미 입차 문자를 보낸 차는 빼 두었습니다");
       openMsgModal("🚗 입차 문자", "카톡방: " + kroomName(), warn.join(" · "), ...msgOpenArgs(x, "i", again, { key: gk, keys: [gk], make, lk: "i", lt: group.map(t => t.id), ip: { id, items, text }, log: { kind: "i", tasks: [id], to: kroomName(), cars: [] } }));
@@ -5638,11 +5637,11 @@
     function openIpchaMsg(kind, id, again) {
       if (kind === "t" && useShipCard(shipTaskById(id) || {})) return openIpchaTask(id, again);
       if (!carMatch) recalcCars();
-      const all = shipLive(); let ids = [], msgs = carMsgs, mine = null;
+      const all = shipFill(); let ids = [], msgs = carMsgs, mine = null;
       if (kind === "p") {
         const cid = new Set(propCars[id] || ((pendingProposals.find(x => x.id === id) || {}).carIds) || []);
         msgs = carMsgs.filter(m => cid.has(m.id));
-        mine = BiseoMsg.matchCars(msgs, all, orgData.factories || []);
+        mine = BiseoMsg.matchCars(msgs, shipLive(), orgData.factories || []);
         ids = [...mine.byTask.keys()];
       } else ids = [id];
       const cars = new Map(carMatch ? carMatch.byTask : []);
@@ -5659,7 +5658,7 @@
       } else {
         if (group.some(t => cars.has(t.id) && cars.get(t.id).others > 0)) warn.push("같은 업무에 다른 차량 정보도 있어 가장 최근 글을 넣었습니다");
         const loose = (mine || carMatch || { loose: [] }).loose.length; if (loose) warn.push(`업무를 못 정한 차량 ${loose}대는 빠졌습니다`);
-        make = () => BiseoMsg.ipchaText(group, cars, orgData.factories || [], sentDispatch);
+        make = () => BiseoMsg.ipchaText(group, cars, orgData.factories || [], fillSent());
       }
       const gk = "i:" + [...new Set(group.map(BiseoMsg.ipchaGroupKey))].sort().join(",") + (group.length ? "" : kind + ":" + id);
       openMsgModal("🚗 입차 문자", "카톡방: " + kroomName(), warn.join(" · "), make(), { key: gk, keys: [gk], make, lk: "i", lt: group.map(t => t.id) });
@@ -6676,7 +6675,7 @@
     renderExcludes();
     renderHome();
     // v1.32.1 휴대폰 뒤로 가기: 창(배차 문자·고치기·종류·하루 요약 고치기)이 열려 있으면 창만 닫음, 앱은 안 나감
-    const MODAL_CLOSE = { "talk-ov": () => Talk.hangup(), "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "move-modal": () => closeMove(), "cmd-err-modal": () => Cmd.errClose(), "learn-modal": () => closeLearn(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
+    const MODAL_CLOSE = { "talk-ov": () => Talk.hangup(), "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "move-modal": () => closeMove(), "cmd-err-modal": () => Cmd.errClose(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
     let modalStack = [], modalPop = false, modalBack = false;
     const modalState = () => !!(history.state && history.state.biseo === "modal");
     function modalPush() {
