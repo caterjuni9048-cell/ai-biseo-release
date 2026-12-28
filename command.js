@@ -304,7 +304,8 @@ const Cmd = (() => {
       if (st.about === "sent" && k) run.unsentK = k, run.unsent = ts.filter(t => !msgLog(t, k).n && !t.done).map(t => t.id);
       const eun = cn === "업무" || /[고차타]$/.test(cn) ? "는" : "은";
       if (!ts.length) return good(st, `${when} ${cn}${eun} 없습니다`, false, true);
-      const one = t => [multi ? mdSay(t.date) : "", String(t.rawVendor || "").replace(/\([^)]*\)/g, "").trim(), (t.rawDetails || {}).product || cut(t.rawContent, 40), String((t.rawDetails || {}).dest || "").replace(/\([^)]*\)/g, "").split(/\s+/).slice(0, 4).join(" ").replace(/,$/, "")].filter(Boolean).join(", ");
+      const destSay = v => { const s = String(v || ""), m = s.match(/\(([^)]*(?:미정|미확인)[^)]*)\)/); return [s.replace(/\([^)]*\)/g, " ").trim().split(/\s+/).slice(0, 4).join(" ").replace(/[\s,]+$/, ""), m ? m[1].trim() : ""].filter(Boolean).join(" "); };   // "(상세주소 미정)"은 빼지 않음
+      const one = t => [multi ? mdSay(t.date) : "", String(t.rawVendor || "").replace(/\([^)]*\)/g, "").trim(), (t.rawDetails || {}).product || cut(t.rawContent, 40), destSay((t.rawDetails || {}).dest)].filter(Boolean).join(", ");
       const sentSay = (t, k, nm) => { const g = msgLog(t, k); if (!g.n) return `${nm} 아직 안 보냄`; const p = kstParts(g.on.length ? g.on[g.on.length - 1].at : g.old); return `${nm} ${g.n > 1 ? g.n + "번 " : ""}보냄${p ? ` (${p.day === td ? "오늘" : mdSay(p.day)} ${+p.hm.slice(0, 2)}시 ${+p.hm.slice(3)}분)` : ""}`; };
       const carSay = t => { const s = BiseoMsg.shipSteps(stepTask(t)), c = s.car, n = c.cars.length; return s.on[3] ? `배차 확인 완료${n > 1 ? ` ${n}대` : ""}` : c.re ? "배차 다시 확인 필요" : c.st === "wait" ? (c.total > 1 ? `차량 ${c.total}대 중 ${c.okN}대 확인` : "차량은 정해졌고 확인 필요") : "차량 아직 미정"; };
       const miss = t => [["o", "출고 확인 문자"], ["d", "배차 문자"], ["f", "공장 출고 문자"]].filter(([x]) => !msgLog(t, x).n).map(x => x[1]);
@@ -316,7 +317,7 @@ const Cmd = (() => {
       if (st.left && !ts.length) { run.seen = []; return good(st, `${when ? when + " " : ""}${cn} ${all}건 모두 ${lw[0]}`, false, true); }
       const n = ts.length;
       let h = next ? `오늘 ${cn}${eun} 없습니다. 다음은 ${mdSay(next)} ${n}건입니다` : st.left ? `${when ? when + " " : ""}${cn} ${all}건 중 ${lw[1]} ${n}건입니다` : when ? `${when} ${cn}${eun} ${n}건입니다` : `${n}건입니다`;
-      if (["sent", "car", "done"].includes(st.about) && !st.left && n > 1) h += `. 그중 ${st.about === "sent" ? (k === "d" ? `문자를 보내고 배차까지 확인된 것은 ${ok}건입니다` :  `${k ? "" : "문자를 모두 "}보낸 것은 ${ok}건입니다`) : st.about === "car" ? `배차가 확인된 것은 ${ok}건입니다` : `완료된 것은 ${ok}건입니다`}`;
+      if (["sent", "car", "done"].includes(st.about) && !st.left && n > 1) h += `. 그중 ${st.about === "sent" ? (k === "d" ? `문자를 보내고 배차까지 확인된 것은 ${ok}건입니다` :  `${k ? "" : "문자를 모두 "}보낸 것은 ${ok}건입니다`) : st.about === "car" ? `배차가 확인된 것은 ${ok}건입니다` : `완료된 것은 ${ok}건입니다`}. ${st.about === "car" ? "배차 안 된 것은" : st.about === "sent" ? (k === "d" ? "아직 남은 것은" : "안 보낸 것은") : "안 끝난 것은"} ${n - ok ? n - ok + "건입니다" : "없습니다"}`;   // v1.83.1 "안"을 잘못 들어도 답이 반대로 들리지 않게 양쪽 모두
       const l = ts.slice(0, max).map((t, i) => `${n > 1 ? `${i + 1}번, ` : ""}${one(t)}${st1(t) ? `. ${st1(t)}` : ""}`);
       if (n > max) l.push(`나머지 ${n - max}건은 화면에 있습니다`);
       run.seen = ts.map(t => t.id);
