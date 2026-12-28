@@ -1,7 +1,7 @@
 /* v1.76 홈: 🤝 챙길 약속(통화·문자에서 하기로 한 말) · 🏭 재고와 나갈 것. 글은 모두 textContent로 넣음 */
 (function () {
   "use strict";
-  let rows = [], board = null, rowsAt = 0, boardAt = 0, busyRows = false, busyBoard = false, finding = false, boardErr = "", pend = null;
+  let rows = [], board = null, rowsAt = 0, boardAt = 0, busyRows = false, busyBoard = false, again = false, finding = false, boardErr = "", pend = null;
   let open = false, showDone = false, all = {}, why = {}, act = {};
   try { open = localStorage.getItem("biseo_board_open") === "1"; } catch (e) {}
   const $ = id => document.getElementById(id), day = n => new Date(Date.now() + 9 * 3600000 + (n || 0) * 86400000).toISOString().slice(0, 10);
@@ -59,21 +59,30 @@
     const box = $("home-stock"); if (!box) return; box.style.display = board || boardErr ? "" : "none"; if (!board && !boardErr) return; box.textContent = "";
     const top = el("div", "dg-top", "", [el("b", "", "🏭 재고와 나갈 것")]); box.append(top);
     if (!board) { box.append(el("div", "muted", boardErr), btn("새로고침", "", () => loadBoard(true))); return; }
-    const use = board.rows.filter(r => r.tons || r.plt || r.outs.length || r.ins.length || r.short), rest = board.rows.length - use.length, sh = use.filter(r => r.short), heard = board.needs.length + board.other.length;
+    const use = board.rows.filter(r => r.tons || r.plt || r.outs.length || r.ins.length || (r.gone || []).length || r.short || r.book), rest = board.rows.length - use.length, sh = use.filter(r => r.short), heard = board.needs.length + board.other.length;
     top.append(btn(open ? "접기" : "펼치기", "btn-primary", () => { open = !open; try { localStorage.setItem("biseo_board_open", open ? "1" : "0"); } catch (e) {} paint(); }));
     box.append(el("div", sh.length ? "kp-short" : "dg-greet", sh.length ? `부족 ${sh.length}가지: ${sh.slice(0, 4).map(r => `${r.factory} ${r.product} ${T(r.short.need)}톤(${md(r.short.before)} 출고)`).join(", ")}` : "등록된 14일 출고에 모자라는 제품이 없습니다."));
     if (boardErr) box.append(el("div", "muted", boardErr));
     if (!open) { if (heard) box.append(el("div", "kp-sub", `통화로 들은 앞으로 필요한 양 ${heard}가지가 있습니다.`)); return; }
-    [...new Set(use.map(r => r.factory))].forEach(f => {
-      const xs = use.filter(r => r.factory === f), tb = el("table", "kp-tb"), hd = el("tr"); ["제품", "재고", "나갈 것", "남음"].forEach(h => hd.append(el("th", "", h))); tb.append(el("thead", "", null, [hd])); const bd = el("tbody"); tb.append(bd);
-      xs.forEach(r => {
-        const tr = el("tr", r.short ? "bad" : ""), o = r.outs.reduce((n, x) => n + x.tons, 0), i = r.ins.reduce((n, x) => n + x.tons, 0), p = el("td", "", r.product);
-        if (r.ins.length) p.append(el("small", "", `생산 예정 ${T(i)}톤`)); r.notes.slice(0, 2).forEach(n => p.append(el("small", "", n)));
-        const out = el("td", "", r.outs.length ? T(o) : "-"); r.outs.slice(0, 3).forEach(x => out.append(el("small", "", `${md(x.d)} ${T(x.tons)}`))); if (r.outs.length > 3) out.append(el("small", "", `외 ${r.outs.length - 3}건`));
-        tr.append(p, el("td", "", r.tons === null ? `${r.plt === null ? "?" : T(r.plt)}PLT` : T(r.tons)), out, el("td", "", r.short ? `${T(r.short.need)} 부족` : r.tons === null ? "?" : T(r.left))); bd.append(tr);
+    // v1.87 공장 → 회사 → 품목. 공장·회사 줄에 합계
+    const uniq = xs => [...new Set(xs)].sort((x, y) => (x ? 0 : 1) - (y ? 0 : 1) || x.localeCompare(y, "ko")), add = xs => xs.reduce((n, x) => n + x.tons, 0);
+    const total = xs => { const k = xs.filter(r => r.tons !== null), t = k.reduce((n, r) => n + r.tons, 0), o = k.reduce((n, r) => n + add(r.outs) + add(r.gone || []), 0), i = k.reduce((n, r) => n + add(r.ins), 0); return { t, o, left: t - o + i, more: k.length < xs.length ? "+" : "" }; };
+    uniq(use.map(r => r.factory)).forEach(f => {
+      const fx = use.filter(r => r.factory === f), ft = total(fx), tb = el("table", "kp-tb kp-tree"), hd = el("tr"); ["품목", "재고", "나갈 것", "남음"].forEach(h => hd.append(el("th", "", h))); tb.append(el("thead", "", null, [hd]));
+      uniq(fx.map(r => r.company || "")).forEach(c => {
+        const xs = fx.filter(r => (r.company || "") === c), ct = total(xs), bd = el("tbody"), name = el("th", "", `${c || "회사 미확인"} ${xs.length}`); name.scope = "rowgroup"; tb.append(bd);
+        bd.append(el("tr", "co", null, [name, el("td", "", T(ct.t) + ct.more), el("td", "", ct.o ? T(ct.o) : "-"), el("td", "", T(ct.left) + ct.more)]));
+        xs.forEach(r => {
+          const gone = r.gone || [], tr = el("tr", r.short ? "bad" : ""), p = el("td", "", r.product), out = el("td", "", r.outs.length + gone.length ? T(add(r.outs) + add(gone)) : "-");
+          if (r.ins.length) p.append(el("small", "", `생산 예정 ${T(add(r.ins))}톤`)); r.notes.slice(0, 2).forEach(n => p.append(el("small", "", n)));
+          if (r.src === "문자") p.append(el("small", "", `공장 글 ${md(r.as_of)}${r.book === null || r.book === undefined ? "" : ` · 장부는 ${T(r.book)}톤`}`)); else if (r.src === "직접") p.append(el("small", "", `직접 입력 ${md(r.as_of)}${r.book === null || r.book === undefined ? "" : ` · 장부는 ${T(r.book)}톤`}`));
+          gone.slice(0, 3).forEach(x => out.append(el("small", "gone", `${md(x.d)} ${T(x.tons)} 출고됨, ${r.src === "장부" ? "장부" : "재고"} 미반영`))); if (gone.length > 3) out.append(el("small", "gone", `출고됨 외 ${gone.length - 3}건`));
+          r.outs.slice(0, 3).forEach(x => out.append(el("small", "", `${md(x.d)} ${T(x.tons)}`))); if (r.outs.length > 3) out.append(el("small", "", `외 ${r.outs.length - 3}건`));
+          tr.append(p, el("td", "", r.tons === null ? `${r.plt === null ? "?" : T(r.plt)}PLT` : T(r.tons)), out, el("td", "", r.short ? `${T(r.short.need)} 부족` : r.tons === null ? "?" : T(r.left))); bd.append(tr);
+        });
       });
-      const ds = [...new Set(xs.map(r => r.as_of))].sort(), old = xs.some(r => r.old);
-      box.append(el("div", "kp-group", "", [el("h4", "", `${f} (톤)`), tb, el("div", "kp-sub" + (old ? " warn" : ""), `재고 기준일 ${ds.length > 1 ? `${md(ds[0])}~${md(ds[ds.length - 1])}` : md(ds[0])}${old ? " · 7일 넘은 재고가 있어 실제와 다를 수 있음" : ""}`)]));
+      const bk = uniq(fx.filter(r => r.src === "장부").map(r => `${r.company} ${md(r.as_of)}`)), old = fx.some(r => r.old);
+      box.append(el("div", "kp-group", "", [el("h4", "", `🏭 ${f}${/공장/.test(f) ? "" : " 공장"} (톤)`), el("div", "kp-sub", `재고 ${T(ft.t)}${ft.more} · 나갈 것 ${T(ft.o)} · 남음 ${T(ft.left)}${ft.more}`), tb, bk.length || old ? el("div", "kp-sub" + (old ? " warn" : ""), `${bk.length ? `장부 저장일: ${bk.join(", ")}` : ""}${old ? " · 7일 넘은 재고가 있어 실제와 다를 수 있음" : ""}`) : null]));
     });
     if (heard) {
       const g = el("div", "kp-group", "", [el("h4", "", "통화로 들은 앞으로 필요한 양 (확정 아님, 남음에서 빼지 않음)")]);
@@ -92,13 +101,16 @@
     try { rows = await Store.followups(); rowsAt = Date.now(); } catch (e) { /* 다음에 다시 */ } finally { busyRows = false; paintKeep(); }
   }
   async function loadBoard(force) {
+    if (busyBoard && force) again = true;
     if (!ready() || busyBoard || (!force && Date.now() - boardAt < 120000)) return; busyBoard = true; boardAt = Date.now(); if (force) paintBoard();
-    try { board = await Store.stockBoard(); boardErr = ""; } catch (e) { boardErr = board ? "새로 읽지 못해 앞서 읽은 값을 보여 줍니다." : "재고를 읽지 못했습니다."; } finally { busyBoard = false; paintBoard(); }
+    try { board = await Store.stockBoard(); boardErr = ""; } catch (e) { boardErr = board ? "새로 읽지 못해 앞서 읽은 값을 보여 줍니다." : "재고를 읽지 못했습니다."; } finally { busyBoard = false; paintBoard(); if (again) { again = false; loadBoard(true); } }
   }
   async function find() {
     if (finding) return; finding = true; paintKeep();
     try { const r = await Store.followFind(); say(r.state === "busy" ? "이미 찾는 중입니다. 잠시 뒤 나옵니다" : r.added || r.closed ? `새로 ${r.added}개, 완료 ${r.closed}개` : "새로 나온 약속이 없습니다"); if (r.state === "busy") setTimeout(() => loadRows(true), 30000); }
     catch (e) { say((e && e.message) || "약속을 찾지 못했습니다"); } finally { finding = false; await loadRows(true); paintKeep(); loadBoard(true); }
   }
-  window.Keep = { home() { loadRows(); loadBoard(); }, changed() { loadRows(true); }, registered, _t: { due, live, set rows(v) { rows = v; rowsAt = 1; paint(); } } };
+  let stT = 0;
+  function stockChanged() { clearTimeout(stT); stT = setTimeout(() => loadBoard(true), 1200); }   // v1.87 장부·공장 글로 재고가 바뀌면 바로(여러 줄이 한꺼번에 와도 한 번만)
+  window.Keep = { stock: stockChanged, home() { loadRows(); loadBoard(); }, changed() { loadRows(true); }, registered, _t: { due, live, set rows(v) { rows = v; rowsAt = 1; paint(); }, set board(v) { board = v; open = true; paint(); } } };
 })();

@@ -1178,7 +1178,7 @@
       id: x.id, product: esc(x.product), rawProduct: x.product, aliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string").map(esc),
       rawAliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string"), factory: x.factory ? esc(x.factory) : "", rawFactory: x.factory || "",
       tons: x.tons === null || x.tons === undefined ? null : Number(x.tons), plt: x.plt === null || x.plt === undefined ? null : Number(x.plt), perPlt: x.per_plt ? Number(x.per_plt) : null, fromMsg: x.src === "문자", fromBook: x.src === "장부", company: x.company ? esc(x.company) : "",   // v1.69 공장 재고 글
-      asOf: x.as_of ? kst(x.as_of) : null }));
+      asOf: x.src === "장부" && x.book_at ? kst(x.book_at) : x.as_of ? kst(x.as_of) : null }));   // v1.87 장부 줄은 장부를 저장한 때
     out.dayChecks = (d.day_checks || []).filter(c => !(c && ((typeof c.slot === "string" && c.slot.startsWith("놓침")) || (c.production && c.production.kind === "지남")))).map(cleanDayCheck).filter(Boolean).slice(0, 5);   // v1.35 놓친 업무 전화 행은 점검 아님
     out.missCall = missCallCfg(d.settings && d.settings.miss_call);   // v1.35
     out.ttsVoice = /^F[1-5]$/.test(String(d.settings && d.settings.tts_voice || "")) ? d.settings.tts_voice : "phone";   // v1.38 비서 전화 여자 목소리(Supertonic)
@@ -1408,6 +1408,7 @@
       });
     });
     channel.on("postgres_changes", { event: "*", schema: "public", table: "followups", filter: "owner_id=eq." + user.id }, () => { clearTimeout(keepT); keepT = setTimeout(() => window.Keep && Keep.changed(), 800); });   // v1.76
+    channel.on("postgres_changes", { event: "*", schema: "public", table: "stocks", filter: "owner_id=eq." + user.id }, () => { scheduleReload(); if (window.Keep && Keep.stock) Keep.stock(); });   // v1.87 장부가 바뀌면 재고판·설정 목록
     channel.on("postgres_changes", { event: "*", schema: "public", table: "ui_state", filter: "owner_id=eq." + user.id }, uiPullSoon);   // v1.43 다른 기기에서 고른 것
     let first = true;
     channel.subscribe(st => {
