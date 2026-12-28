@@ -86,7 +86,16 @@
   // ---- v1.29 출고 발주 확인·배차 문자 (AI 안 씀, 업무 칸 값만. 글자 그대로 = 화면엔 textarea.value로만) ----
   const MSG_DOW = ["일", "월", "화", "수", "목", "금", "토"];
   const SEOUL_GU = ["강남구", "강동구", "강북구", "관악구", "광진구", "구로구", "금천구", "노원구", "도봉구", "동대문구", "동작구", "마포구", "서대문구", "서초구", "성동구", "성북구", "송파구", "양천구", "영등포구", "용산구", "은평구", "종로구", "중랑구"];
+  const GANGSEO = /마곡|방화|등촌|화곡|가양|염창|발산|공항대로|양천로|개화|허준로|강서로/;   // 부산 강서구와 헷갈리지 않는 서울 강서구 동·길 이름
   const NEED = "(확인 필요)";
+  // v1.85 준이 문자에서 고쳐 알려 준 제품별 사실 {제품열쇠: 값} — lid 뚜껑색 / use 용도 / pal 한 빠렛 [1포 kg, 포 수]
+  let FACT = { lid: {}, use: {}, pal: {} };
+  function setFacts(f) { FACT = { lid: {}, use: {}, pal: {}, ...(f || {}) }; }
+  /** 제품 이름 열쇠: 수량·괄호·몰탈·벽체/바닥 말을 뺀 이름("리파인(벽체용) 18톤" → "리파인") */
+  function prodKey(x) {
+    return String(x || "").replace(/\([^()]*\)/g, " ").replace(/\d+(?:\.\d+)?\s*(?:톤|말|세트|파레트|파렛트|팔레트|빠레트|빠렛|PLT|포|개).*$/i, " ").replace(/몰탈|모르타르|(?:벽체|바닥|충진형)용?|(?:백|황|청|회|녹|적)색\s*뚜껑?/g, " ")
+      .replace(/브이(?=\s*[쉴실])/g, "V").replace(/실드/g, "쉴드").replace(/(^|\s)[벽바](?=\s|$)/g, " ").replace(/[^0-9A-Za-z가-힣]/g, "").toUpperCase().slice(0, 40);
+  }
   function ymd(y, m, d) { return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`; }
   function dateObj(s) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || "")); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null; }
   function addDays(s, n) { const d = dateObj(s); if (!d) return ""; d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -127,7 +136,7 @@
     const i = s.indexOf(", ");
     if (i > 0 && /공사|현장|보수/.test(s.slice(i + 2))) s = s.slice(0, i).trim();
     const first = s.split(/\s+/)[0];
-    if (SEOUL_GU.includes(first)) s = "서울 " + s;
+    if (SEOUL_GU.includes(first) || (first === "강서구" && GANGSEO.test(s))) s = "서울 " + s;
     return s;
   }
   function tonsOf(t) { const m = /(\d+(?:\.\d+)?)\s*톤/.exec(String(t || "")); return m ? +m[1] : null; }
@@ -135,7 +144,7 @@
   function bagUnit(s) {
     s = String(s || "");
     return /충진형/.test(s) ? [20, 80] : /퍼티|PUTTY|바탕조정/i.test(s) ? [20, 60]
-      : /몰탈|모르타르|메디콘|(?:V|브이)[\s-]*[쉴실]드|콘[쉴실]드|레아|RHEA|슈브|벽체|바닥|\((?:벽|바)\)|리파인|세라핀|리코씰|WJ-?M30|NED|UHC|ARS-?M|HSD|HI-?DURA|JJCON|(?<![A-Za-z])(?:DH|ILK)(?![A-Za-z])/i.test(s) ? [25, 60] : null;
+      : /몰탈|모르타르|메디콘|(?:V|브이)[\s-]*[쉴실]드|콘[쉴실]드|레아|RHEA|슈브|벽체|바닥|\((?:벽|바)\)|리파인|세라핀|리코씰|WJ-?M30|NED|UHC|ARS-?M|HSD|HI-?DURA|JJCON|(?<![A-Za-z])(?:DH|ILK)(?![A-Za-z])/i.test(s) ? [25, 60] : FACT.pal[prodKey(s)] || null;
   }
   function palletsOf(product, tons) {   // 딱 떨어질 때만. '몰탈' 글자가 없어도 아는 제품이면 셈
     const u = bagUnit(facItems(product).find(x => /\d\s*톤/.test(x))); if (!u || tons === null || u[0] * u[1] !== 1500) return null;   // 충진형·퍼티는 확인·입차 글에 전처럼 안 붙임
@@ -178,18 +187,29 @@
     const a = (o.alias || [])[0];
     return { label: a ? `${a}(${o.rawName})` : o.rawName, short: a || o.rawName, names: [o.rawName, ...(o.alias || [])] };
   }
-  /** 보낸 문자들에서 "상차지 : X" 다음 "상차시간 : Y" 짝 (sent = [{body, at}] 최근 먼저) */
-  function loadTimeFor(names, sent) {
+  /** 보낸 문자들에서 "상차지 : X" 다음 "상차시간 : Y" 짝 (sent = [{body, at}] 최근 먼저). day = 상차일(토요일은 토요일 글, 평일은 평일 글 먼저) */
+  function loadTimeFor(names, sent, day) {
     if (!names || !names.length) return "";
+    const sat = day ? dowOf(day) === "토" : null; let any = "";
     for (const m of sent || []) {
-      const lines = String(m.body || "").split(/\r?\n/);
+      const lines = String(m.body || "").split(/\r?\n/), hd = /\d{1,2}\s*\/\s*\d{1,2}\s*\(([일월화수목금토])\)/.exec(lines.find(l => l.trim()) || "");
       for (let i = 0; i < lines.length; i++) {
         const a = /^[\s*\-•]*상차지\s*:\s*(.+)$/.exec(lines[i]); if (!a) continue;
         if (!names.some(n => n && a[1].includes(n))) continue;
-        for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) { const b = /^[\s*\-•]*상차시간\s*:\s*(.+)$/.exec(lines[j]); if (b) return b[1].trim(); }
+        for (let j = i + 1; j < Math.min(lines.length, i + 4); j++) {
+          const b = /^[\s*\-•]*상차시간\s*:\s*(.+)$/.exec(lines[j]); if (!b || /확인/.test(b[1])) continue;
+          if (sat === null || (hd && (hd[1] === "토") === sat)) return b[1].trim();
+          any = any || b[1].trim();
+        }
       }
     }
-    return "";
+    return any;
+  }
+  /** 업무 참조에 적힌 상차 시각: "12/29(화) 오후 5시 이전 상차" · "상차 12/23 오후 5시 이전" → "오후 5시 이전" */
+  function noteLoadTime(note) {
+    const T = "(?:오전|오후)\\s*\\d{1,2}\\s*시(?:\\s*\\d{1,2}\\s*분|\\s*반)?(?:\\s*(?:이전|이후|전|까지))?", s = String(note || "");
+    const m = new RegExp("(" + T + ")\\s*(?:에\\s*)?상차").exec(s) || new RegExp("상차\\s*(?:시간)?\\s*:?\\s*(?:\\d{1,2}\\s*/\\s*\\d{1,2}\\s*(?:\\([일월화수목금토]\\))?\\s*)?(" + T + ")").exec(s);
+    return m ? m[1].replace(/\s+/g, " ").trim() : "";
   }
   /** 출고 발주 확인 글. t = {date, details} */
   function confirmText(t) {
@@ -247,7 +267,8 @@
     const mw = k0.mode || "(야상/당착 확인)";
     const tag = (extra ? "추가" : "") + mw;
     const n = ts.length;
-    const ltime = loadTimeFor(fl.names, sent) || NEED;
+    const nts = [...new Set(ts.map(t => noteLoadTime((t.details || {}).note)).filter(Boolean))];
+    const ltime = (nts.length === 1 ? nts[0] : "") || loadTimeFor(fl.names, sent, k0.day) || NEED;
     const tagH = (extra ? "추가 " : "") + mw + " ";
     const out = [`* ${md(k0.day) || NEED} ${fl.label} ${tagH}${n}건`, "", `- 상차지 : ${fl.label}`, `- 상차시간 : ${ltime}`];
     ts.forEach((t, i) => {
@@ -526,7 +547,7 @@
     const listOf = t => { const v = cars.get(t.id); return Array.isArray(v) ? v : v ? [v] : []; };
     const withCar = group.filter(t => listOf(t).length).sort((a, b) => (loadKey(a).arr || "").localeCompare(loadKey(b).arr || "") || mins(a) - mins(b)).flatMap(t => listOf(t).map(car => ({ t, car })));
     const left = leftN === undefined ? group.filter(t => !listOf(t).length).length : leftN;
-    const lt = loadTimeFor(fl.names, sent);
+    const lt = loadTimeFor(fl.names, sent, k0.day);
     const ltText = lt ? lt.replace(/\s*(이전|전|까지)\s*$/, "") + (/(경|쯤)$/.test(lt) ? "" : "경") : "";
     // 라벨: 차량 글 날짜(≒상차일) 다음 날 도착 = 야상, 그보다 뒤 = 요일도착(주말 등), 글 날짜 모르면 업무 기준
     const labels = withCar.map(({ t, car: c }) => { const k = loadKey(t); const gap = c && c.date && k.arr ? Math.round((dateObj(k.arr) - dateObj(c.date)) / 86400000) : null;
@@ -777,7 +798,7 @@
     const w = LID.filter(x => x[1].test(s)).map(x => x[0]);
     const n = [...String(s).matchAll(/#\s*(\d{3,4}|동양)/g)].map(m => (m[1] === "동양" ? "황색" : LID_NO[m[1]])).filter(Boolean);
     const all = [...new Set([...w, ...n, ...(!w.length && !n.length && /프라이머|(?:PM|-P\d*)(?![A-Za-z])/.test(s) ? ["백색"] : [])])];
-    return all.length === 1 ? all[0] : "";
+    return all.length === 1 ? all[0] : all.length ? "" : FACT.lid[prodKey(s)] || "";
   }
   function facItems(product) {   // 제품 칸 → 제품 하나씩(괄호 안·숫자 쉼표는 안 나눔)
     const out = []; let b = "", dep = 0; const a = [...String(product || "").replace(/\r/g, "")];
@@ -810,12 +831,12 @@
     return { line: `- ${nm} ${ton}(${[p && p + "p", r && r + "포"].filter(Boolean).join("+")})`, foot: `# ${nm} ${[p && p + "파레트", r && r + "포"].filter(Boolean).join("+")} - ${ton} 출고입니다.`, need };
   }
   const DO_SHORT = [["서울특별시", "서울"], ["서울시", "서울"], ["경기도", "경기"], ["강원특별자치도", "강원"], ["강원도", "강원"], ["충청남도", "충남"], ["충청북도", "충북"], ["전라남도", "전남"], ["전북특별자치도", "전북"], ["전라북도", "전북"], ["경상남도", "경남"], ["경상북도", "경북"], ["제주특별자치도", "제주"], ["제주도", "제주"], ["세종특별자치시", "세종"]];
-  /** 주소 줄이기: 도 이름 짧게, 도로명 뒤 번지 뺌, 끝에 (동). 동을 모르면 "(동 확인)" */
-  function facPlace(dest) {
+  /** 주소 줄이기: 도 이름 짧게, 도로명 뒤 번지 뺌, 끝에 (동). known = 다른 글에서 찾은 동. 동을 모르면 "(동 확인)" */
+  function facPlace(dest, known) {
     let s = placeText(dest); if (s === NEED) return { text: NEED, need: ["도착지"] };
     const d = DO_SHORT.find(x => s.startsWith(x[0])); if (d) s = d[1] + s.slice(d[0].length);
     s = s.replace(/^(부산|대구|인천|광주|대전|울산)(?:광역)?시/, "$1");
-    const dm = /(?:^|[\s(,])([가-힣]{1,5}?)\d*동(?=주민센터|행정복지|[\s\d),]|$)/.exec(s), dong = dm ? dm[1] + "동" : "";
+    const dm = /(?:^|[\s(,])([가-힣]{1,5}?)\d*동(?=주민센터|행정복지|[\s\d),]|$)/.exec(s), dong = dm ? dm[1] + "동" : String(known || "");
     const r = /^([^(]*?(?:로|길))\s*\d+(?:-\d+)?(?!\d)(?![가-힣\d]*길)/.exec(s);
     if (r) return { text: `${r[1].trim()}(${dong || "동 확인"})`, need: dong ? [] : ["동 이름"] };
     const l = /^([^(]*?[가-힣]+\d*(?:동|리))(?=[\s\d(]|$)/.exec(s);
@@ -827,7 +848,7 @@
     const k0 = loadKey(ts[0], force), mw = k0.mode || "(야상/당착 확인)", n = ts.length, need = new Set(), foot = [];
     const out = [`* ${md(k0.day) || NEED} ${mw} ${n}건`];
     ts.forEach((t, i) => {
-      const d = t.details || {}, k = loadKey(t, force), items = facItems(d.product).map(facItem), pl = facPlace(d.dest);
+      const d = t.details || {}, k = loadKey(t, force), items = facItems(d.product).map(facItem), pl = facPlace(d.dest, t.dong);
       if (!items.length) need.add("제품");
       items.forEach(x => { x.need.forEach(y => need.add(y)); foot.push(x.foot); }); pl.need.forEach(y => need.add(y));
       const half = k.a.h === null && (/(오전|오후)/.exec(String(d.arrive || "")) || [])[1];
@@ -855,7 +876,7 @@
     const n = +q[1], w = q[2];
     if (w === "세트") return { name: nm, qty: `${n}세트`, sum: [nm, `${n}세트`], need };
     if (w === "말") { const c = lidColor(s); if (!c) need.push("뚜껑색"); return { name: nm, qty: `${n}말 (${c || "뚜껑색 확인 필요"})`, sum: [nm, `${n}말`], need }; }
-    const putty = /퍼티|PUTTY|바탕조정/i.test(s), use = /충진형/.test(s) ? "충진형" : /바닥|\(바\)/.test(s) ? "바닥용" : /벽/.test(s) || (!putty && (han || /메디콘|(?:V|브이)[\s-]*[쉴실]드/i.test(s))) ? "벽체용" : putty ? "" : "용도 확인 필요";
+    const putty = /퍼티|PUTTY|바탕조정/i.test(s), use = /충진형/.test(s) ? "충진형" : /바닥|\(바\)/.test(s) ? "바닥용" : /벽/.test(s) || (!putty && (han || /메디콘|(?:V|브이)[\s-]*[쉴실]드/i.test(s))) ? "벽체용" : putty ? "" : FACT.use[prodKey(s)] || "용도 확인 필요";
     if (/확인/.test(use)) need.push("용도(벽체·바닥)");
     const em = /(\d+)\s*(?:파레트|파렛트|팔레트|빠레트|빠렛|PLT|P(?![A-Za-z]))/i.exec(s) || /(?:파레트|파렛트|팔레트|빠레트|빠렛)\s*(\d+)\s*개/.exec(s), ex = em ? +em[1] : null;
     const u = bagUnit(s), bags = u ? n * 1000 / u[0] : 0, k = Math.round(bags); let pl = "";
@@ -864,10 +885,9 @@
     if (!pl) { need.push("빠렛 수"); pl = "빠렛 확인 필요"; }
     return { name: nm + (use ? ` (${use})` : ""), qty: `${n}톤 (${pl})`, sum: [nm, `${n}톤(${pl})`], need };
   }
-  /** 빌드켐 도착지: 안 줄임. 서울 강서구는 '서울'을 붙임(부산 강서구와 헷갈리지 않는 동·길 이름일 때만), 괄호 앞 한 칸 */
+  /** 빌드켐 도착지: 안 줄임('서울'은 placeText가 붙임), 괄호 앞 한 칸 */
   function bkPlace(dest) {
-    let s = placeText(dest);
-    if (/^강서구\s/.test(s) && /마곡|방화|등촌|화곡|가양|염창|발산|공항대로|양천로|개화|허준로|강서로/.test(s)) s = "서울 " + s;
+    const s = placeText(dest);
     return s === NEED ? s : s.replace(/([^\s(])\(/g, "$1 (");
   }
   /** ts = 같은 묶음 업무들(carDone = 준이 확인한 차가 다 찼음), me = {name, phone}, extra = 앞서 보낸 뒤 늘어난 건만 → { text, need } */
@@ -964,7 +984,7 @@
     if (x.head_by) return String(x.head || "");
     return String(x.head || "") || autoHead(x.category, x.tag, text);
   }
-  window.BiseoMsg = { isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser };
+  window.BiseoMsg = { setFacts, prodKey, noteLoadTime, isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser };
   // v1.35 출고 확인 칸(모양 검사). v1.56 'o' 출고확인문자 · '1' 배차문자 · 'f' 공장출고문자 · '2' 배차확인(이 대수로 끝)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
@@ -1795,6 +1815,19 @@
       scheduleReload();
       const filled = {}; ["product", "dest", "arrive"].forEach(k => { if (d[k] !== cur[k]) filled[k] = { from: cur[k] || "", to: d[k] }; });
       return { prev: cur, filled };
+    },
+    async msgFill(id, vals, force) {   // v1.85 준이 문자에서 채운 값: 비었거나 '미정'인 칸(제품은 수량이 없을 때)에만. force = 준이 눌러 있던 값을 바꿈. 반환 {칸: {from, to}} | 'skip'
+      if (!needOnline()) throw new Error("오프라인");
+      const { data: t, error: e1 } = await sb.from("tasks").select("details").eq("id", id).maybeSingle();
+      if (e1 || !t) throw e1 || new Error("업무를 찾지 못했습니다");
+      const cur = detRaw(t.details), d = Object.assign({}, cur), out = {};
+      Object.keys(vals || {}).forEach(k => { const v = String(vals[k] || "").trim(); if (!DET_KEYS.includes(k) || !v || v === cur[k] || !(force || window.BiseoFill.blank(cur, k))) return; d[k] = v; out[k] = { from: cur[k] || "", to: v }; });
+      if (!Object.keys(out).length) return "skip";
+      const { data, error } = await sb.rpc("set_task_details", { p_id: id, p_details: d });
+      if (error) throw new Error(friendly(error));
+      if (data === "skip" || data === "same") return "skip";
+      scheduleReload();
+      return out;
     },
     async undoFillJob(id, filled) {   // v1.31 되돌리기: 채운 칸만, 아직 채운 값 그대로일 때만 원래 값으로(그사이 고친 칸은 그대로)
       if (!needOnline()) throw new Error("오프라인");

@@ -219,7 +219,7 @@ async function pendFlush() {
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(pendFlush, 1500); });
 function msgToName() { const c = msgCur, i = document.getElementById("msg-to-in"); return String(c && c.toEdit ? i.value : (c && c.log && c.log.to) || "").trim().slice(0, 40); }
-async function msgMark() { if (!msgCur || !msgCur.log) return; if (msgEmpty()) return; msgCur.usedText = true; await msgLogged("mark"); closeMsgModal(); }
+async function msgMark() { if (!msgCur || !msgCur.log) return; if (msgEmpty()) return; const c = msgCur; await msgUse(false);   /* 다른 곳에서 보낸 것이라 추정값은 확정하지 않음 */ if (msgCur !== c) return; await msgLogged("mark"); if (msgCur === c) closeMsgModal(); }
 /** [추가 문자]: 마지막에 보낸 글과 받는 곳을 불러옴. 업무 칸으로 새로 만들 수도 있음 */
 function againSetup(t, k, cur) {
   const g = msgLog(t, k), last = [...g.on].reverse().find(m => m.body);
@@ -285,7 +285,7 @@ function ipchaRow() {
 
 // ---- v1.58 출고 완료 글: 출고완료를 누르면 뜸. 한강이앤씨 = 같은 상차일의 완료한 건을 공장별로, 부국건업 = 누른 건 + 차량정보 ----
 const finJust = new Set();   // 방금 완료를 눌러 아직 다시 불러오기 전인 업무
-function finTask(t) { return { ...msgTask(t), checks: t.checks || {}, vendor: t.rawVendor || t.vendor || "" }; }
+function finTask(t) { return { ...msgTaskF(t), checks: t.checks || {}, vendor: t.rawVendor || t.vendor || "" }; }
 function openFinMsg(id) {
   const x = shipTaskById(id); if (!x) return;
   const me = finTask(x), kind = BiseoMsg.finKind(me), day = BiseoMsg.loadKey(me).day, org = orgData.factories || [];
