@@ -1100,6 +1100,7 @@
     .ai-item-name { font-weight: 800; margin-bottom: 2px; }
     .fac-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:4px 0; font-weight:700; }
     .fac-row .fac-sel { width:auto; min-width:150px; padding:4px 8px; font-size:15px; }
+    .use-miss { margin-top:4px; font-size:13px; font-weight:700; color:#92400e; background:rgba(255,196,0,.16); border-radius:8px; padding:3px 6px; display:inline-block; }
     .fac-row.fac-unk { background:rgba(255,196,0,.16); border-radius:8px; padding:4px 6px; }
     .fac-warn { color:#b07800; font-size:14px; }
     .fac-rec { font-size:14px; padding:4px 10px; border-radius:10px; border:1px dashed #5b6cff; background:transparent; color:#5b6cff; font-weight:800; cursor:pointer; }
@@ -2899,6 +2900,13 @@
       }
       return o;
     }
+    /** v1.88 칸을 고치면 업무 내용도 바로 맞춤. 내용을 직접 고친 뒤에는 안 건드림 */
+    function editSync() {
+      const c = editContext, ta = document.getElementById("edit-summary"); if (!c || c.mode !== "task" || ta.value !== c.auto) return;
+      const ce = document.getElementById("edit-cat"), v = BiseoMsg.contentSync(c.before.content, c.before.details, readDetForm(), ce && ce.value || c.before.category);
+      ta.value = v; c.auto = ta.value;
+    }
+    ["product", "arrive", "dest", "receiver", "phone"].forEach(k => { const e = document.getElementById("ed-" + k); if (e) e.addEventListener("input", editSync); });
     function sameDet(a, b) { return DET_FORM.every(k => (a[k] || "") === (b[k] || "")); }
     function closeEditModal() {
       const db = document.getElementById("edit-det"); if (db) db.style.display = "none";
@@ -2926,7 +2934,7 @@
       ["edit-save-btn", "edit-update-btn", "edit-new-btn"].forEach(x => document.getElementById(x).style.display = "none");
       document.getElementById("edit-task-btn").style.display = "";
       editVendorSet(t.rawVendor || "", t.rawHead);
-      document.getElementById("edit-summary").value = t.rawContent || "";
+      const sm = document.getElementById("edit-summary"); sm.value = t.rawContent || ""; editContext.auto = sm.value;   // v1.88
       document.getElementById("edit-date").value = t.date;
       const row = document.getElementById("edit-cat-row");
       row.style.display = "";

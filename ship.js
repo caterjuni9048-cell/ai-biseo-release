@@ -110,6 +110,7 @@ async function talkCarOk(id) {
 }
 
 // ---- 카드 ----
+function stepUse(t) { return { category: t.rawCategory || t.category, vendor: t.rawVendor || "", details: t.rawDetails || {} }; }
 function shipCard(t) {
   const d = t.details || {}, id = idArg(t.id), fv = (t.rawDetails && t.rawDetails.factory) || "", opts = facOptions();
   if (fv && !opts.some(o => o.name === fv)) opts.push({ name: fv, label: fv });
@@ -118,7 +119,7 @@ function shipCard(t) {
   const h = telHref(d.phone), who = `${d.receiver || ""}${d.phone ? ` ${h ? `<a href="${h}">${d.phone}</a>` : d.phone}` : ""}`.trim();
   const car = shipCars(t), det = hasDetails(taskDetNoFac(t));
   const co = d.company && !sameCo(d.company, t.vendor) && !BiseoMsg.factoryOfName(d.company, orgSet()) ? d.company : "";
-  const lines = [["출고공장", fac + (rec ? `<button class="fac-rec" type="button" onclick="setTaskFac(${id}, ${escText(JSON.stringify(rec.name))})">추천 ${escText(rec.label)} · ${escText(rec.why)}</button>` : "")], ["회사", co], ["제품", d.product ? detItems(noBr(d.product)) : ""], ["도착일시", noBr(d.arrive)], ["도착지", noBr(d.dest)], ["인수자", who], ["참조사항", noBr(d.note)], [det ? "" : "내용", det ? "" : fmtSum(t.summary)], ["배차", car.inline]].filter(x => x[1]);
+  const lines = [["출고공장", fac + (rec ? `<button class="fac-rec" type="button" onclick="setTaskFac(${id}, ${escText(JSON.stringify(rec.name))})">추천 ${escText(rec.label)} · ${escText(rec.why)}</button>` : "")], ["회사", co], ["제품", d.product ? detItems(noBr(d.product)) + (!t.done && BiseoMsg.useMiss(stepUse(t)) ? `<div class="use-miss">벽체·바닥 확인 필요</div>` : "") : ""], ["도착일시", noBr(d.arrive)], ["도착지", noBr(d.dest)], ["인수자", who], ["참조사항", noBr(d.note)], [det ? "" : "내용", det ? "" : fmtSum(t.summary)], ["배차", car.inline]].filter(x => x[1]);
   const vendor = !t.vendor || t.vendor === "미확인" ? "회사 미확인" : t.vendor;
   const ch = String(t.summary).split("\n").filter(x => x.startsWith("🔄 변경:")).map(x => `<div class="det-change">${x}</div>`).join("");
   return `<div class="todo-row ship${t.done ? " ship-done" : ""}" id="trow-${t.id}">
@@ -153,10 +154,11 @@ function openLampLog(id, k) {
   const when = iso => { const p = kstParts(iso); return p ? `${p.day === TODAY ? "오늘" : p.md} ${p.hm} 발송` : "발송"; };
   const list = [...(g.old ? [{ old: true, at: g.old }] : []), ...g.on];
   list.forEach((m, i) => {
-    const row = mkEl("lm-row"), tx = mkEl("lm-tx"), bs = mkEl("lm-bs"), body = mkEl("lm-body", m.body || ""); body.style.display = "none";
+    const real = k === "d" && m.src === "mark" ? BiseoMsg.realSent(m, sentDispatch, orgData.factories || []) : null;   // v1.88 [발송함]: 실제로 보낸 글을 찾아 보여 줌
+    const row = mkEl("lm-row"), tx = mkEl("lm-tx"), bs = mkEl("lm-bs"), body = mkEl("lm-body", (real || m).body || ""); body.style.display = "none";
     const n = document.createElement("b"); n.textContent = `${i + 1}차`; row.appendChild(n);
-    tx.appendChild(mkEl("lm-t", when(m.at)));
-    tx.appendChild(mkEl("lm-w", m.old ? (g.auto ? "보낸 배차 문자에서 찾음 (글 기록 없음)" : "글 기록 없음") : [m.to || "받는 곳 안 적음", m.src === "found" ? "보낸 문자에서 찾음" : m.src === "mark" ? "[발송함]으로 표시" : "", m.n > 1 ? `${m.n}건 묶음` : ""].filter(Boolean).join(" · ")));
+    tx.appendChild(mkEl("lm-t", when(real ? real.at : m.at)));
+    tx.appendChild(mkEl("lm-w", m.old ? (g.auto ? "보낸 배차 문자에서 찾음 (글 기록 없음)" : "글 기록 없음") : [m.to || "받는 곳 안 적음", m.src === "found" ? "보낸 문자에서 찾음" : m.src === "mark" ? (real ? "실제 보낸 문자" : "앱이 만든 글 (실제 보낸 글과 다를 수 있음)") : "", m.n > 1 ? `${m.n}건 묶음` : ""].filter(Boolean).join(" · ")));
     row.appendChild(tx);
     if (m.body) bs.appendChild(mkBtn("글 보기", e => { const on = body.style.display === "none"; body.style.display = on ? "" : "none"; e.target.textContent = on ? "글 접기" : "글 보기"; }, "btn btn-sm"));
     bs.appendChild(mkBtn("미발송", () => {
