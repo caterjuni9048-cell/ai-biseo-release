@@ -292,7 +292,8 @@
   /** 숫자로 쓴 착 날짜: "12월 24일착", "12/24착", "24일 도착" → 날짜. 쓰였는데 문자 날짜 -2~+30일 밖이면 "" · 안 쓰였으면 null */
   function dateArr(s, date) {
     const t = String(s || "");
-    const a = /(?<!\d)(\d{1,2})\s*(?:월|\/)\s*(\d{1,2})\s*일?\s*(?:\([월화수목금토일]\)\s*)?(?:도\s*)?착/.exec(t);
+    const lab = /하차\s*(?:일시|일자|날짜|일)\s*[:：]?\s*(?:\d{4}\s*[-.\/년]\s*)?(\d{1,2})\s*[-.\/월]\s*(\d{1,2})(?!\d)/.exec(t);   // v1.84 "하차일시 : 12-29 06:30"
+    const a = lab || /(?<!\d)(\d{1,2})\s*(?:월|\/)\s*(\d{1,2})\s*일?\s*(?:\([월화수목금토일]\)\s*)?(?:도\s*)?착/.exec(t);
     const b = a ? null : /(?<!\d)(\d{1,2})\s*일\s*(?:\([월화수목금토일]\)\s*)?(?:도\s*)?착/.exec(t);
     if (!a && !b) return null;
     const base = Date.parse(date + "T00:00:00Z"); if (!Number.isFinite(base)) return "";
@@ -344,10 +345,11 @@
       const seg = text.slice(i ? cuts[i - 1] : 0, cuts[i]);
       const rest = seg.replace(PLATE_RE, " ").replace(PHONE_RE, " ").replace(/(낼|내일|당일?|[일월화수목금토])\s*(요일)?\s*착/g, " $&");
       PHONE_RE.lastIndex = 0; const phs = [...seg.matchAll(PHONE_RE)];
-      const arrowSide = (() => { const a = rest.split(/→|->|ㅡ>|=>/); return a.length > 1 ? a[a.length - 1] : rest; })();
+      const arrowSide = (() => { const l = /하차지\s*[:：]\s*([^\n]+)/.exec(rest); if (l) return l[1]; const a = rest.split(/→|->|ㅡ>|=>/); return a.length > 1 ? a[a.length - 1] : rest; })();
       const places = s => [...spacePlaces(s).matchAll(/([가-힣]{1,5}(?:구|군|시|동|읍))(?![가-힣])/g)].map(x => x[1])
         .filter(w => !fWords.has(w) && !/^(충남|충북|경남|경북|전남|전북|서울|경기|인천|당진시|공주시|합덕읍|상차|하차|입차|배차|기사|차주)/.test(w) && !/[0-9]/.test(w) && w.length >= 2);
       let pl = places(arrowSide); if (!pl.length) pl = places(rest); if (!pl.length) pl = bareGu(arrowSide); if (!pl.length) pl = bareGu(rest);
+      if (pl.length && !pl.some(w => /(구|군|시)$/.test(w))) pl = [...bareGu(arrowSide), ...pl];   // v1.84 "서울 관악 봉천동" = 관악구 봉천동
       const gu = pl.filter(w => /(구|군|시)$/.test(w)), dong = pl.filter(w => /(동|읍)$/.test(w));
       const dArr = dateArr(rest, date);   // v1.42 숫자 날짜 먼저("24일착"을 일요일로 읽지 않게)
       const dm = dArr === null ? /(낼|내일|당일?|일|월|화|수|목|금|토)\s*(?:요일)?\s*착/.exec(rest) : null;
@@ -452,7 +454,7 @@
     const fWords = factoryWords(org);
     let places = [...spacePlaces(text).matchAll(/([가-힣]{1,5}(?:구|군|시|동|읍))(?![가-힣])/g)].map(x => x[1])
       .filter(w => !fWords.has(w) && !/^(충남|충북|경남|경북|전남|전북|서울|경기|인천|당진시|공주시|합덕읍|상차|하차|입차|배차|기사|차주)/.test(w) && w.length >= 2);
-    if (!places.length) places = bareGu(text);   // v1.42
+    if (!places.some(w => /(구|군|시)$/.test(w))) places = [...bareGu(text), ...places];   // v1.42, v1.84 "관악 봉천동"도
     const gu = places.filter(w => /(구|군|시)$/.test(w)), dong = places.filter(w => /(동|읍)$/.test(w));
     const dArr = dateArr(text, date);
     const dm = dArr === null ? /(낼|내일|당일?|일|월|화|수|목|금|토)\s*(?:요일)?\s*착/.exec(text) : null;
@@ -479,6 +481,7 @@
     if (placeHit) s += 3;
     else if (car.gu.length || car.dong.length) return -99;   // 하차지가 적혀 있는데 다르면 다른 업무(공장·날짜만 같다고 붙이지 않음)
     if (car.factory && k.factory && car.factory === k.factory) s += 2;
+    if (placeHit && car.dong.some(w => dest.includes(w))) s += 1;   // v1.84 같은 구 안에서는 동까지 맞는 업무 먼저
     if (car.day) s += car.day === k.arr ? 2 : -2;
     return s;
   }
@@ -1069,8 +1072,8 @@
     const seenNum = new Set(); out.contacts = [];
     (d.raw_messages || []).forEach(m => { const mm = /^(.{1,40}?)\s*\((01[016789]\d{7,8})\)\s*$/.exec(String(m.sender || "").replace(/[\u2066-\u2069]/g, "").trim()); if (mm && !seenNum.has(mm[2]) && out.contacts.length < 50) { seenNum.add(mm[2]); out.contacts.push({ name: mm[1].trim(), num: mm[2] }); } });
     // v1.37 연락 정리: 카드 ↔ 원래 연락(승인 대기 이동·회사 찾기). 화면에 쓸 글은 escape
-    out.propOrigins = props.filter(p => Array.isArray(p.origin_ids) && p.origin_ids.length).map(p => ({ id: String(p.id), status: p.status, vendor: String(p.vendor || ""), ids: p.origin_ids.map(String) }));
-    out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(p => ({
+    out.propOrigins = props.filter(p => Array.isArray(p.origin_ids) && p.origin_ids.length).map(p => ({ id: String(p.id), status: p.status, by: p.route_by || "", vendor: String(p.vendor || ""), ids: p.origin_ids.map(String) }));
+    const toPend = p => ({
       room: roomOf(p), srcName: src(p.source)[0], srcIcon: src(p.source)[1], ...(pi => ({ person: pi.person, sentByMe: pi.out }))(personInfo(p)),
       id: p.id, channel: dispTag(p.tag, p.category) || src(p.source)[0], icon: dispTag(p.tag, p.category) ? "🚚" : src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
       vendor: esc(shipV(p) || "미확인"), summary: esc(ct(p, "summary")), date: day(p.target_date),
@@ -1093,22 +1096,28 @@
       caseTitle: p.case_id && caseById[p.case_id] ? esc(caseById[p.case_id].title) : "",
       caseSteps: p.case_id && caseById[p.case_id] ? (caseById[p.case_id].steps || []).length : 0,
       ai: p.ai_model ? esc((AI_NAME[p.ai_provider] || p.ai_provider || "AI") + (p.ai_fallback ? " (대체)" : "")) : ""
-    }));
+    });
+    out.pendingProposals = props.filter(p => p.status === "제안됨" || p.status === "미확인").map(toPend);
+    // v1.84 자동으로 연락 정리에 간 연락 중 아직 확인 안 한 것(최근 14일)
+    const chkFrom = Date.now() - 14 * 86400000;
+    out.checkCards = props.filter(p => p.status === "연락정리" && p.route_by === "ai" && !p.route_seen_at && Date.parse(p.created_at) > chkFrom).map(p => ({ ...toPend(p), why: esc(p.route_why || ""), at: kst(p.created_at) }));
     out.rejectedItems = props.filter(p => p.status === "거절" || p.status === "연락정리").map(p => ({
       id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], vendor: esc(p.vendor || "미확인"), routed: p.status === "연락정리",   // v1.39 연락 정리로 넘김
-      summary: esc(ct(p, "summary")) + (p.status === "연락정리" ? " (연락 정리로 넘김)" : " (거절됨)"), date: day(p.target_date) || kst(p.updated_at).date, origin: esc(p.origin_text || "")
+      summary: esc(ct(p, "summary")) + (p.status === "연락정리" ? (p.route_to === "약속" ? " (챙길 약속으로 이동)" : p.route_to === "메모" ? " (업무 메모로 이동)" : p.route_by === "ai" ? " (연락 정리로 자동 분류)" : " (연락 정리로 넘김)") : " (거절됨)"), date: day(p.target_date) || kst(p.updated_at).date, origin: esc(p.origin_text || "")
     }));
     // v1.39 인수자 → 회사 기억(DB 043, 글은 화면에서 escape)
     out.coPeople = (Array.isArray(d.settings && d.settings.co_people) ? d.settings.co_people : []).filter(x => x && typeof x.name === "string" && typeof x.company === "string");
     // v1.26 진행 메모: 업무(제안) → 묶음 → 업무 만든 뒤 붙은 단계(알림만 포함), 최근 10개, 글은 escape
     const propById = {}; props.forEach(p => { propById[p.id] = p; });
+    const memoByTask = {}; props.forEach(p => { if (p.route_to === "메모" && p.route_task) (memoByTask[p.route_task] = memoByTask[p.route_task] || []).push(p); });
     const memoOf = t => {
       const p = t.proposal_id && propById[t.proposal_id]; const c = p && p.case_id && caseById[p.case_id];
-      if (!c || !Array.isArray(c.steps)) return [];
+      const moved = (memoByTask[t.id] || []).map(x => { const k = kst(x.created_at); return { icon: src(x.source)[1], ch: src(x.source)[0], when: esc(k.date.slice(5).replace("-", "/") + " " + k.time), text: esc(String(ct(x, "summary")).replace(/^변경:\s*/, "").slice(0, 160)) }; });   // v1.84 준이 메모로 옮긴 연락
+      if (!c || !Array.isArray(c.steps)) return moved;
       const t0 = Date.parse(t.created_at || 0) || 0;
       return c.steps.filter(st => st && st.at && Date.parse(st.at) > t0 + 1000)
         .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-10)
-        .map(st => { const k = kst(st.at); return { icon: src(st.ch)[1], ch: src(st.ch)[0], when: esc(k.date.slice(5).replace("-", "/") + " " + k.time), text: esc(String(st.text || "").slice(0, 60)) }; });
+        .map(st => { const k = kst(st.at); return { icon: src(st.ch)[1], ch: src(st.ch)[0], when: esc(k.date.slice(5).replace("-", "/") + " " + k.time), text: esc(String(st.text || "").slice(0, 60)) }; }).concat(moved);
     };
     const hd = (x, k) => window.BiseoMsg.headOf({ head: x.head, head_by: x.head_by, category: x.category, tag: dispTag(x.tag, x.category) }, shipV(x), `${detRaw(x.details).product || ""} ${ct(x, k)}`);   // v1.68 머리말
     out.approvedTasks = (d.tasks || []).map(t => ({
@@ -1599,6 +1608,8 @@
     reject(id) { return rpc("reject_proposal", { p_id: id }); },
     restore(id) { return rpc("restore_proposal", { p_id: id }); },
     moveToContacts(id) { return rpc("move_to_contacts", { p_id: id }); },   // v1.39
+    routeProposal(id, to, task) { return rpc("route_proposal", { p_id: id, p_to: to, p_task: task || null }); },   // v1.84 챙길 약속 / 업무 메모로 이동
+    contactsSeen(ids, on) { return rpc("contacts_seen", { p_ids: ids, p_seen: on !== false }); },   // v1.84 확인할 연락 → 확인 완료
     async setCoPerson(name, company) {   // v1.39 인수자 → 회사 기억(company 빈 값 = 지우기)
       if (!sb || !user) throw new Error("로그인 필요");
       const { data, error } = await sb.rpc("set_co_person", { p_name: name, p_company: company || null });
