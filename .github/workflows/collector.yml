@@ -24,9 +24,10 @@ concurrency:
   group: collector-${{ inputs.publish && 'publish' || github.run_id }}
 
 jobs:
-  build:
+  apk:
+    if: inputs.kind == 'apk'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     permissions:
       contents: write   # 공개할 때 앱 파일 올리기
       pages: write      # 공개할 때 배포 페이지 새로 고침
@@ -39,79 +40,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: 입력 확인
-        run: |
-          [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ && "$REF" != -* ]] || { echo "::error::가지 이름이 이상함"; exit 1; }
-          if [ "$PUBLISH" = true ] && { [ "$REF" != main ] || [ "$KIND" != apk ] || [ "$GITHUB_REF" != refs/heads/main ]; }; then
-            echo "::error::공개는 main + apk일 때만 됨"; exit 1
-          fi
-
       - name: 비공개 코드 가져오기
         env:
           SOURCE_READ_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
-        run: |
-          [ -n "$SOURCE_READ_TOKEN" ] || { echo "::error::SOURCE_READ_TOKEN(비공개 코드 읽기 열쇠)이 등록되지 않음"; exit 1; }
-          auth=$(printf 'x-access-token:%s' "$SOURCE_READ_TOKEN" | base64 -w0); echo "::add-mask::$auth"
-          mkdir -p "$RUNNER_TEMP/out"
-          if ! git -c http.extraHeader="Authorization: Basic $auth" clone -q --depth 1 --branch "$REF" \
-               https://github.com/caterjuni9048-cell/ai-biseo.git "$RUNNER_TEMP/src" 2>"$RUNNER_TEMP/out/clone.log"; then
-            echo "::error::비공개 코드를 못 가져옴(열쇠 만료·권한 또는 가지 이름 확인)"; exit 1
-          fi
-          git -C "$RUNNER_TEMP/src" rev-parse HEAD > "$RUNNER_TEMP/out/commit.txt"
-          rm -rf "$RUNNER_TEMP/src/.git"
-          echo "가져옴"
+        run: bash .github/collector/fetch.sh
 
       - name: 시험 + 앱 만들기
-        run: |
-          v=8.14.3
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/gradle.zip" "https://services.gradle.org/distributions/gradle-$v-bin.zip"
-          echo "bd71102213493060956ec229d946beee57158dbd89d0e62b91bca0fa2c5f3531  $RUNNER_TEMP/gradle.zip" | sha256sum -c --quiet
-          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          case "$KIND" in
-            apk)   args=(testReleaseUnitTest assembleRelease) ;;
-            kakao) args=(-PtestAbi=x86_64 -PfakeKakao=1 testReleaseUnitTest assembleDebug) ;;
-            *)     args=(-PtestAbi=x86_64 testReleaseUnitTest assembleDebug assembleDebugAndroidTest) ;;
-          esac
-          cd "$RUNNER_TEMP/src/collector"
-          if "$RUNNER_TEMP/gradle-$v/bin/gradle" --no-daemon "${args[@]}" > "$RUNNER_TEMP/out/build.log" 2>&1; then
-            echo "시험 통과, 앱 만듦"
-          else
-            echo "::error::시험 또는 만들기 실패. 자세한 내용은 잠긴 기록에 있음"; exit 1
-          fi
-
-      - name: 가상 폰 준비
-        if: inputs.kind != 'apk'
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          case "$KIND" in widget) s=widget_shot ;; voice) s=call_voice ;; kakao) s=kakao_room ;; esac
-          {
-            echo '#!/bin/bash'
-            echo "cd '$RUNNER_TEMP/src'"
-            echo "if bash collector/tools/$s.sh > '$RUNNER_TEMP/out/device.log' 2>&1; then r=0; echo '가상 폰 시험 통과'; else r=1; echo '가상 폰 시험 실패(잠긴 기록 확인)'; fi"
-            echo "[ -d shots ] && cp -r shots '$RUNNER_TEMP/out/'"
-            echo 'exit $r'
-          } > "$RUNNER_TEMP/device.sh"
-
-      - name: 가상 폰 시험
-        if: inputs.kind != 'apk'
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d   # v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: ${{ inputs.kind == 'widget' && 'pixel_tablet' || 'pixel_6' }}
-          disable-animations: true
-          disk-size: 8192M
-          ram-size: ${{ inputs.kind == 'widget' && '4096M' || '6144M' }}
-          cores: 4
-          emulator-boot-timeout: 300
-          script: bash "$RUNNER_TEMP/device.sh"
+        run: bash .github/collector/build.sh
 
       - name: 버전·서명 확인
-        if: inputs.kind == 'apk'
         id: ver
         run: |
           prop() { grep "^$1=" "$RUNNER_TEMP/src/collector/version.properties" | cut -d= -f2 | tr -d '\r'; }
@@ -131,7 +68,7 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"; echo "name=$name" >> "$GITHUB_OUTPUT"
 
       - name: 폰에 새 버전으로 공개
-        if: inputs.kind == 'apk' && inputs.publish
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
           CODE: ${{ steps.ver.outputs.code }}
@@ -163,10 +100,61 @@ jobs:
           done
           echo "::error::올렸지만 공개 주소에 아직 안 보임. 페이지 배포를 확인할 것"; exit 1
 
-      - name: 잠긴 기록 남기기
+      - name: 기록 잠그고 코드 지우기
         if: always()
+        run: bash .github/collector/lock_log.sh
+
+  device:   # 가상 폰 시험. 외부 도구를 쓰므로 쓰기 권한을 주지 않음
+    if: inputs.kind != 'apk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      REF: ${{ inputs.ref }}
+      KIND: ${{ inputs.kind }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5   # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: 비공개 코드 가져오기
+        env:
+          SOURCE_READ_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
+        run: bash .github/collector/fetch.sh
+
+      - name: 시험 + 앱 만들기
+        run: bash .github/collector/build.sh
+
+      - name: 가상 폰 준비
         run: |
-          [ -d "$RUNNER_TEMP/out" ] || exit 0
-          echo "LOG_BEGIN"
-          tar cz -C "$RUNNER_TEMP" out | openssl cms -encrypt -binary -stream -aes256 -outform DER .github/collector/log-cert.pem | base64 -w 3000
-          echo "LOG_END"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          case "$KIND" in widget) s=widget_shot ;; voice) s=call_voice ;; kakao) s=kakao_room ;; esac
+          {
+            echo '#!/bin/bash'
+            echo "cd '$RUNNER_TEMP/src'"
+            echo "if bash collector/tools/$s.sh > '$RUNNER_TEMP/out/device.log' 2>&1; then r=0; echo '가상 폰 시험 통과'; else r=1; echo '가상 폰 시험 실패(잠긴 기록 확인)'; fi"
+            echo "[ -d shots ] && cp -r shots '$RUNNER_TEMP/out/'"
+            echo 'exit $r'
+          } > "$RUNNER_TEMP/device.sh"
+
+      - name: 가상 폰 시험
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d   # v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: ${{ inputs.kind == 'widget' && 'pixel_tablet' || 'pixel_6' }}
+          disable-animations: true
+          disk-size: 8192M
+          ram-size: ${{ inputs.kind == 'widget' && '4096M' || '6144M' }}
+          cores: 4
+          emulator-boot-timeout: 300
+          script: bash "$RUNNER_TEMP/device.sh"
+
+      - name: 기록 잠그고 코드 지우기
+        if: always()
+        run: bash .github/collector/lock_log.sh
