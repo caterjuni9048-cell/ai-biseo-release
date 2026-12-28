@@ -131,9 +131,37 @@
     return s;
   }
   function tonsOf(t) { const m = /(\d+(?:\.\d+)?)\s*톤/.exec(String(t || "")); return m ? +m[1] : null; }
-  function palletsOf(product, tons) {
-    if (!/몰탈/.test(String(product || "")) || tons === null) return null;
-    const k = tons / 1.5; return Math.abs(k - Math.round(k)) < 1e-9 && k > 0 ? Math.round(k) : null;
+  /** v1.77.1 한 빠렛 = [1포 kg, 포 수]. 충진형 1.6톤 / 퍼티·바탕조정재 1.2톤 / 몰탈 1.5톤. 모르는 제품은 null(안 셈) */
+  function bagUnit(s) {
+    s = String(s || "");
+    return /충진형/.test(s) ? [20, 80] : /퍼티|PUTTY|바탕조정/i.test(s) ? [20, 60]
+      : /몰탈|모르타르|메디콘|(?:V|브이)[\s-]*[쉴실]드|콘[쉴실]드|레아|RHEA|슈브|벽체|바닥|\((?:벽|바)\)|리파인|세라핀|리코씰|WJ-?M30|NED|UHC|ARS-?M|HSD|HI-?DURA|JJCON|(?<![A-Za-z])(?:DH|ILK)(?![A-Za-z])/i.test(s) ? [25, 60] : null;
+  }
+  function palletsOf(product, tons) {   // 딱 떨어질 때만. '몰탈' 글자가 없어도 아는 제품이면 셈
+    const u = bagUnit(facItems(product).find(x => /\d\s*톤/.test(x))); if (!u || tons === null || u[0] * u[1] !== 1500) return null;   // 충진형·퍼티는 확인·입차 글에 전처럼 안 붙임
+    const k = tons * 1000 / (u[0] * u[1]); return Math.abs(k - Math.round(k)) < 1e-9 && k > 0 ? Math.round(k) : null;
+  }
+  /** v1.77.1 배차 글 빠렛 줄(준이 보낸 글 모양): "17개(1.5톤씩)" · "11개(1.5톤 10개 + 1톤 1개)" · "3개(벽 2개 / 바닥 1개)" · "몰탈 17개(1.5톤씩) / 액상 3말(60kg)" */
+  function palletLine(product) {
+    const dry = [], wet = [];
+    for (const x of facItems(product)) {
+      const out = x.replace(/\([^()]*\)/g, " "), qs = [...out.matchAll(/(\d+(?:\.\d+)?)\s*(톤|말|세트)/g)];
+      if (qs.length !== 1) return NEED;   // 수량이 없거나 한 줄에 둘 이상이면 안 지어냄
+      const n = +qs[0][1], w = qs[0][2];
+      if (w !== "톤") { wet.push(`${w === "말" ? "액상" : "사각"} ${n}${w}(${n * 20}kg)`); continue; }
+      const em = /(\d+)\s*(?:파레트|파렛트|팔레트|빠레트|빠렛|PLT|P(?![A-Za-z]))/i.exec(x) || /(?:파레트|파렛트|팔레트|빠레트|빠렛)\s*(\d+)\s*개/.exec(x), ex = em ? +em[1] : null, u = bagUnit(x);
+      const bags = u ? n * 1000 / u[0] : 0, k = Math.round(bags);
+      if (!u || Math.abs(bags - k) > 1e-6) { if (!ex) return NEED; dry.push({ x, c: ex, t: `${ex}개` }); continue; }
+      const p = Math.floor(k / u[1]), r = k % u[1], more = p ? r > 2 : r > 0, c = p + (more ? 1 : 0), per = u[0] * u[1] / 1000;   // 남는 1~2포는 안 셈
+      if (!c || (ex !== null && ex !== c)) return NEED;   // 글에 적힌 수와 계산이 다르면 준이 확인
+      dry.push({ x, c, t: !p ? `1개(${r}포)` : more ? `${c}개(${per}톤 ${p}개 + ${+(r * u[0] / 1000).toFixed(3)}톤 1개)` : `${c}개(${per}톤씩)` });
+    }
+    if (!dry.length) return wet.join(" / ") || NEED;
+    const use = x => (/바닥|\(바\)/.test(x) ? "바닥" : /벽/.test(x) ? "벽" : ""), us = dry.map(d => use(d.x));
+    const nm = d => d.x.replace(/\([^()]*\)/g, " ").replace(/\d+(?:\.\d+)?\s*톤.*$/, "").replace(/몰탈|모르타르/g, "").replace(/\s+/g, " ").trim();
+    const names = us.every(Boolean) && new Set(us).size === dry.length ? us : dry.map(nm);
+    const t = dry.length === 1 ? dry[0].t : `${dry.reduce((a, d) => a + d.c, 0)}개(${dry.map((d, i) => `${names[i]} ${d.c}개`).join(" / ")})`;
+    return wet.length ? [`몰탈 ${t}`, ...wet].join(" / ") : t;
   }
   function invoiceTons(note) { const m = /송장\s*(?:표기)?\s*:?\s*(\d+(?:\.\d+)?)\s*톤/.exec(String(note || "")); return m ? +m[1] : null; }
   function receiverText(d) {
@@ -224,11 +252,11 @@
     const out = [`* ${md(k0.day) || NEED} ${fl.label} ${tagH}${n}건`, "", `- 상차지 : ${fl.label}`, `- 상차시간 : ${ltime}`];
     ts.forEach((t, i) => {
       const d = t.details || {}, k = loadKey(t, force);
-      const tons = tonsOf(d.product), pal = palletsOf(d.product, tons), inv = invoiceTons(d.note);
+      const inv = invoiceTons(d.note);
       const dd = dateObj(k.arr);
       const when = !k.arr ? NEED : `${dd.getUTCDate()}일(${dowOf(k.arr)}) ${k.a.h === null ? NEED : hourText(k.a.h, k.a.mi)} 도착`;
       out.push("", "-------------", "", `(${tag}${i + 1})`, `- 하차지 : ${placeText(d.dest)}`, `- 하차시간 : ${when}`, `- 제품 : ${d.product ? String(d.product).trim() : NEED}`,
-        `- 빠렛 : ${pal !== null ? `몰탈 ${pal}개(1.5톤씩)` : NEED}`);
+        `- 빠렛 : ${palletLine(d.product)}`);
       if (inv !== null) out.push(`- 참조 : 송장 표기 ${inv}톤`);
     });
     // 당착은 '금일' 안 붙임(준 실제 글 "# 주양상사 당착 1건 배차 부탁드립니다.")
@@ -771,8 +799,7 @@
       return { line: `- ${nm} ${n}말(${col})`, foot: `# ${nm} ${n}말(${col}) ${/무지|무라벨|라벨지?\s*(?:부착\s*)?[Xx]/.test(s) ? "라벨지 부착 X" : "라벨지 부착 부탁드립니다 ."}`, need };
     }
     nm = nm.replace(/\s+/g, " ").replace(/\s+\(/g, "(").trim();
-    // 한 빠렛: 충진형 1.6톤(20kg 80포) / 퍼티·바탕조정재 1.2톤(20kg 60포) / 몰탈 1.5톤(25kg 60포). 모르는 제품은 안 셈
-    const u = /충진형/.test(s) ? [20, 80] : /퍼티|PUTTY|바탕조정/i.test(s) ? [20, 60] : /몰탈|모르타르|메디콘|벽체|바닥|\((?:벽|바)\)|리파인|세라핀|리코씰|WJ-?M30|NED|UHC|ARS-?M|HSD|HI-?DURA|JJCON/i.test(s) ? [25, 60] : null;
+    const u = bagUnit(s);
     const bags = u ? n * 1000 / u[0] : 0, k = Math.round(bags);
     if (!u || Math.abs(bags - k) > 1e-6) { need.push("빠렛 수"); return { line: `- ${nm} ${n}톤(빠렛 확인 필요)`, foot: `# ${nm} - ${n}톤 출고입니다.`, need }; }
     const p = Math.floor(k / u[1]), r = k % u[1], whole = Math.abs(n * 10 - Math.round(n * 10)) < 1e-9;
@@ -877,7 +904,7 @@
     if (x.head_by) return String(x.head || "");
     return String(x.head || "") || autoHead(x.category, x.tag, text);
   }
-  window.BiseoMsg = { autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser };
+  window.BiseoMsg = { palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser };
   // v1.35 출고 확인 칸(모양 검사). v1.56 'o' 출고확인문자 · '1' 배차문자 · 'f' 공장출고문자 · '2' 배차확인(이 대수로 끝)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
