@@ -53,6 +53,11 @@ const Cmd = (() => {
     showToast(ok ? "복사했습니다. 프로젝트 창에 붙여 넣어 주세요" : "복사가 막혔습니다. 글을 길게 눌러 복사하세요", { ms: 5000 });
   }
 
+  // ---- v1.82 바로 앞 답 기억(준 12/28 "좀 전에 읽은 문구를 카톡으로 보내줘"): 15분 안의 것만 ----
+  const PK = "biseo_cmd_last"; let lastMem = null;
+  function lastSet(v) { lastMem = v; try { localStorage.setItem(PK, JSON.stringify(v)); } catch (e) {} }
+  function last() { let v = lastMem; if (!v) try { v = JSON.parse(localStorage.getItem(PK) || "null"); } catch (e) {} return v && Date.now() - v.at < 900000 ? v : null; }
+
   // ---- v1.81 종류만 골라 보여 주기: 저장된 거르기는 그대로 두고 잠깐만, [닫기]를 누르면 되돌림 ----
   let filt = null;
   const inCat = (t, c) => { if (!c || c === "none") return true; const k = catKey(t.category || "기타"); return c === "입고" ? CATS_IN.includes(k) : c === "배차" ? isDispatch(t.tag, t.rawContent || t.summary, t.category) : k === c; };
@@ -79,7 +84,7 @@ const Cmd = (() => {
   function hide() { if (run && !run.end) return; run = null; $("cmd-bar").classList.remove("show"); filtOff(); }
   function name(s) {
     if (s.do === "message") return `${KIND[s.kind][1]} 작성${s.send === "kakao" ? " → 카톡방" : s.send === "sms" ? " → 문자 앱" : ""}`;
-    return { show: "화면 열기", ask: "묻는 말에 답하기", approve: "승인 카드 등록", done: "업무 완료 표시", chat: s.text, no: "할 수 없는 일" }[s.do];
+    return { show: "화면 열기", ask: "묻는 말에 답하기", share: "앞 답을 카톡방으로", approve: "승인 카드 등록", done: "업무 완료 표시", chat: s.text, no: "할 수 없는 일" }[s.do];
   }
   /** 멈춤: 취소 버튼, 화면을 벗어남, [중지] */
   function stop() { if (run && !run.end) run.stop = true; if (tapWait) tapWait({ i: -1 }); if (nextTap) nextTap(); close(); }
@@ -144,12 +149,13 @@ const Cmd = (() => {
     voiceUi("🎙 마이크 준비 중…", "", "");
     let heard = "";
     try {
-      try { await VoiceIO.open(); }
+      try { await VoiceIO.open(); note("마이크 켜짐"); }
       catch (e) {
         recEnd("마이크를 열지 못함: " + ((e && [e.code, e.name, e.message].filter(Boolean).join(" ")) || ""), false); const g = e && e.code === "gesture"; voiceUi(g ? "🎙 눌러서 시작" : "🎙 마이크를 쓸 수 없습니다", "", g ? "아래 버튼을 한 번 눌러 주세요" : e && e.name === "NotAllowedError" ? "휴대폰 설정 → 앱(브라우저) → 권한에서 마이크를 허용해 주세요" : (e && e.message) || "마이크 오류");
         if (g) $("voice-retry").style.display = ""; return;
       }
-      const r = await vListen(s, "chat"); if (s.abort) return;
+      s.silenceMs = 1200; const r = await vListen(s, "chat"); if (s.abort) return;
+      if (r.ms) { const f = x => (x / 1000).toFixed(1); note(`${f(r.ms[0])}초 뒤 말 시작, ${f(r.ms[1])}초 말함, 받아쓰기 ${f(r.ms[2])}초`); }
       heard = r.text || "";
       if (!heard) { recEnd("말을 듣지 못함", false); voiceUi("잘 못 들었습니다", "", "다시 눌러 말씀해 주세요"); if (voiceSpeakOn()) await VoiceIO.speak("잘 못 들었습니다. 다시 눌러 말씀해 주세요."); close(); return; }
     } catch (e) { recEnd("받아쓰기 실패: " + ((e && e.message) || ""), false); if (!s.abort) { showToast((e && e.message) || "받아쓰기에 실패했습니다"); if (voiceSpeakOn()) await VoiceIO.speak("받아쓰기에 실패했습니다. 다시 말씀해 주세요."); close(); } return; }
@@ -161,7 +167,7 @@ const Cmd = (() => {
     const me = run = { text, steps: [], i: 0, out: [], stop: false, end: false };
     const s = open(); opts([]); voiceUi("🤖 할 일을 정하는 중…", "🎙 " + text, "");
     let steps;
-    try { steps = await Store.command(text); }
+    const pv = last(); try { steps = await Store.command(text, pv ? { heard: pv.heard, answer: pv.answer, keys: pv.keys } : undefined); }
     catch (e) { me.steps = []; await finish(me, (e && e.message) || "명령을 알아듣지 못했습니다"); return; }
     if (s.abort || me.stop) { recEnd("할 일을 정하는 중에 멈춤", false); me.end = true; run = null; bar(); return; }
     me.steps = steps; rec.steps = steps.map(stepLog); note("할 일을 정함"); bar(); close();
@@ -185,7 +191,8 @@ const Cmd = (() => {
     else if (!bads.length && !me.stop) t = (oks.every(x => x.ans) ? "" : "끝났습니다. ") + oks.map(x => x.text.replace(/\.$/, "") + ".").join(" ");
     else t = `${oks.map(x => x.text + ".").join(" ")} ${me.stop && !bads.length ? "여기서 멈췄습니다." : bads.map(x => x.text + ".").join(" ")}${left ? ` 남은 ${left}단계는 하지 않았습니다.` : ""}`.trim();
     const quiet = me.out.length > 0 && me.out.every(x => x.spoken) && !left, wasStop = me.stop;
-    me.stop = false; me.keep = false; nextTap = null; const isAns = !err && !bads.length && oks.length > 0 && oks.every(x => x.ans), head = isAns ? `🎙 ${me.text}` : t; recEnd(t || "멈춤", !err && !bads.length && !wasStop);
+    me.stop = false; me.keep = false; nextTap = null; const isAns = !err && !bads.length && oks.length > 0 && oks.every(x => x.ans), head = isAns ? `🎙 ${me.text}` : t; if (!err && me.steps.length && !me.steps.some(x => x.do === "share")) lastSet({ at: Date.now(), heard: cut(me.text, 200), answer: isAns ? t.slice(0, 600) : "", share: isAns ? me.share || oks.map(x => x.text).join("\n") : "", keys: me.seen || [...new Set(me.steps.flatMap(x => x.do === "approve" ? [] : x.keys))] });
+    recEnd(t || "멈춤", !err && !bads.length && !wasStop);
     if (!quiet && !(wasStop && !me.out.length)) { bar(head); if (voiceSpeakOn()) { const s = open(); opts([]); note("결과 읽기"); await vSay(s, t); if (S === s) close(); } else close(); } else close();
     me.end = true; me.final = t; if (run === me) { bar(head); if (!isAns && !err && !bads.length) setTimeout(() => { if (run === me) hide(); }, 20000); }   // 안 된 것·답은 [닫기]까지 남김
   }
@@ -301,7 +308,23 @@ const Cmd = (() => {
       if (st.about !== "list" && n > 1) h += `. 그중 ${st.about === "sent" ? (k === "d" ? `문자를 보내고 배차까지 확인된 것은 ${ok}건입니다` : `보낸 것은 ${ok}건입니다`) : st.about === "car" ? `배차가 확인된 것은 ${ok}건입니다` : `완료된 것은 ${ok}건입니다`}`;
       const l = ts.slice(0, max).map((t, i) => `${n > 1 ? `${i + 1}번, ` : ""}${one(t)}${st1(t) ? `. ${st1(t)}` : ""}`);
       if (n > max) l.push(`나머지 ${n - max}건은 화면에 있습니다`);
+      run.seen = ts.map(t => t.id);
+      const dl = x => `${+x.slice(5, 7)}/${+x.slice(8, 10)}(${"일월화수목금토"[new Date(x + "T00:00:00Z").getUTCDay()]})`, same = ts.every(t => t.date === ts[0].date);
+      run.share = [`${same ? dl(ts[0].date) + " " : ""}${cn} ${n}건`, ...ts.map((t, i) => { const x = t.rawDetails || {}; return [`${n > 1 ? `${i + 1}. ` : "- "}${[same ? "" : dl(t.date), String(t.rawVendor || "").replace(/\([^)]*\)/g, "").trim(), x.product || cut(t.rawContent, 60)].filter(Boolean).join(" / ")}`, x.dest ? `- 도착지 : ${x.dest}` : "", x.arrive ? `- 도착 : ${x.arrive}` : "", st.about !== "list" && st1(t) ? `- ${st1(t)}` : t.done ? "- 완료" : ""].filter(Boolean).join("\n"); })].join("\n\n").replace(/확인 필요/g, "확인 전");
       return good(st, [st.keys.length && n === 1 ? "" : h, ...l].filter(Boolean).join(".\n"), false, true);
+    },
+    /** 바로 앞에 읽어 준 답을 카톡방으로. 전송 기준은 문자와 같음(방·글을 읽고 '네') */
+    async share(st, more) {
+      const p = run.share ? run : last(), text = p && p.share ? p.share.replace(/확인 필요/g, "확인 전").trim().slice(0, 1900) : ""; if (!text) return bad(st, "바로 앞에 읽어 드린 내용이 없습니다. 무엇을 보낼지 말씀해 주세요");
+      const what = "앞에서 읽은 내용";
+      if (!/Android/i.test(navigator.userAgent || "")) { try { await navigator.clipboard.writeText(text); } catch (e) {} return bad(st, `${what}을 복사했습니다. 카톡 전송은 휴대폰에서만 됩니다`); }
+      const a = await ask(`${kroomName()} 방에 보낼 글입니다. ${text}\n카톡 전송을 할까요?`, [{ label: "네, 전송" }, { label: "넣기만", re: /넣기만|넣어만|넣어두|붙여/ }], { shown: `💬 「${kroomName()}」 방\n\n${text}\n\n카톡 전송을 할까요?`, hint: '"네" · "넣기만" · "취소"' });
+      if (a.i < 0) return bad(st, `${what}은 보내지 않았습니다`);
+      const v = await kakao({}, text, what, a.i === 0, more);
+      if (v.res === "stay") return bad(st, `${what}을 보내지 못했습니다. 수집 앱이 1.33.0 이상인지 확인해 주세요`);
+      if (v.res === "none") return bad(st, `${what}이 보내졌는지 확인하지 못했습니다. 카톡방을 봐 주세요`);
+      if (v.res !== "sent" && v.res !== "pasted") return bad(st, `${what}: ${v.msg || "보내지 못했습니다"}`, true);
+      return good(st, `${what}을 ${v.res === "sent" ? "카톡 전송까지 마쳤습니다" : "카톡방에 넣었습니다. 전송은 직접 눌러 주세요"}`, true);
     },
     async message(st, more) {
       const [k, nm] = KIND[st.kind];
@@ -383,6 +406,7 @@ const Cmd = (() => {
     },
     async chat(st, more) {
       switchScreen("ai"); setAiSub("chat"); let text = st.text;
+      const it = st.keys.length === 1 && /그거|그것|그\s*(?:건|업무)|방금|아까|좀\s*전/.test(text) && approvedTasks.find(x => x.id === st.keys[0]); if (it) text += ` (그 건: ${label(it)})`;   // AI 대화는 앞 음성 명령을 모름
       for (let n = 0; n < 4; n++) {
         const s = open(); opts([]); voiceUi("🤖 확인 카드를 만드는 중…", "🎙 " + text, "보통 5~20초");
         const b = await cloudChatSend("🎤 " + text); if (S === s) close(); if (run.stop) return bad(st, "여기서 멈췄습니다"); if (!b) return bad(st, "AI가 답하지 못했습니다");
