@@ -1,0 +1,12 @@
+name: 자동 작업 시험
+on:
+  push:
+    branches: ["claude/**"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"; ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"; ls -l /dev/kvm; df -h / | tail -1; nproc
