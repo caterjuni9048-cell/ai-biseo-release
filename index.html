@@ -130,7 +130,7 @@
 
     .main-content {
       flex: 1;
-      padding: 16px 14px 96px;
+      padding: 16px 14px 156px;   /* v1.80 음성 명령 단추 자리 */
       max-width: 1240px;
       width: 100%;
       margin: 0 auto;
@@ -890,6 +890,22 @@
     .voice-meter > div { height: 100%; width: 0; background: #e53935; transition: width .08s; }
     .voice-heard { font-size: 19px; line-height: 1.5; min-height: 1.5em; margin-bottom: 8px; word-break: keep-all; white-space: pre-line; }
     .voice-hint { font-size: 15px; color: #666; min-height: 1.2em; margin-bottom: 12px; white-space: pre-line; }
+    .voice-opts { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+    .voice-opts:empty { display: none; }
+    .voice-opts .btn { width: 100%; white-space: normal; word-break: keep-all; line-height: 1.35; padding: 10px 12px; }
+    /* v1.80 음성 명령: 어느 화면에서나 누르는 단추(왼쪽 아래), 위쪽 진행 줄 */
+    .cmd-fab { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 90; display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 0 18px 0 14px; border: 0; border-radius: 26px; background: #6d28d9; color: #fff; font-size: 17px; font-weight: 800; box-shadow: 0 6px 18px rgba(76, 29, 149, .4); cursor: pointer; }
+    @media (min-width: 700px) and (max-width: 1099px) { html:not(.pc) .cmd-fab { left: 6px; bottom: 16px; width: 72px; flex-direction: column; gap: 2px; padding: 10px 4px; border-radius: 18px; font-size: 15px; line-height: 1.25; white-space: normal; word-break: keep-all; } }
+    @media (max-width: 699px) { .chat-box { max-height: 320px; } }
+    body:has(input:not([type=checkbox]):focus) .cmd-fab, body:has(textarea:focus) .cmd-fab { display: none !important; }   /* 글 쓸 때는 비킴 */
+    .cmd-fab:active { transform: scale(.96); }
+    body:has(.modal-backdrop.open) .cmd-fab, body:has(.voice-ov.show) .cmd-fab, body:has(#cmd-bar.show) .cmd-fab { display: none !important; }
+    #cmd-bar { display: none; position: fixed; left: 50%; transform: translateX(-50%); top: max(8px, env(safe-area-inset-top)); width: calc(100% - 16px); max-width: 540px; z-index: 2900; background: #fff; color: #222; border: 2px solid #6d28d9; border-radius: 16px; padding: 10px 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); max-height: 40vh; overflow-y: auto; }
+    #cmd-bar.show { display: block; }
+    #cmd-bar .cmd-h { font-size: 17px; font-weight: 800; line-height: 1.4; word-break: keep-all; }
+    #cmd-bar .cmd-s { font-size: 15px; line-height: 1.5; word-break: keep-all; }
+    #cmd-bar .btn-row { justify-content: flex-end; margin-top: 6px; }
+    body:has(#cmd-bar.show) .modal-backdrop.open { padding-top: 150px; }
     .voice-big { font-size: 20px; min-height: 56px; min-width: 120px; }
     .modal-backdrop {
       display: none;
@@ -1966,12 +1982,15 @@
     <div class="talk-mini"><span>📞 통화 중 <b id="talk-mini-t"></b></span><button onclick="Talk.mini(false)">열기</button><button class="x" onclick="Talk.hangup()">종료</button></div>
   </div>
   <!-- v1.20 말로 저장 -->
+  <button type="button" class="cmd-fab cloud-only" id="cmd-fab" onclick="Cmd.start()">🎙 음성 명령</button>
+  <div id="cmd-bar" role="status" aria-live="polite"></div>
   <div id="voice-ov" class="voice-ov" role="dialog" aria-live="polite">
     <div class="voice-box">
       <div id="voice-state" class="voice-state">🎤 듣는 중…</div>
       <div class="voice-meter"><div id="voice-lv"></div></div>
       <div id="voice-heard" class="voice-heard"></div>
       <div id="voice-hint" class="voice-hint"></div>
+      <div id="voice-opts" class="voice-opts"></div>
       <div class="btn-row" style="justify-content:center;">
         <button class="btn btn-primary voice-big" id="voice-retry" style="display:none" onclick="voiceRetryTap()">🎤 음성 입력</button>
         <button class="btn btn-primary voice-big" id="voice-end" style="display:none" onclick="VoiceIO.finishNow()">입력 완료</button>
@@ -6016,7 +6035,7 @@
     async function vListen(S, mode, n, chatId) {
       if (S.abort) return { text: "", none: true };
       VoiceIO.beep(1);
-      voiceUi(mode === "answer" ? "🎤 대답을 듣는 중…" : "🎤 듣는 중…", mode === "answer" ? undefined : "", mode === "answer" ? (n ? "번호 또는 \"취소\"" : "\"저장\" 또는 \"취소\"") : "말을 멈추면 저절로 끝납니다", true);
+      voiceUi(mode === "answer" ? "🎤 대답을 듣는 중…" : "🎤 듣는 중…", mode === "answer" ? undefined : "", S.hint || (mode === "answer" ? (n ? "번호 또는 \"취소\"" : "\"저장\" 또는 \"취소\"") : "말을 멈추면 저절로 끝납니다"), true);
       const rec = await VoiceIO.record(mode === "answer" ? { maxMs: 6000, noSpeechMs: 6000, silenceMs: 1000 } : { maxMs: 60000, noSpeechMs: 8000, silenceMs: 1500 });
       if (S.abort) return { text: "", none: true };
       VoiceIO.beep(2);
@@ -6135,13 +6154,14 @@
       setTimeout(() => { if (!voiceSess) document.getElementById("voice-ov").classList.remove("show"); }, S.abort ? 0 : 1200);
     }
     function voiceStop(why) {
+      if (voiceSess && voiceSess.cmd) { if (document.hidden) Cmd.away(); else Cmd.cancel(); return; }   // v1.80 음성 명령
       const S = voiceSess; if (!S) { document.getElementById("voice-ov").classList.remove("show"); return; }
       S.abort = true; VoiceIO.stopSpeak(); VoiceIO.close();
       voiceSess = null;
       document.getElementById("voice-ov").classList.remove("show");
       if (why) showToast("말로 저장: " + why);
     }
-    function voiceRetryTap() { const S = voiceSess; if (S) { S.abort = true; voiceSess = null; } voiceStart(false); }
+    function voiceRetryTap() { if (voiceSess && voiceSess.cmd) { Cmd.stop(); Cmd.start(); return; } const S = voiceSess; if (S) { S.abort = true; voiceSess = null; } voiceStart(false); }
     document.addEventListener("visibilitychange", () => { if (document.hidden && voiceSess) voiceStop("화면을 벗어나 멈췄습니다"); });
 
     // === 클라우드 연결 (v1.0) ===
@@ -6477,6 +6497,7 @@
       if (linkPending) setTimeout(handleLink, 0);   // v1.21 알림에서 열림
       if (voiceLinkPending) { voiceLinkPending = false; setTimeout(() => voiceStart(true), 300); }   // v1.20 "업무 말로 저장" 바로가기
       Talk.onData(JSON.stringify([d.pendingProposals, d.approvedTasks]));   // v1.51 통화 중 새 소식
+      if (typeof Cmd !== "undefined") Cmd.onReady();   // v1.80
       Talk.onReady();   // v1.49 못 보낸 통화 기록·#talk 바로가기
       renderCollectors(d.collectors || []);
       srcDotsTick();   // v1.40 문자·카톡·통화 표시 = 실제 마지막 수집 시각
@@ -6596,6 +6617,7 @@
   </script>
   <script src="keep.js"></script>
   <script src="talk.js"></script>
+  <script src="command.js"></script>
   <div id="login-overlay">
     <div class="card">
       <div class="card-title" style="font-size:20px">준의 업무비서 로그인</div>

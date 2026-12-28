@@ -1858,6 +1858,14 @@
       run.catch(() => {});
       try { return await Promise.race([run, limit]); } finally { clearTimeout(tm); }
     },
+    // v1.80 음성 명령: 말 → 할 일 순서 / 카톡 전송 표 만들기·결과 보기
+    async command(text) {
+      const b = await this.talk("command", { text }), xs = Array.isArray(b.steps) ? b.steps : [];
+      if (!xs.length) throw new Error("명령을 알아듣지 못했습니다. 다시 말씀해 주세요");
+      return xs.map(s => ({ ...s, keys: Array.isArray(s.keys) ? s.keys : [] }));
+    },
+    async kakaoTicket(o) { const b = await this.talk("kakao-ticket", o); if (!b.id) throw new Error("전송 준비에 실패했습니다"); return b.id; },
+    async kakaoState(id) { const { data, error } = await sb.from("ui_state").select("v").eq("k", "ksend|" + id).maybeSingle(); if (error) throw error; return data ? data.v : null; },
     // v1.49 비서와 통화: talk-start(입장권)·talk-now(새 자료)·talk-end(기록 저장)
     async talk(path, payload) {
       if (!needOnline()) throw new Error("인터넷 연결이 필요합니다");
