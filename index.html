@@ -903,8 +903,8 @@
     #cmd-bar { display: none; position: fixed; left: 50%; transform: translateX(-50%); top: max(8px, env(safe-area-inset-top)); width: calc(100% - 16px); max-width: 540px; z-index: 2900; background: #fff; color: #222; border: 2px solid #6d28d9; border-radius: 16px; padding: 10px 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); max-height: 40vh; overflow-y: auto; }
     #cmd-bar.show { display: block; }
     #cmd-bar .cmd-h { font-size: 17px; font-weight: 800; line-height: 1.4; word-break: keep-all; }
-    #cmd-bar .cmd-s { font-size: 15px; line-height: 1.5; word-break: keep-all; }
-    #cmd-bar .btn-row { justify-content: flex-end; margin-top: 6px; }
+    #cmd-bar .cmd-s { font-size: 16px; line-height: 1.5; word-break: keep-all; white-space: pre-line; max-height: 45vh; overflow-y: auto; }
+    #cmd-bar .btn-row { justify-content: flex-end; flex-wrap: wrap; margin-top: 6px; }
     body:has(#cmd-bar.show) .modal-backdrop.open { padding-top: 150px; }
     .voice-big { font-size: 20px; min-height: 56px; min-width: 120px; }
     .modal-backdrop {
@@ -1767,6 +1767,11 @@
           </div>
         </div>
 
+        <div class="card cloud-only block" id="cmd-err-card">
+          <div class="card-title">🎙 음성 명령 오류</div>
+          <div class="muted" style="margin-bottom:8px;">음성 명령이 뜻대로 안 됐을 때 누르면 앱이 적어 둔 기록을 복사할 수 있습니다.</div>
+          <button class="btn btn-primary" type="button" onclick="Cmd.errOpen()">오류 보내기</button>
+        </div>
         <div class="card block" id="kroom-card">
           <div class="card-title">💬 문자 붙여 넣을 카톡방</div>
           <div class="muted">확인·배차 문자 창의 [💬 카톡방 열기]를 누르면 수집 앱이 카카오톡을 열고 이 방을 찾아 입력칸에 글을 넣습니다. 전송은 하지 않습니다(직접 누름). 수집 앱의 접근성 '보낸 카톡 읽기'가 켜져 있어야 하며, 이 방을 채팅 목록 맨 위에 고정해 두면 잘 찾습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
@@ -2082,6 +2087,18 @@
         </div>
         <div class="msg-row" id="msg-mark-row" style="display:none;"><button class="btn" id="msg-mark" onclick="msgMark()">✅ 발송 완료 처리 (다른 곳에서 발송한 경우)</button></div>
       </div>
+    </div>
+  </div>
+  <div id="cmd-err-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-title">🎙 음성 명령 오류 보내기</div>
+      <div class="muted" style="font-size:15px;">앱이 저절로 적어 둔 기록입니다. 복사해서 프로젝트 창에 붙여 넣어 주세요. 전화번호는 빠집니다.</div>
+      <label for="cmd-err-want">원한 것 (안 적어도 됩니다)</label>
+      <input type="text" id="cmd-err-want" class="input" maxlength="200" placeholder="예: 오늘 출고만 보여 줘야 함" style="width:100%;" />
+      <label for="cmd-err-n">넣을 기록</label>
+      <select id="cmd-err-n" class="input" style="width:100%;"><option value="1">마지막 1번</option><option value="5">최근 5번</option><option value="20">전부 (최근 20번)</option></select>
+      <textarea id="cmd-err-text" class="input" rows="11" readonly aria-label="보낼 글" style="width:100%; height:38vh; min-height:200px; margin-top:10px; font-size:14px;"></textarea>
+      <div class="btn-row"><button class="btn btn-primary" type="button" onclick="Cmd.errCopy()">복사</button><button class="btn" type="button" onclick="Cmd.errClose()">닫기</button></div>
     </div>
   </div>
   <div id="learn-modal" class="modal-backdrop">
@@ -6571,7 +6588,7 @@
     renderExcludes();
     renderHome();
     // v1.32.1 휴대폰 뒤로 가기: 창(배차 문자·고치기·종류·하루 요약 고치기)이 열려 있으면 창만 닫음, 앱은 안 나감
-    const MODAL_CLOSE = { "talk-ov": () => Talk.hangup(), "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "learn-modal": () => closeLearn(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
+    const MODAL_CLOSE = { "talk-ov": () => Talk.hangup(), "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "cmd-err-modal": () => Cmd.errClose(), "learn-modal": () => closeLearn(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
     let modalStack = [], modalPop = false, modalBack = false;
     const modalState = () => !!(history.state && history.state.biseo === "modal");
     function modalPush() {
