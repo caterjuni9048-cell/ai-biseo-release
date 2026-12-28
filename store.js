@@ -1839,7 +1839,7 @@
     },
     pickCandidate(id, idx) { return rpc("pick_candidate", { p_chat_id: id, p_idx: idx }); },
     // v1.20 말로 저장: 녹음(WAV base64) → 받아쓴 글 (answer 모드는 저장/취소/번호 판단도)
-    async voice(audio, mode, chatId, n) {
+    async voice(audio, mode, chatId, n, cmd) {
       if (!needOnline()) throw new Error("인터넷 연결이 필요합니다");
       // v1.77 끝없이 기다리지 않게: 서버가 두 번 해 보는 시간보다 조금 길게(55초) 기다리고 끊음
       const ctl = new AbortController(), late = new Error("받아쓰기 응답이 없습니다. 다시 말씀해 주세요"); let tm = 0;
@@ -1849,11 +1849,11 @@
       const token = data && data.session && data.session.access_token;
       const res = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/voice", {
         method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, apikey: CFG.anonKey },
-        body: JSON.stringify({ audio, mode: mode === "answer" ? "answer" : "chat", chat_id: chatId || null, n: n || 0 })
+        body: JSON.stringify({ audio, mode: mode === "answer" ? "answer" : "chat", chat_id: chatId || null, n: n || 0, ...(cmd ? { cmd: true } : {}) })
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "받아쓰기 실패 — 다시 말해 주세요");
-      return { text: String(body.text || ""), decision: body.decision || null, pick: Number.isInteger(body.pick) ? body.pick : null };
+      return { text: String(body.text || ""), decision: body.decision || null, pick: Number.isInteger(body.pick) ? body.pick : null, steps: Array.isArray(body.steps) ? body.steps : null };
       })();
       run.catch(() => {});
       try { return await Promise.race([run, limit]); } finally { clearTimeout(tm); }

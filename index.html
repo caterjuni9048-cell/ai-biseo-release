@@ -6059,8 +6059,8 @@
       if (!rec) return { text: "", none: true };
       voiceUi("✍️ 받아쓰는 중…", undefined, "");
       const slow = setTimeout(() => { if (voiceSess === S && !S.abort) voiceUi("✍️ 받아쓰는 중…", undefined, "응답이 늦어 한 번 더 시도합니다. 안 되면 바로 알려 드립니다"); }, 10000);
-      const t1 = performance.now(); let r; try { r = await Store.voice(rec.b64, mode, chatId, n); } finally { clearTimeout(slow); }
-      return { text: r.text, decision: r.decision, pick: r.pick, none: !r.text, ms: [rec.wait || 0, rec.talk || 0, performance.now() - t1] };
+      const t1 = performance.now(); let r; try { r = await Store.voice(rec.b64, mode, chatId, n, !!S.cmd && mode === "chat"); } finally { clearTimeout(slow); }
+      return { text: r.text, decision: r.decision, pick: r.pick, steps: r.steps, none: !r.text, ms: [rec.wait || 0, rec.talk || 0, performance.now() - t1] };
     }
     async function voiceStart(fromLink) {
       if (voiceSess) return;
