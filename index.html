@@ -3069,6 +3069,13 @@
         `;
     }
 
+    // v1.85.2 하루 건수를 종류별로(완료 포함, 아래 목록과 같은 묶음). 출고·입고·기타는 0건도 보이고 생산·배차는 있을 때만
+    function dayCounts(ts) {
+      const gs = ts.map(t => taskGK(t).group);
+      return WGROUPS.map(g => [g, gs.filter(x => x === g).length]).filter(([g, n]) => n || g === "출고" || g === "입고" || g === "기타")
+        .map(([g, n]) => `<span style="white-space:nowrap">${g} ${n}건</span>`).join(" · ");
+    }
+
     function renderCalendar() {
       const grid = document.getElementById("cal-grid");
       const titleEl = document.getElementById("cal-title");
@@ -3083,7 +3090,7 @@
         titleEl.innerHTML = selectedDate === today ? `${dayLabel(selectedDate)}<span class="today-badge">오늘</span>`
           : `${dayLabel(selectedDate)} <button class="btn btn-sm cal-today-btn" onclick="goToday()">오늘로 이동</button>`;
         const ts = live.filter(t => t.date === selectedDate);
-        grid.innerHTML = `<div class="cal-oneday"><div class="big">${selectedDate.slice(0, 4)}년 ${dayLabel(selectedDate)}</div><div class="sub">업무 ${ts.length}건 · 완료 ${ts.filter(t => t.done).length}건</div></div>`;
+        grid.innerHTML = `<div class="cal-oneday"><div class="big">${selectedDate.slice(0, 4)}년 ${dayLabel(selectedDate)}</div><div class="sub">${dayCounts(ts)}</div><div class="sub">완료 ${ts.filter(t => t.done).length}건</div></div>`;
         return;
       }
       if (workPeriod === "week") {   // 그 주 월~일 한 줄
