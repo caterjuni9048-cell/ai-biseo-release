@@ -1,0 +1,19 @@
+name: 올리기 권한 시험
+on:
+  push:
+    branches: ["claude/**"]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write, pages: write }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with: { persist-credentials: false }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0); echo "::add-mask::$auth"
+          git -c http.extraHeader="Authorization: Basic $auth" push -q origin HEAD:refs/heads/claude/push-test-5afv7q && echo PUSH_OK
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq '"PAGES_" + .status'
+          curl -fsS "https://caterjuni9048-cell.github.io/ai-biseo-release/collector.json?t=$(date +%s)" | jq -r '"URL_" + .versionName'
