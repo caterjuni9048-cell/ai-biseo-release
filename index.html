@@ -1100,6 +1100,7 @@
     .ai-item-name { font-weight: 800; margin-bottom: 2px; }
     .fac-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:4px 0; font-weight:700; }
     .fac-row .fac-sel { width:auto; min-width:150px; padding:4px 8px; font-size:15px; }
+    .ipt-chg { margin-top:6px; padding:6px 8px; border-radius:8px; background:rgba(255,196,0,.16); font-size:14px; } .ipt-chg .cb-b { margin-top:6px; } .ipt-in { width:auto; min-width:120px; flex:0 1 140px; }
     .use-miss { margin-top:4px; font-size:13px; font-weight:700; color:#92400e; background:rgba(255,196,0,.16); border-radius:8px; padding:3px 6px; display:inline-block; }
     .fac-row.fac-unk { background:rgba(255,196,0,.16); border-radius:8px; padding:4px 6px; }
     .fac-warn { color:#b07800; font-size:14px; }
@@ -1167,7 +1168,7 @@
     .msg-saved { font-size:13px; color:#9fd3a8; margin:2px 0 4px; }
     .modal-box > .btn-row.msg-acts { flex-direction:column; align-items:stretch; gap:8px; }
     .msg-row { display:flex; gap:8px; }
-    .msg-row .btn { flex:1; white-space:nowrap; }
+    .msg-row .btn { flex:1; white-space:nowrap; min-width:0; } #msg-mark { white-space:normal; }
     #msg-modal #msg-text { min-height:200px; }
     .msg-saved button { margin-left:6px; }
     #msg-text { width:100%; min-height:260px; font-size:15px; line-height:1.5; white-space:pre-wrap; }
@@ -2088,6 +2089,7 @@
       <div class="msg-mode" id="msg-mode" style="display:none;"><span id="msg-mode-q"></span><button class="btn btn-sm" type="button" id="msg-mode-y">🌙 야상</button><button class="btn btn-sm" type="button" id="msg-mode-d">☀️ 당착</button></div>
       <div id="msg-again" style="display:none;"><div id="msg-from-row">글 <span id="msg-from"></span></div><label for="msg-to-in">받는 곳 (기록에 남는 이름)</label><input type="text" id="msg-to-in" class="input" maxlength="40" style="width:100%;" /></div>
       <div id="msg-cars" style="display:none;"></div>
+      <div id="msg-times" class="fill-box" style="display:none;"></div>
       <div id="msg-parts" style="display:none;"></div>
       <div class="msg-mode" id="msg-intake" style="display:none;"></div>
       <div class="msg-saved" id="msg-saved" style="display:none;"></div>
@@ -2149,6 +2151,7 @@
   <script src="learn.js"></script>
   <script src="fill.js"></script>
   <script src="ship.js"></script>
+  <script src="ipcha.js"></script>
   <script src="intake.js"></script>
   <script>
     // 가상 예시 데이터
@@ -5504,7 +5507,7 @@
       msgModeRow();
       msgSavedLine();
       if (msgCur && msgCur.toEdit && !saved) msgAgainRow(); else if (msgCur && msgCur.toEdit) { msgAgainRow(); document.getElementById("msg-text").value = saved.t; } else document.getElementById("msg-again").style.display = "none";
-      document.getElementById("msg-parts").style.display = document.getElementById("msg-intake").style.display = "none"; ipchaRow();
+      document.getElementById("msg-parts").style.display = document.getElementById("msg-intake").style.display = "none"; ipchaRow(); iptRow();
       document.getElementById("msg-mark-row").style.display = msgCur && msgCur.log ? "" : "none";
       if (msgCur && msgCur.toEdit && !msgCur.ip) msgCur.base = msgCur.pick && !saved ? document.getElementById("msg-text").value : msgCur.base;
       learnRow();
@@ -5647,7 +5650,7 @@
         ipchaCarsOf(o).forEach((c, i) => items.push({ ...c, no: i + 1, task: t.id, place: String((t.details || {}).dest || "").split(/\s+/).slice(0, 3).join(" ") }));
       });
       const fresh = items.filter(c => c.ok && !sent.has(c.task + c.key));
-      items.forEach(c => { c.on = c.ok && (fresh.length ? fresh.includes(c) : true); });
+      items.forEach(c => { c.on = c.ok && (fresh.length ? fresh.includes(c) : true); const w = c.ok && c.car.plate ? iptTold(shipTaskById(c.task), c.car.plate) : null; if (w) c.car.timeTxt = w.text; });   // v1.89 이미 알린 시각
       const text = on => { const cars = new Map(); on.forEach(c => cars.set(c.task, [...(cars.get(c.task) || []), { ...c.car, no: c.no, of: items.filter(y => y.task === c.task).length }])); return BiseoMsg.ipchaText(group, cars, orgData.factories || [], fillSent(), left); };
       const make = () => text(items.filter(c => c.on)), gk = "i:" + [...new Set(group.map(BiseoMsg.ipchaGroupKey))].sort().join(",");
       const warn = ["확인한 차만 넣었습니다. 보내기 전에 차량번호·연락처를 한 번 더 보세요"]; if (items.some(c => !c.ok)) warn.push("확인 전인 차는 [맞음]을 누른 뒤 넣을 수 있습니다"); if (fresh.length && fresh.length < items.filter(c => c.ok).length) warn.push("이미 입차 문자를 보낸 차는 빼 두었습니다");
@@ -6595,7 +6598,7 @@
       archiveLogs = d.archiveLogs;
       sentDispatch = d.sentDispatch || [];   // v1.29
       shipMsgs = d.shipMsgs || {};   // v1.56 보낸 문자 기록
-      carMsgs = d.carMsgs || []; contacts = d.contacts || []; propCars = d.propCars || {}; carMatch = null;   // v1.30
+      timeMsgs = d.timeMsgs || []; carMsgs = d.carMsgs || []; contacts = d.contacts || []; propCars = d.propCars || {}; carMatch = null;   // v1.30
       propOrigins = d.propOrigins || [];   // v1.37
       if (d.settings) {
         const name = { claude: "Claude", gemini: "Gemini", gpt: "GPT" }[d.settings.ai_provider] || "Claude";

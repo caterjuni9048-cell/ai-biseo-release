@@ -247,7 +247,7 @@ function learnCo(...names) {
 function learnTaskCo(t) { const d = t.rawDetails || {}; return learnCo(BiseoMsg.factoryOfName(d.company || "", orgSet()) ? "" : d.company, t.rawVendor); }
 /** 창의 글 종류·회사·그 업무 칸 */
 function learnInfo(c) {
-  const k = c.lk || c.kind || (c.log && c.log.kind) || "", ids = [...new Set([...((c.log && c.log.tasks) || []), ...(c.lt || [])])], ts = ids.map(i => approvedTasks.find(t => t.id === i)).filter(Boolean);
+  const k = c.iv ? "" : c.lk || c.kind || (c.log && c.log.kind) || "", ids = [...new Set([...((c.log && c.log.tasks) || []), ...(c.lt || [])])], ts = ids.map(i => approvedTasks.find(t => t.id === i)).filter(Boolean);
   const ds = [...ts.map(t => t.rawDetails || {}), ...(c.ld ? [c.ld] : []), ...(c.fts || []).map(t => t.details || {})];
   let w = ""; if (typeof c.lw === "string") w = c.lw; else if (typeof c.company === "string") w = c.company; else if (k === "o" || k === "c" || k === "i") { const s = new Set(ts.map(learnTaskCo)); w = s.size === 1 ? [...s][0] : ""; }
   const prod = new Set(ds.flatMap(d => String(d.product || "").match(/[0-9A-Za-z가-힣]+/g) || []));   // 참조 칸에 제품 이름이 있어도 제품 줄임말은 기억
