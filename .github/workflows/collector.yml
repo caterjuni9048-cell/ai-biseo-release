@@ -1,0 +1,160 @@
+name: 수집 앱 만들기
+# 앱 코드는 비공개 저장소(ai-biseo)에 있고, 여기서는 만들 때만 불러온다.
+# 이 저장소의 실행 기록은 누구나 볼 수 있다. 그래서 빌드·시험 출력은 화면에 찍지 않고 잠가서(암호화) 남긴다.
+# 여는 법: 비공개 저장소 tools/build_log/open_log.sh
+on:
+  workflow_dispatch:   # 쓰기 권한이 있는 사람만 누를 수 있음. pull_request로는 절대 돌리지 말 것
+    inputs:
+      ref:
+        description: 비공개 저장소의 가지 이름
+        default: main
+      kind:
+        description: 할 일
+        type: choice
+        options: [apk, widget, voice, kakao]
+        default: apk
+      publish:
+        description: 폰에 새 버전으로 공개(main + apk일 때만)
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: collector-${{ inputs.publish && 'publish' || github.run_id }}
+
+jobs:
+  apk:
+    if: inputs.kind == 'apk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write   # 공개할 때 앱 파일 올리기
+      pages: write      # 공개할 때 배포 페이지 새로 고침
+    env:
+      REF: ${{ inputs.ref }}
+      KIND: ${{ inputs.kind }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5   # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: 비공개 코드 가져오기
+        env:
+          SOURCE_READ_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
+        run: bash .github/collector/fetch.sh
+
+      - name: 시험 + 앱 만들기
+        run: bash .github/collector/build.sh
+
+      - name: 버전·서명 확인
+        id: ver
+        run: |
+          prop() { grep "^$1=" "$RUNNER_TEMP/src/collector/version.properties" | cut -d= -f2 | tr -d '\r'; }
+          code=$(prop versionCode); name=$(prop versionName)
+          [[ "$code" =~ ^[0-9]+$ && "$name" =~ ^[0-9.]+$ ]] || { echo "::error::버전 글자가 이상함"; exit 1; }
+          apk="$RUNNER_TEMP/src/collector/app/build/outputs/apk/release/app-release.apk"
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          cert() { "$bt/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'; }
+          new=$(cert "$apk"); old=$(cert collector/biseo-collector.apk)
+          echo "서명: 새 앱 $new / 공개된 앱 $old"
+          [ -n "$new" ] && [ "$new" = "$old" ] || { echo "::error::서명이 공개된 앱과 다름(폰에서 업데이트 안 됨)"; exit 1; }
+          got=$("$bt/aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)' versionCode='\([^']*\)' versionName='\([^']*\)'.*/\1 \2 \3/p")
+          [ "$got" = "kr.srtnc.biseo.collector $code $name" ] || { echo "::error::앱 안의 버전이 다름: $got"; exit 1; }
+          cur=$(jq -r .versionCode collector.json)
+          echo "버전: 새 앱 $name($code) / 공개된 앱 $(jq -r .versionName collector.json)($cur)"
+          if [ "$PUBLISH" = true ] && [ "$code" -le "$cur" ]; then echo "::error::이미 공개된 버전과 같거나 낮음. 버전을 올릴 것"; exit 1; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"; echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: 폰에 새 버전으로 공개
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.ver.outputs.code }}
+          NAME: ${{ steps.ver.outputs.name }}
+        run: |
+          new="$RUNNER_TEMP/src/collector/app/build/outputs/apk/release/app-release.apk"
+          sha=$(sha256sum "$new" | cut -d' ' -f1); size=$(stat -c %s "$new")
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0); echo "::add-mask::$auth"
+          git config user.name "biseo-bot"; git config user.email "biseo-bot@users.noreply.github.com"
+          ok=
+          for i in 1 2 3; do   # 그사이 화면(웹) 배포가 올라왔으면 최신 위에 다시 얹음
+            git fetch -q --depth 1 origin main && git reset -q --hard FETCH_HEAD
+            [ "$CODE" -gt "$(jq -r .versionCode collector.json)" ] || { echo "::error::그사이 같은 버전이 공개됨"; exit 1; }
+            cp "$new" collector/biseo-collector.apk
+            printf '{"versionCode":%s,"versionName":"%s","apk":"collector/biseo-collector.apk","sha256":"%s","size":%s,"built":"%s"}\n' \
+              "$CODE" "$NAME" "$sha" "$size" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > collector.json
+            git add collector/biseo-collector.apk collector.json
+            git commit -q -m "수집 앱 $NAME"
+            if git -c http.extraHeader="Authorization: Basic $auth" push -q origin HEAD:main; then ok=1; break; fi
+            sleep 5
+          done
+          [ -n "$ok" ] || { echo "::error::올리기 실패"; exit 1; }
+          # 자동 작업이 올린 것은 페이지 배포가 저절로 안 될 수 있어 직접 요청
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status
+          for i in $(seq 1 30); do
+            got=$(curl -fsS "https://caterjuni9048-cell.github.io/ai-biseo-release/collector.json?t=$(date +%s)" | jq -r .sha256 || true)
+            [ "$got" = "$sha" ] && { echo "공개 주소에 수집 앱 $NAME 올라감"; exit 0; }
+            sleep 10
+          done
+          echo "::error::올렸지만 공개 주소에 아직 안 보임. 페이지 배포를 확인할 것"; exit 1
+
+      - name: 기록 잠그고 코드 지우기
+        if: always()
+        run: bash .github/collector/lock_log.sh
+
+  device:   # 가상 폰 시험. 외부 도구를 쓰므로 쓰기 권한을 주지 않음
+    if: inputs.kind != 'apk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      REF: ${{ inputs.ref }}
+      KIND: ${{ inputs.kind }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5   # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: 비공개 코드 가져오기
+        env:
+          SOURCE_READ_TOKEN: ${{ secrets.SOURCE_READ_TOKEN }}
+        run: bash .github/collector/fetch.sh
+
+      - name: 시험 + 앱 만들기
+        run: bash .github/collector/build.sh
+
+      - name: 가상 폰 준비
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          case "$KIND" in widget) s=widget_shot ;; voice) s=call_voice ;; kakao) s=kakao_room ;; esac
+          {
+            echo '#!/bin/bash'
+            echo "cd '$RUNNER_TEMP/src'"
+            echo "if bash collector/tools/$s.sh > '$RUNNER_TEMP/out/device.log' 2>&1; then r=0; echo '가상 폰 시험 통과'; else r=1; echo '가상 폰 시험 실패(잠긴 기록 확인)'; fi"
+            echo "[ -d shots ] && cp -r shots '$RUNNER_TEMP/out/'"
+            echo 'exit $r'
+          } > "$RUNNER_TEMP/device.sh"
+
+      - name: 가상 폰 시험
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d   # v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: ${{ inputs.kind == 'widget' && 'pixel_tablet' || 'pixel_6' }}
+          disable-animations: true
+          disk-size: 8192M
+          ram-size: ${{ inputs.kind == 'widget' && '4096M' || '6144M' }}
+          cores: 4
+          emulator-boot-timeout: 300
+          script: bash "$RUNNER_TEMP/device.sh"
+
+      - name: 기록 잠그고 코드 지우기
+        if: always()
+        run: bash .github/collector/lock_log.sh
