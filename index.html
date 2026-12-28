@@ -1761,6 +1761,17 @@
           <div id="learn-list" style="margin-top:6px;"></div>
         </div>
 
+        <div class="card cloud-only block" id="fsd-card">
+          <div class="card-title">🏭 빌드켐 출고 문자의 업체명·연락처</div>
+          <div class="muted">빌드켐(공주) 공장 출고 문자 맨 위에 들어갑니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
+          <div id="fsd-now" class="muted" style="margin-top:6px;"></div>
+          <div class="btn-row" style="flex-wrap:wrap;">
+            <input type="text" id="fsd-name" class="input" placeholder="업체명" aria-label="업체명" maxlength="30" style="flex:1;min-width:130px;" />
+            <input type="tel" id="fsd-phone" class="input" placeholder="연락처" aria-label="연락처" maxlength="14" style="flex:1;min-width:130px;" />
+            <button class="btn btn-sm btn-primary" onclick="saveFacSender()">저장</button>
+          </div>
+        </div>
+
         <div class="card cloud-only block" id="dto-card">
           <div class="card-title">🚚 배차 문자 받는 곳</div>
           <div class="muted">배차 문자 창의 [문자 앱 열기]를 누르면 이 번호가 받는 사람으로 채워집니다(전송은 직접). 비워 두면 통화 기록에서 '전진물류'가 들어간 번호를 자동으로 찾습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
@@ -2275,7 +2286,7 @@
     }
     function switchScreen(name, fromPop) {
       if (name === "settings") renderVoiceSpeak();   // v1.20 읽어 주기 설정은 이 폰에만 저장
-      if (name === "settings") { renderBackup(); renderPcView(); renderKroom(); renderDtoSetting(); renderLearn(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
+      if (name === "settings") { renderBackup(); renderPcView(); renderKroom(); renderDtoSetting(); renderFacSender(); renderLearn(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
       if (!fromPop) {
         const inSub = history.state && history.state.biseo === "sub";
         if (name !== "home" && !inSub) {
@@ -5423,6 +5434,7 @@
     function openFactoryMsg(id, again) {
       const x = approvedTasks.find(y => y.id === id); if (!x) return;
       const me = msgTask(x), all = approvedTasks.filter(shipTask).map(msgTask), k = BiseoMsg.loadKey(me), grp = BiseoMsg.dispatchGroup(me, all);
+      if (BiseoMsg.isBuildchem(k.factory, orgData.factories || [])) return openBuildchemMsg(x, k, me, all, again);
       const same = k.factory ? all.filter(y => { if (y.done || y.status !== "정상") return false; const z = BiseoMsg.loadKey(y); return z.day === k.day && z.factory === k.factory && z.mode === k.mode; }).length : 1;
       const r = BiseoMsg.factoryText(grp), warn = [];
       if (r.need.length) warn.push(`확인할 것: ${r.need.join(", ")}`);
@@ -5433,6 +5445,35 @@
       warn.push("맨 아래 @ 두 줄(송장 팩스·차량 수배)은 실제로 했는지 보고 보내세요");
       const fl = BiseoMsg.factoryLabel(k.factory, orgData.factories || []);
       openMsgModal("🏭 공장 출고 문자", `${k.factory ? fl.label : "공장 미확인"} (번호는 문자 앱에서 고름)`, warn.join(" · "), ...msgOpenArgs(x, "f", again, { key: "f:" + id, keys: ["f:" + id], make: () => BiseoMsg.factoryText(grp).text, lk: "f", lw: k.factory || "", lt: grp.map(t => t.id), modeTs: grp, reopen: () => openFactoryMsg(id, again), noRoom: true, log: useShipCard(x) ? { kind: "f", tasks: grp.map(t => t.id), to: k.factory ? fl.label : "" } : null }));
+    }
+    // v1.78 빌드켐(공주) 출고 문자. 저장 칸은 f2:(옛 양식으로 저장한 글이 섞이지 않게)
+    function openBuildchemMsg(x, k, me, all, again) {
+      const id = x.id, sentF = t => { const o = shipTaskById(t.id); return !!o && msgLog(o, "f").n > 0; };
+      const same = all.filter(y => { const z = BiseoMsg.loadKey(y); return y.status === "정상" && z.day === k.day && z.factory === k.factory && z.mode === k.mode; });
+      const extra = !sentF(me) && same.some(y => y.id !== id && sentF(y));   // 앞서 보낸 뒤 늘어난 건만
+      const live = all.filter(y => y.id === id || !extra || !sentF(y));
+      const grp = BiseoMsg.dispatchGroup(me, live).map(t => { const o = shipTaskById(t.id), l = o ? BiseoMsg.carLamp(stepTask(o)) : null; return { ...t, carDone: !!l && l.st === "on" }; });
+      const left = same.filter(y => !y.done && (!extra || !sentF(y))).length - grp.length, make = () => BiseoMsg.buildchemText(grp, facSender(), extra), r = make(), warn = [];
+      if (r.need.length) warn.push(`확인할 것: ${r.need.join(", ")}`);
+      if (extra) warn.push("같은 날 이미 보낸 글이 있어 안 보낸 것만 '추가'로 만들었습니다");
+      if (left > 0) warn.push(`${left}건은 이 글에 없습니다. 그 업무에서 다시 누르세요`);
+      warn.push("도착지와 송장 첨부를 확인하고 보내세요");
+      const fl = BiseoMsg.factoryLabel(k.factory, orgData.factories || []);
+      openMsgModal("🏭 공장 출고 문자", `${fl.label} (번호는 문자 앱에서 고름)`, warn.join(" · "), ...msgOpenArgs(x, "f", again, { key: "f2:" + id, keys: ["f2:" + id], make: () => make().text, lk: "f", lw: k.factory, lt: grp.map(t => t.id), modeTs: grp, reopen: () => openFactoryMsg(id, again), noRoom: true, log: useShipCard(x) ? { kind: "f", tasks: grp.map(t => t.id), to: fl.label } : null }));
+    }
+    // 빌드켐 글의 업체명·연락처(번호는 공개 코드에 안 넣고 설정에만)
+    const FSD_KEY = "biseo_fac_sender";
+    function facSender() { try { const o = JSON.parse(localStorage.getItem(FSD_KEY) || "null"); if (o && typeof o === "object") return { name: String(o.name || "").slice(0, 30), phone: BiseoMsg.phoneFmt(o.phone) }; } catch (e) {} return { name: "", phone: "" }; }
+    function renderFacSender() {
+      const now = document.getElementById("fsd-now"); if (!now) return; const o = facSender();
+      now.textContent = o.name && o.phone ? `지금: ${o.name} ${o.phone}` : "지금: 없음 (업체명과 연락처를 넣어 주세요)";
+      [["fsd-name", o.name], ["fsd-phone", o.phone]].forEach(([i, v]) => { const e = document.getElementById(i); if (document.activeElement !== e) e.value = v; });
+    }
+    function saveFacSender() {
+      const name = document.getElementById("fsd-name").value.trim(), phone = document.getElementById("fsd-phone").value.replace(/\D/g, "");
+      if (!name || !/^0\d{8,10}$/.test(phone)) { showToast("업체명과 전화번호를 넣어 주세요"); return; }
+      try { prefSet(FSD_KEY, JSON.stringify({ name, phone })); } catch (e) { showToast("이 기기에 저장하지 못했습니다"); return; }
+      renderFacSender(); showToast("저장했습니다");
     }
     // ---- v1.30 입차 문자 · 보낼 배차 문자 · 배차 받는 번호 ----
     let carMsgs = [], contacts = [], propCars = {}, carMatch = null;
@@ -6360,7 +6401,7 @@
       workSrc = loadChipSet("biseo-work-src", SRC_KEYS); workCat = loadChipSet("biseo-work-cat", CATS);
       const wf = document.getElementById("work-filter"); if (wf) wf.open = localStorage.getItem("biseo-wf-open") === "1";
       const lf = document.getElementById("work-late"); if (lf) lf.open = localStorage.getItem("biseo_late_fold") !== "1";
-      renderKroom(); renderDtoSetting(); renderLearn();
+      renderKroom(); renderDtoSetting(); renderFacSender(); renderLearn();
       if (render) { renderWorkList(); renderHome(); if (cloudChat.length) renderCloudChat(); }
     }
     window.uiPulled = uiPulled;
