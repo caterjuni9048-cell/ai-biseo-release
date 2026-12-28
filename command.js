@@ -17,8 +17,11 @@ const Cmd = (() => {
   let rec = null;
   const noTel = t => String(t == null ? "" : t).replace(/(?<!\d)(?:\+?82[-\s.]?)?0?1[016789][-\s.]?\d{3,4}[-\s.]?\d{4}(?!\d)|(?<!\d)0\d{1,2}[-\s.]\d{3,4}[-\s.]\d{4}(?!\d)/g, "(번호 생략)");
   const cut = (t, n) => { const x = noTel(t).replace(/\s+/g, " ").trim(); return x.length > n ? x.slice(0, n) + "…" : x; };
-  function logs() { try { const a = JSON.parse(localStorage.getItem(LK) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-  function keep() { if (!rec) return; try { localStorage.setItem(LK, JSON.stringify([...logs().filter(x => x.id !== rec.id), rec].slice(-LMAX))); } catch (e) {} }
+  let mem = null;   // v1.81.1 휴대폰 저장이 막히거나 가득 차면 앱이 켜져 있는 동안만 들고 있음
+  function logs() { if (mem) return mem; try { const a = JSON.parse(localStorage.getItem(LK) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function keep() { if (!rec) return; const l = [...logs().filter(x => x.id !== rec.id), rec].slice(-LMAX); try { localStorage.setItem(LK, JSON.stringify(l)); mem = null; } catch (e) { mem = l; } }
+  /** 시작도 못 한 것도 적음(누른 것 자체는 남아야 원인을 앎) */
+  function blocked(why, msg) { if (rec && !rec.end) { note("또 누름: " + why); } else { recNew(); recEnd("시작하지 못함: " + why, false); } if (msg !== "") showToast(msg || why); return false; }
   function recNew() { rec = { id: Date.now() + "" + Math.random().toString(36).slice(2, 6), at: Date.now(), ver: typeof APP_VERSION === "string" ? APP_VERSION : "", scr: currentScreen(), heard: "", steps: [], ev: [], end: "", ok: null }; keep(); }
   function note(t) { if (!rec || rec.end || rec.ev.length >= 60) return; rec.ev.push([Math.round((Date.now() - rec.at) / 100) / 10, cut(t, 220)]); keep(); }
   function recEnd(t, ok) { if (!rec || rec.end) return; rec.end = cut(t, 400) || "끝"; rec.ok = !!ok; rec.sec = Math.round((Date.now() - rec.at) / 1000); keep(); }
@@ -28,7 +31,7 @@ const Cmd = (() => {
   /** 붙여 넣을 글. n = 최근 몇 번, want = 준이 적은 말 */
   function report(n, want) {
     const l = logs().slice(-n).reverse(), ua = navigator.userAgent || "", kt = ms => new Date(ms + 9 * 3600000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/");
-    const env = [(ua.match(/Android [\d.]+/) || [/Windows/.test(ua) ? "윈도우" : ""])[0], (ua.match(/(?:SamsungBrowser|Chrome)\/\d+/) || [""])[0], voiceSpeakOn() ? "" : "읽어 주기 꺼짐", navigator.onLine ? "" : "인터넷 끊김"].filter(Boolean).join(" · ");
+    const env = [(ua.match(/Android [\d.]+/) || [/Windows/.test(ua) ? "윈도우" : ""])[0], (ua.match(/(?:SamsungBrowser|Chrome)\/\d+/) || [""])[0], voiceSpeakOn() ? "" : "읽어 주기 꺼짐", navigator.onLine ? "" : "인터넷 끊김", mem ? "휴대폰 저장이 막힘" : ""].filter(Boolean).join(" · ");
     const out = [`[음성 명령 오류] ${kt(Date.now())} · 업무비서 ${typeof APP_VERSION === "string" ? APP_VERSION : ""} · ${env}`];
     if (want) out.push(`원한 것: ${noTel(want).trim()}`);
     l.forEach((r, i) => {
@@ -37,14 +40,15 @@ const Cmd = (() => {
       r.ev.forEach(([s, t]) => out.push(`- ${s}초 ${t}`));
       out.push(`결과: ${r.end || "끝까지 가지 못함"}`);
     });
-    if (!l.length) out.push("", "기록이 없습니다.");
+    if (!l.length) out.push("", "이 휴대폰에서 [🎙 음성 명령]을 쓴 기록이 아직 없습니다. 음성 명령을 한 번 쓴 뒤 다시 복사해 주세요. (1.81.0 전에 쓴 것은 기록되지 않았습니다)");
     return out.join("\n");
   }
   function errDraw() { const n = +$("cmd-err-n").value || 5; $("cmd-err-text").value = report(n, $("cmd-err-want").value); }
   function errOpen() { if (run && !run.end) stop(); hide(); $("cmd-err-want").value = ""; $("cmd-err-n").value = "5"; errDraw(); $("cmd-err-modal").classList.add("open"); }
   function errClose() { $("cmd-err-modal").classList.remove("open"); }
   async function errCopy() {
-    errDraw(); const el = $("cmd-err-text"); let ok = false;
+    errDraw(); if (!logs().length) { showToast("아직 기록이 없습니다. 음성 명령을 한 번 쓴 뒤 복사해 주세요", { ms: 6000 }); return; }
+    const el = $("cmd-err-text"); let ok = false;
     try { await navigator.clipboard.writeText(el.value); ok = true; } catch (e) { try { el.focus(); el.select(); ok = document.execCommand("copy"); } catch (x) {} }
     showToast(ok ? "복사했습니다. 프로젝트 창에 붙여 넣어 주세요" : "복사가 막혔습니다. 글을 길게 눌러 복사하세요", { ms: 5000 });
   }
@@ -126,12 +130,12 @@ const Cmd = (() => {
 
   // ---- 시작 ----
   function ready() {
-    if (run && !run.end) { showToast("앞 명령을 처리하는 중입니다"); return false; }
-    if (voiceSess) return false;
-    if (typeof Talk !== "undefined" && Talk.active()) { showToast("비서와 통화 중입니다"); return false; }
-    if (!CLOUD()) { showToast("로그인한 뒤 쓸 수 있습니다"); return false; }
-    if (!navigator.onLine) { showToast("인터넷 연결이 필요합니다"); return false; }
-    if (chatBusy) { showToast("앞 질문의 답을 기다리는 중입니다"); return false; }
+    if (run && !run.end) return blocked("앞 명령을 처리하는 중입니다");
+    if (voiceSess) return blocked("다른 음성 창이 열려 있습니다", "");
+    if (typeof Talk !== "undefined" && Talk.active()) return blocked("비서와 통화 중입니다");
+    if (!CLOUD()) return blocked("로그인한 뒤 쓸 수 있습니다");
+    if (!navigator.onLine) return blocked("인터넷 연결이 필요합니다");
+    if (chatBusy) return blocked("앞 질문의 답을 기다리는 중입니다");
     return true;
   }
   async function start() {
