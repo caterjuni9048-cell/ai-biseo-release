@@ -1859,8 +1859,8 @@
       try { return await Promise.race([run, limit]); } finally { clearTimeout(tm); }
     },
     // v1.80 음성 명령: 말 → 할 일 순서 / 카톡 전송 표 만들기·결과 보기
-    async command(text) {
-      const b = await this.talk("command", { text }), xs = Array.isArray(b.steps) ? b.steps : [];
+    async command(text, prev) {
+      const b = await this.talk("command", prev ? { text, prev } : { text }), xs = Array.isArray(b.steps) ? b.steps : [];
       if (!xs.length) throw new Error("명령을 알아듣지 못했습니다. 다시 말씀해 주세요");
       return xs.map(s => ({ ...s, keys: Array.isArray(s.keys) ? s.keys : [] }));
     },
