@@ -943,6 +943,9 @@
     .tile:hover { transform:translateY(-2px); box-shadow:0 6px 16px rgba(29,78,216,.12); border-color:#bfdbfe; }
     .tile:active { transform:scale(.97); }
     .tile img { width:78%; max-width:110px; aspect-ratio:1; display:block; mix-blend-mode:multiply; }
+    /* 장부정리 앱으로 이동: 홈 [비서와 통화] 아래 한 줄. 새 창으로 열어야 설치된 앱이 받음 */
+    .tile-wide { margin-bottom:14px; flex-direction:row; justify-content:center; gap:12px; padding:8px 14px; min-height:60px; text-decoration:none; }
+    .tile-wide img { width:44px; } .side-link { text-decoration:none; }
     .tile-label { font-size:15px; font-weight:800; color:var(--text); }
     .tile-sub { font-size:13px; font-weight:700; color:var(--primary); }
     .home-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
@@ -1322,6 +1325,9 @@
         <button class="side-btn" data-screen="settings" onclick="switchScreen('settings')">
           <span class="nav-icon"><img class="nav-img" src="icons/A_settings.png" alt=""></span> 설정
         </button>
+        <a class="side-btn side-link" href="https://caterjuni9048-cell.github.io/srtnc-ledger-release/#pending" target="_blank" rel="noopener">
+          <span class="nav-icon"><img class="nav-img" src="icons/A_ledger.png" alt=""></span> 장부정리
+        </a>
       </nav>
     </aside>
 
@@ -1334,6 +1340,7 @@
           <div class="mini-status"><span class="dot-old" data-src="sms">●문자</span> <span class="dot-old" data-src="kakao">●카톡</span> <span class="dot-old" data-src="call">●통화</span></div>
         </div>
         <button class="talk-open" id="home-talk-btn" onclick="Talk.start(false)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>비서와 통화</button>
+        <a class="tile tile-wide" id="home-ledger" href="https://caterjuni9048-cell.github.io/srtnc-ledger-release/#pending" target="_blank" rel="noopener"><img src="icons/A_ledger.png" alt=""><span class="tile-label">장부정리</span><span class="tile-sub">앱 열기</span></a>
         <div class="card dg-card" id="home-digest" style="display:none;"></div>
         <div class="card dg-card" id="home-follow" style="display:none;"></div>
         <div class="card dg-card" id="home-stock" style="display:none;"></div>
