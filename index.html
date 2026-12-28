@@ -1072,6 +1072,13 @@
     .shipcx-row { padding: 8px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
     .btn-ship-cx { color: #b91c1c; }
     .ct-routed { display:inline-block; font-size:13px; font-weight:700; padding:2px 8px; border-radius:8px; background:#ede9fe; color:#5b21b6; }
+    .chk-box, .chk-item { scroll-margin-top: 76px; }
+    .chk-box { border: 2px solid #c4b5fd; border-radius: 14px; padding: 12px; margin-bottom: 14px; }   /* v1.84 확인할 연락 */
+    .chk-top { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-weight:800; margin-bottom:4px; }
+    .chk-item { border-top: 1px solid var(--border); padding: 10px 0; }
+    .chk-why { display:inline-block; font-size:13px; font-weight:700; padding:2px 8px; border-radius:8px; background:#ede9fe; color:#5b21b6; margin:4px 0; }
+    .chk-link { width:100%; margin-bottom:8px; background:#ede9fe; color:#5b21b6; font-weight:800; }
+    .mv-task { display:block; width:100%; text-align:left; margin:6px 0; white-space:normal; height:auto; padding:10px 12px; }
     .cc-title { font-weight: 800; font-size: 16px; margin-bottom: 6px; }
     .cc-sec { font-weight: 800; margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid #d1d5db; }
     .cc-sub { font-weight: 700; margin: 8px 0 4px; color: #1d4ed8; }
@@ -1373,6 +1380,7 @@
           <div>
             <div class="card">
               <div class="card-title">승인 대기 <a href="#" class="muted" onclick="switchScreen('work');return false;" style="float:right">전체 보기 ▶</a></div>
+              <button class="btn btn-sm chk-link" id="home-chk-link" style="display:none;" onclick="goCheck()"></button>
               <div id="home-pending-list"></div>
             </div>
           </div>
@@ -1436,6 +1444,7 @@
 
         <!-- v1.37 연락 정리: 사람별 통화·문자·카톡 + 손으로 정리 -->
         <div class="card" id="contacts-box" style="display:none;">
+          <div class="chk-box" id="chk-box" style="display:none;"></div>
           <div class="tl-nav">
             <button class="btn btn-sm" onclick="moveContacts(-1)">◀ 전날</button>
             <div class="tl-date" id="ct-date"></div>
@@ -1467,6 +1476,7 @@
                 <span>✨ 승인 대기 (<span id="pending-cnt">2</span>건) <span class="sample-tag ds">예시</span></span>
                 <button class="btn btn-sm" id="toggle-pending-btn" onclick="togglePendingBox()">접기</button>
               </div>
+              <button class="btn btn-sm chk-link" id="chk-link" style="display:none;" onclick="goCheck()"></button>
               <div id="pending-list"></div>
             </div>
 
@@ -1646,8 +1656,8 @@
 
         <div class="card cloud-only block" id="alert-card">
           <div class="card-title">🔔 업무 알림 (휴대폰 알림)</div>
-          <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="alert-on" checked onchange="saveAlertOn()" /> 업무로 판단된 문자·카톡·통화가 오면 바로 알림 받기</label>
-          <div class="muted" style="font-size:14px;">AI가 업무로 판단해 승인 대기에 올리거나 바로 등록한 건만 알립니다(광고·개인 연락은 알리지 않음). 보통 받은 뒤 1~2분 안에 옵니다. 한꺼번에 4건 이상이면 알림 1개로 묶습니다.</div>
+          <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="alert-on" checked onchange="saveAlertOn()" /> 업무 관련 문자·카톡·통화가 오면 바로 알림 받기</label>
+          <div class="muted" style="font-size:14px;">AI가 승인 대기·확인할 연락에 올리거나 바로 등록한 건만 알립니다(광고·개인 연락은 알리지 않음). 보통 받은 뒤 1~2분 안에 옵니다. 한꺼번에 4건 이상이면 알림 1개로 묶습니다.</div>
         </div>
 
         <div class="card cloud-only block" id="call-card">
@@ -1820,7 +1830,7 @@
 
         <div class="card cloud-only block" id="senders-card">
           <div class="card-title">🚚 항상 등록할 보낸 사람</div>
-          <div class="muted">여기 있는 보낸 사람의 문자·채팅은 AI가 업무가 아니라고 봐도 항상 승인 대기에 올라옵니다. 물류회사는 🚚 배차로, 공장 사람(거래처 이름이 공장 목록에 있는 이름)은 내용대로 생산·출고·입고로 나옵니다. 이름(연락처에 저장된 이름 일부) 또는 전화번호로 넣으세요. 일반 문자는 번호로 들어오므로 번호도 함께 넣는 것이 좋습니다.</div>
+          <div class="muted">여기 있는 보낸 사람의 문자·채팅은 AI가 업무가 아니라고 봐도 빠뜨리지 않고 승인 대기나 확인할 연락(업무 > 연락 정리)에 올라옵니다. 물류회사는 🚚 배차로, 공장 사람(거래처 이름이 공장 목록에 있는 이름)은 내용대로 생산·출고·입고로 나옵니다. 이름(연락처에 저장된 이름 일부) 또는 전화번호로 넣으세요. 일반 문자는 번호로 들어오므로 번호도 함께 넣는 것이 좋습니다.</div>
           <div id="senders-list" style="margin-top:8px;"></div>
           <div class="btn-row" style="flex-wrap:wrap;">
             <input type="text" id="sender-match" class="input" placeholder="이름 또는 번호" maxlength="40" style="flex:1;min-width:140px;" />
@@ -1852,7 +1862,7 @@
 
         <div class="card" id="collector-card">
           <div class="card-title">수집 앱 (휴대폰 문자·카톡·통화)</div>
-          <div class="muted">휴대폰에 수집 앱을 설치하고 연결하면, 새 문자·카톡·통화 녹음을 AI가 정리해 승인 대기에 올립니다.</div>
+          <div class="muted">휴대폰에 수집 앱을 설치하고 연결하면, 새 문자·카톡·통화 녹음을 AI가 정리해 승인 대기나 확인할 연락에 올립니다.</div>
           <div class="muted" id="stt-status">통화 받아쓰기: 확인 중…</div>
           <div class="btn-row">
             <a class="btn btn-sm" href="collector/biseo-collector.apk" download>수집 앱 내려받기 (안드로이드)</a>
@@ -2049,6 +2059,13 @@
   </div>
 
   <!-- v1.56 확인 불을 누르면: 보낸 기록 / 배차 확인 -->
+  <div id="move-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3 style="margin-top:0;">다른 곳으로 이동</h3>
+      <div id="move-body"></div>
+      <div class="btn-row"><button class="btn" onclick="closeMove()">닫기</button></div>
+    </div>
+  </div>
   <div id="lamp-modal" class="modal-backdrop">
     <div class="modal-box">
       <div class="card-title" id="lamp-title"></div>
@@ -2357,6 +2374,7 @@
       document.getElementById("pending-cnt").textContent = cnt;
       document.getElementById("side-pending-cnt").textContent = cnt;
       document.getElementById("bot-pending-cnt").textContent = cnt;
+      renderCheck();
 
       const box = document.getElementById("pending-list");
       box.style.display = pendingCollapsed ? "none" : "block";
@@ -2397,7 +2415,7 @@
             ${approveButtons(p)}
             <button class="btn btn-sm" onclick="openEditProposal(${idArg(p.id)})">수정</button>
             <button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button>
-            ${CLOUD() ? `<button class="btn btn-sm route-btn" onclick="routeToContacts(${idArg(p.id)}, this)">📒 연락 정리로 이동</button>` : ""}
+            ${CLOUD() ? `<button class="btn btn-sm route-btn" onclick="routeToContacts(${idArg(p.id)}, this)">📒 연락 정리로 이동</button><button class="btn btn-sm mv-btn" onclick="openMove(${idArg(p.id)})">다른 곳으로 이동</button>` : ""}
           </div>
         </div>
       `; }).join("");
@@ -3182,7 +3200,7 @@
         if (g.room) name = "💛 " + name;
         const props = []; g.items.forEach(i => (byId[i.id] || []).forEach(p => { if (!props.includes(p)) props.push(p); }));
         const pend = props.filter(p => p.status === "제안됨" || p.status === "미확인");
-        const routed = props.filter(p => p.status === "연락정리");   // v1.39 승인 대기에서 넘어온 카드
+        const routed = props.filter(p => p.status === "연락정리" && p.by !== "ai");   // v1.39 승인 대기에서 넘어온 카드
         const vc = {}; props.forEach(p => { const v = p.vendor.trim(); if (v && v !== "미확인") vc[v] = (vc[v] || 0) + 1; });
         const vTop = Object.keys(vc).sort((a, b) => vc[b] - vc[a])[0] || "";
         const nk = ctNorm(name), mk = ctMergeKey(name.replace(/^💛 /, ""));
@@ -3768,6 +3786,7 @@
         renderCalendar(); renderWorkList();
         if (linkFlash(document.getElementById("trow-" + t.id))) { ipchaAuto(t.proposalId); return; }
       }
+      if (checkCards.some(x => String(x.id).toLowerCase() === id)) { goCheck(checkCards.find(x => String(x.id).toLowerCase() === id).id); return; }   // v1.84 확인할 연락 알림
       if (goCarMsg(id)) return;   // '어느 업무 차인지 확인' 알림
       if (propCars[id] && ipchaAuto(id)) return;   // v1.30 배차 카드가 이미 정리됐어도 차량 정보면 입차 문자 창
       showToast("이미 처리된 알림입니다 (거절했거나 찾을 수 없음)");
@@ -4743,6 +4762,74 @@
       renderArchive();
     }
 
+    // v1.84 확인할 연락: 업무가 아니라고 자동으로 나눈 연락(준 지시 12/28). 승인 업무로 이동 / 확인 완료 / 다른 곳으로 이동
+    let checkCards = [], chkBusy = false;
+    function renderCheck() {
+      const n = CLOUD() ? checkCards.length : 0;
+      ["chk-link", "home-chk-link"].forEach(id => { const b = document.getElementById(id); b.style.display = n ? "" : "none"; b.textContent = `📒 확인할 연락 ${n}건 보기 ▶`; });
+      const box = document.getElementById("chk-box"); box.style.display = n ? "" : "none";
+      if (!n) { box.innerHTML = ""; return; }
+      const open = new Set([...box.querySelectorAll("details[open]")].map(x => x.dataset.id));
+      box.innerHTML = `<div class="chk-top"><span>📒 확인할 연락 ${n}건</span><button class="btn btn-sm" id="chk-all" onclick="checkDone(null)">모두 확인 완료</button></div>
+        <div class="muted" style="font-size:14px;">업무가 아니라고 판단해 승인 대기에 올리지 않은 연락입니다. 업무이면 [승인 업무로 이동]을 누르세요. 14일이 지나면 이 목록에서 빠지고 아래 날짜별 연락에는 남습니다.</div>`
+        + checkCards.map(p => `<div class="chk-item" id="chk-${p.id}">
+          <strong class="p-head">${propHead(p)}</strong>
+          <div style="font-weight:700;">${fmtSum(p.summary)}</div>
+          ${p.why ? `<span class="chk-why">판단: ${p.why}</span>` : ""}
+          <div class="muted">받은 때 ${p.at.date.slice(5).replace("-", "/")} ${p.at.time}${p.date ? " · 날짜 " + p.date : ""}</div>
+          <details class="det-orig" data-id="${p.id}"${open.has(String(p.id)) ? " open" : ""}><summary>원문</summary>${foldedOriginHtml(p.origin)}</details>
+          <div class="btn-row" style="flex-wrap:wrap;">
+            <button class="btn btn-sm btn-primary" onclick="checkToWork(${idArg(p.id)}, this)">승인 업무로 이동</button>
+            <button class="btn btn-sm" onclick="checkDone(${idArg(p.id)})">확인 완료</button>
+            <button class="btn btn-sm" onclick="openMove(${idArg(p.id)})">다른 곳으로 이동</button>
+          </div></div>`).join("");
+    }
+    function goCheck(id) {
+      if (document.getElementById("screen-work") && !document.getElementById("screen-work").classList.contains("active")) switchScreen("work");
+      setWorkPeriod("contacts");
+      const el = document.getElementById(id ? "chk-" + id : "chk-box");
+      if (el) setTimeout(() => { el.scrollIntoView({ block: id ? "center" : "start" }); if (id) { const d = el.querySelector("details"); if (d) d.open = true; linkFlash(el); } }, 60);
+    }
+    async function checkToWork(id, btn) {
+      if (chkBusy) return; chkBusy = true; if (btn) btn.disabled = true;
+      try { await Store.restore(id); showToast("승인 업무로 옮겼습니다. 다음부터 비슷한 연락을 판단할 때 참고합니다"); }
+      catch (e) { if (btn) btn.disabled = false; } finally { chkBusy = false; }
+    }
+    async function checkDone(id) {
+      if (chkBusy) return; const ids = id ? [id] : checkCards.map(p => p.id); if (!ids.length) return;
+      chkBusy = true;
+      try {
+        const n = await Store.contactsSeen(ids, true);
+        checkCards = checkCards.filter(p => !ids.includes(p.id)); renderCheck();
+        showToast(`${n}건을 확인 완료로 처리했습니다`, { label: "되돌리기", ms: 6000, run: async () => { try { await Store.contactsSeen(ids, false); showToast("되돌렸습니다"); } catch (e) {} } });
+      } catch (e) {} finally { chkBusy = false; }
+    }
+    // 승인 대기·확인할 연락 → 챙길 약속 / 등록된 업무의 메모
+    let moveId = null;
+    function closeMove() { document.getElementById("move-modal").classList.remove("open"); moveId = null; }
+    function openMove(id) {
+      const p = pendingProposals.find(x => x.id === id) || checkCards.find(x => x.id === id); if (!p || !CLOUD()) return;
+      moveId = id;
+      const from = addDays(todayStr(), -7), v = unesc(p.vendor || "");
+      const ts = approvedTasks.filter(t => t.status !== "취소됨" && t.date >= from).sort((a, b) => (unesc(b.vendor) === v) - (unesc(a.vendor) === v) || Math.abs(Date.parse(a.date) - Date.parse(p.date || todayStr())) - Math.abs(Date.parse(b.date) - Date.parse(p.date || todayStr()))).slice(0, 20);
+      document.getElementById("move-body").innerHTML = `<div style="font-weight:700;margin-bottom:8px;">${fmtSum(p.summary)}</div>
+        <button class="btn btn-primary mv-task" id="mv-follow" onclick="doMove('약속')">🤝 챙길 약속으로 이동<br><span style="font-weight:400;font-size:14px;">홈의 챙길 약속 목록에서 관리합니다</span></button>
+        <div style="font-weight:800;margin:14px 0 4px;">📝 등록된 업무의 메모로 이동</div>
+        <div class="muted" style="font-size:14px;">업무 내용은 바뀌지 않고, 진행 메모에 이 연락이 붙습니다.</div>
+        ${ts.length ? ts.map(t => `<button class="btn mv-task" onclick="doMove('메모', ${idArg(t.id)})">${t.date.slice(5).replace("-", "/")} · ${t.vendor} · ${t.summary.slice(0, 70)}</button>`).join("") : `<div class="muted">최근 등록된 업무가 없습니다.</div>`}`;
+      document.getElementById("move-modal").classList.add("open");
+    }
+    async function doMove(to, task) {
+      const id = moveId; if (!id || chkBusy) return; chkBusy = true;
+      document.querySelectorAll("#move-body button").forEach(b => { b.disabled = true; });
+      try {
+        await Store.routeProposal(id, to, task); closeMove();
+        if (to === "약속" && window.Keep) Keep.changed();
+        showToast(to === "약속" ? "챙길 약속으로 옮겼습니다" : "업무 메모로 옮겼습니다", { label: "되돌리기", ms: 6000, run: async () => { try { await Store.restore(id); showToast("승인 대기로 되돌렸습니다"); } catch (e) {} } });
+      } catch (e) { document.querySelectorAll("#move-body button").forEach(b => { b.disabled = false; }); }
+      finally { chkBusy = false; }
+    }
+
     // v1.39 승인 대기 → 연락 정리로 넘기기(준 지시 12/23). 거절과 달리 AI '업무 아님' 학습엔 안 씀
     let routeBusy = new Set();
     async function routeToContacts(id, btn) {
@@ -4751,7 +4838,7 @@
       const card = btn && btn.closest(".card, .p-card, div"); if (card) card.querySelectorAll("button").forEach(b => { b.disabled = true; });
       try {
         await Store.moveToContacts(id);
-        showToast("연락 정리로 넘겼습니다 (업무 > 연락 정리에서 정리)", { label: "되돌리기", ms: 4000, run: async () => { try { await Store.restore(id); showToast("승인 대기로 되돌렸습니다"); } catch (e) {} } });
+        showToast("연락 정리로 넘겼습니다. 다음부터 비슷한 연락을 판단할 때 참고합니다", { label: "되돌리기", ms: 4000, run: async () => { try { await Store.restore(id); showToast("승인 대기로 되돌렸습니다"); } catch (e) {} } });
       } catch (e) { if (card) card.querySelectorAll("button").forEach(b => { b.disabled = false; }); }
       finally { routeBusy.delete(id); }
     }
@@ -6480,6 +6567,7 @@
       document.body.classList.add("cloud");
       pendingProposals = d.pendingProposals;
       rejectedItems = d.rejectedItems;
+      checkCards = d.checkCards || [];   // v1.84
       coPeople = d.coPeople || []; renderCoPeople();   // v1.39
       approvedTasks = d.approvedTasks;
       callPerm = d.callPerm || null;   // v1.27
@@ -6588,7 +6676,7 @@
     renderExcludes();
     renderHome();
     // v1.32.1 휴대폰 뒤로 가기: 창(배차 문자·고치기·종류·하루 요약 고치기)이 열려 있으면 창만 닫음, 앱은 안 나감
-    const MODAL_CLOSE = { "talk-ov": () => Talk.hangup(), "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "cmd-err-modal": () => Cmd.errClose(), "learn-modal": () => closeLearn(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
+    const MODAL_CLOSE = { "talk-ov": () => Talk.hangup(), "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "move-modal": () => closeMove(), "cmd-err-modal": () => Cmd.errClose(), "learn-modal": () => closeLearn(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
     let modalStack = [], modalPop = false, modalBack = false;
     const modalState = () => !!(history.state && history.state.biseo === "modal");
     function modalPush() {
