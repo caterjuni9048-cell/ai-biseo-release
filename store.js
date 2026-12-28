@@ -690,6 +690,17 @@
     });
     return out;
   }
+  /** v1.88 [발송함]으로 남긴 배차 글(앱이 만든 글) → 그 12시간 안에 실제로 보낸 배차 글 { body, at }. 도착 날짜·시각과 톤이 모두 같고 구가 어긋나지 않는 글이 한 가지일 때만, 아니면 null */
+  function realSent(mark, sent, org) {
+    const at = Date.parse(mark && mark.at); if (!Number.isFinite(at)) return null;
+    const tn = p => [...String(p || "").matchAll(/(\d+(?:\.\d+)?)\s*톤/g)].map(m => +m[1]).sort((x, y) => x - y).join(",");
+    const jobs = m => parseSentDispatch([m], org).map(j => { const x = csArr(j.arrive); return { k: x && tn(j.product) ? `${x.mo}/${x.d} ${x.t} ${tn(j.product)}` : "", w: destWords(j.dest).filter(z => /[구군]$/.test(z)) }; });
+    const mine = jobs(mark); if (!mine.length || mine.some(j => !j.k)) return null;
+    const ok = (sent || []).filter(m => { const t = Date.parse(m.at); if (!(t >= at - 12 * 3600000 && t <= at + 2 * 60000)) return false; const js = jobs(m);
+      return js.length === mine.length && mine.every(a => js.some(b => b.k === a.k && (!a.w.length || !b.w.length || a.w.some(z => b.w.includes(z))))); });
+    const kinds = new Set(ok.map(m => String(m.body).replace(/\s+/g, ""))); if (kinds.size !== 1) return null;
+    return ok.sort((x, y) => Date.parse(x.at) - Date.parse(y.at))[0];
+  }
   /** 제품명·하차지가 빈 출고 업무 → 같은 건으로 보이는 것 하나(공장·톤·송장 톤이 맞고 2일 안, 하나뿐일 때만). 없으면 null */
   function sameJob(t, tasks, sent, org) {
     const d = t.details || {};
@@ -733,6 +744,43 @@
       .filter(w => w.length >= 2 && !/^(서울|경기|인천|부산|대구|광주|대전|울산|세종)/.test(w));
   }
   function splitBase(c) { const t = String(c || ""), i = t.lastIndexOf(" (나눔: "); return i > 0 && t.endsWith(")") ? t.slice(0, i) : null; }   // 줄에 괄호가 있어도(24톤(16파레트))
+  // v1.88 벽체·바닥 구분, 칸을 고치면 업무 글도 (서버 index.ts와 같은 규칙, 시험 t_v1880_unit)
+  function useSet(p) { const s = String(p == null ? "" : p); return (/벽/.test(s) ? "w" : "") + (/바닥|\(\s*바\s*\)/.test(s) ? "b" : "") + (/충진|하이퍼/.test(s) ? "f" : ""); }
+  /** 부국건업 출고인데 벽체·바닥·충진이 안 적힌 제품이 있으면 true */
+  function useMiss(t) {
+    const d = t.details || {}; if (t.category !== "출고" || !/부국/.test(`${d.company || ""} ${t.vendor || ""}`)) return false;
+    return String(d.product || "").split(/\s*[,\n]\s*/).some(x => /\d\s*톤/.test(x) && !useSet(x) && !/퍼티|PUTTY|바탕|폴리머/i.test(x));
+  }
+  const CS_KEYS = ["product", "dest", "arrive", "receiver", "phone"];
+  const csArr = (v) => { const m = /(\d{1,2})\s*\/\s*(\d{1,2})\s*(\([일월화수목금토]\))?\s*(오전|오후)?\s*(\d{1,2})\s*(?::\s*(\d{2})|시(?:\s*(\d{1,2})\s*분|\s*(반))?)/.exec(String(v ?? "")); if (!m) return null; let h = +m[5]; if (m[4] === "오후" && h < 12) h += 12; if (m[4] === "오전" && h === 12) h = 0; return { mo: +m[1], d: +m[2], dow: m[3] ?? "", t: h * 60 + (m[8] ? 30 : +(m[6] ?? m[7] ?? 0)), len: m[0].length }; };
+  /** 업무 글에서 옛 칸 값을 새 칸 값으로. 확실한 것만 바꾸고 나머지는 그대로(한 번에 훑어 바꾼 값을 다시 바꾸지 않음) */
+  function contentSync(content, before, after, category) {
+    const src = String(content ?? ""), b = before ?? {}, a = after ?? {}, S = (v) => String(v ?? "").trim();
+    const keys = CS_KEYS.filter((k) => S(b[k]) && S(a[k]) && S(b[k]) !== S(a[k])); if (!keys.length) return src;
+    const hits = [], add = (i, n, to) => { if (!hits.some((h) => i < h.i + h.n && h.i < i + n)) hits.push({ i, n, to }); };
+    for (const k of keys) {
+      const o = S(b[k]); let n = 0; if (o.length >= 2) for (let i = src.indexOf(o); i >= 0; i = src.indexOf(o, i + o.length)) { if (/\d$/.test(o) && /\d/.test(src[i + o.length] ?? "") || /^\d/.test(o) && /[\d.]/.test(src[i - 1] ?? "")) continue; add(i, o.length, S(a[k])); n++; }
+      if (n) continue;
+      if (k === "product" && category === "출고") {   // 글 맨 앞 "공주 DH 몰탈 18톤·12톤 " → 새 제품
+        const m = /^((?:변경:\s*)?(?:배차:\s*)?(?:(?:공주|당진)\s+)?)([^\n\/]*?\d\s*(?:톤|말|포|세트)(?:\([^)]*\))?)(?=\s+(?:\d{1,2}\/\d{1,2}|내일|오늘)|\s*$)/.exec(src);
+        const nm = (x) => x.replace(/\([^)]*\)/g, " ").replace(/모르타르/g, "몰탈").replace(/\d.*$/, "").replace(/\s+/g, "").replace(/몰탈$/, "");
+        if (m && nm(m[2]).length >= 2 && nm(m[2]) === nm(o)) add(m[1].length, m[2].length, S(a[k]));
+      }
+      if (k === "arrive") {
+        const x = csArr(o), y = csArr(a[k]);
+        if (x && y) for (const m of src.matchAll(/\d{1,2}\s*\/\s*\d{1,2}\s*(?:\([일월화수목금토]\))?\s*(?:오전|오후)?\s*\d{1,2}\s*(?::\s*\d{2}|시(?:\s*\d{1,2}\s*분|\s*반)?)/g)) { const z = csArr(m[0]); if (z && z.mo === x.mo && z.d === x.d && z.t === x.t) add(m.index, m[0].length, `${y.mo}/${y.d}${y.dow} ${String(Math.floor(y.t / 60)).padStart(2, "0")}:${String(y.t % 60).padStart(2, "0")}`); }
+      }
+    }
+    if (!hits.length) return src;
+    let out = "", p = 0; for (const h of hits.sort((x, y) => x.i - y.i)) { out += src.slice(p, h.i) + h.to; p = h.i + h.n; }
+    return out + src.slice(p);
+  }
+  /** 도착지 구·동이 없을 때: 회사가 같고, 톤이 모두 같고, 도착 날짜·시각이 둘 다 적혀 있고 똑같아야 같은 짐 */
+  function sameLoadLoose(va, da, vb, db) {
+    const co = (d, v) => String(d.company || v || "").replace(/\([^)]*\)|㈜|주식회사/g, "").replace(/\s+/g, ""), c = co(da, va);
+    const tn = p => [...String(p || "").matchAll(/(\d+(?:\.\d+)?)\s*톤/g)].map(m => +m[1]).sort((x, y) => x - y).join(","), x = csArr(da.arrive), y = csArr(db.arrive);
+    return !!c && c !== "미확인" && c === co(db, vb) && tn(da.product) === tn(db.product) && !!x && !!y && x.mo === y.mo && x.d === y.d && x.t === y.t;
+  }
   function sameShip(a, b) {
     if (!a || !b || a.id === b.id) return false;
     for (const x of [a, b]) if (x.status !== "정상" || !x.isShip) return false;
@@ -743,8 +791,10 @@
     const ta = tonsOf(da.product), tb = tonsOf(db.product);
     if (ta === null || ta !== tb) return false;
     const na = shipNameKey(da.product); if (na.length < 2 || na !== shipNameKey(db.product)) return false;
-    const wa = destWords(da.dest), wb = destWords(db.dest);
-    if (!wa.length || !wa.some(w => wb.includes(w))) return false;
+    const wa = destWords(da.dest), wb = destWords(db.dest), ua = useSet(da.product), ub = useSet(db.product);
+    if (ua && ub && ![...ua].some(x => ub.includes(x))) return false;   // v1.88 벽체와 바닥은 다른 출고
+    if (!wa.length || !wb.length) { if (!sameLoadLoose(a.vendor, da, b.vendor, db)) return false; }   // v1.88 도착지가 빈 업무
+    else if (!wa.some(w => wb.includes(w))) return false;
     const ca = String(a.content || ""), cb = String(b.content || ""), ba = splitBase(ca), bb = splitBase(cb);
     if ((ba !== null && (ba === cb || ba === bb)) || (bb !== null && bb === ca)) return false;   // 줄별 나눔 형제
     return true;
@@ -753,6 +803,7 @@
   function dupLoser(a, b) {
     if (a.origin === "직접" && b.origin !== "직접") return b;
     if (b.origin === "직접" && a.origin !== "직접") return a;
+    const na = destWords((a.details || {}).dest).length, nb = destWords((b.details || {}).dest).length; if (!na !== !nb) return na ? b : a;   // v1.88 도착지가 빈 쪽
     return String(a.createdAt || "") > String(b.createdAt || "") ? a : b;
   }
   /** v1.56 확인 불 5개(서버 shipSteps와 같음, 준 12/24): ①출고확인문자 ②배차문자 ③공장출고문자 = 보낸 기록, ④배차확인 = 차마다 준이 확인(그 전엔 노랑), ⑤출고완료 = 준이 누름 */
@@ -984,7 +1035,7 @@
     if (x.head_by) return String(x.head || "");
     return String(x.head || "") || autoHead(x.category, x.tag, text);
   }
-  window.BiseoMsg = { setFacts, prodKey, noteLoadTime, isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser };
+  window.BiseoMsg = { setFacts, prodKey, noteLoadTime, isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser, useSet, useMiss, contentSync, realSent };
   // v1.35 출고 확인 칸(모양 검사). v1.56 'o' 출고확인문자 · '1' 배차문자 · 'f' 공장출고문자 · '2' 배차확인(이 대수로 끝)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
@@ -1817,28 +1868,33 @@
       const filled = {}; ["product", "dest", "arrive"].forEach(k => { if (d[k] !== cur[k]) filled[k] = { from: cur[k] || "", to: d[k] }; });
       return { prev: cur, filled };
     },
+    /** v1.88 칸 저장: 업무 글에 옛 값이 있으면 글도 같이. 바뀐 글이 없으면 전처럼 칸만 */
+    async saveDet(id, t, d) {
+      const c = window.BiseoMsg.contentSync(t.content, detRaw(t.details), d, t.category);
+      if (c === String(t.content || "")) { const { data, error } = await sb.rpc("set_task_details", { p_id: id, p_details: d }); if (error) throw new Error(friendly(error)); return data; }
+      const { error } = await sb.rpc("edit_task_full", { p_id: id, p_date: t.task_date, p_vendor: t.vendor, p_content: c, p_category: t.category, p_details: d }); if (error) throw new Error(friendly(error));
+      return "ok";
+    },
     async msgFill(id, vals, force) {   // v1.85 준이 문자에서 채운 값: 비었거나 '미정'인 칸(제품은 수량이 없을 때)에만. force = 준이 눌러 있던 값을 바꿈. 반환 {칸: {from, to}} | 'skip'
       if (!needOnline()) throw new Error("오프라인");
-      const { data: t, error: e1 } = await sb.from("tasks").select("details").eq("id", id).maybeSingle();
+      const { data: t, error: e1 } = await sb.from("tasks").select("details,content,category,vendor,task_date").eq("id", id).maybeSingle();
       if (e1 || !t) throw e1 || new Error("업무를 찾지 못했습니다");
       const cur = detRaw(t.details), d = Object.assign({}, cur), out = {};
       Object.keys(vals || {}).forEach(k => { const v = String(vals[k] || "").trim(); if (!DET_KEYS.includes(k) || !v || v === cur[k] || !(force || window.BiseoFill.blank(cur, k))) return; d[k] = v; out[k] = { from: cur[k] || "", to: v }; });
       if (!Object.keys(out).length) return "skip";
-      const { data, error } = await sb.rpc("set_task_details", { p_id: id, p_details: d });
-      if (error) throw new Error(friendly(error));
+      const data = await this.saveDet(id, t, d);   // v1.88
       if (data === "skip" || data === "same") return "skip";
       scheduleReload();
       return out;
     },
     async undoFillJob(id, filled) {   // v1.31 되돌리기: 채운 칸만, 아직 채운 값 그대로일 때만 원래 값으로(그사이 고친 칸은 그대로)
       if (!needOnline()) throw new Error("오프라인");
-      const { data: t, error: e1 } = await sb.from("tasks").select("details").eq("id", id).maybeSingle();
+      const { data: t, error: e1 } = await sb.from("tasks").select("details,content,category,vendor,task_date").eq("id", id).maybeSingle();
       if (e1 || !t) throw e1 || new Error("업무를 찾지 못했습니다");
       const d = detRaw(t.details); let n = 0;
       Object.keys(filled || {}).forEach(k => { if (d[k] === filled[k].to) { if (filled[k].from) d[k] = filled[k].from; else delete d[k]; n++; } });
       if (!n) return "skip";
-      const { data, error } = await sb.rpc("set_task_details", { p_id: id, p_details: d });
-      if (error) throw new Error(friendly(error));
+      const data = await this.saveDet(id, t, d);   // v1.88
       scheduleReload();
       return data;
     },
