@@ -547,8 +547,7 @@
     const listOf = t => { const v = cars.get(t.id); return Array.isArray(v) ? v : v ? [v] : []; };
     const withCar = group.filter(t => listOf(t).length).sort((a, b) => (loadKey(a).arr || "").localeCompare(loadKey(b).arr || "") || mins(a) - mins(b)).flatMap(t => listOf(t).map(car => ({ t, car })));
     const left = leftN === undefined ? group.filter(t => !listOf(t).length).length : leftN;
-    const lt = loadTimeFor(fl.names, sent, k0.day);
-    const ltText = lt ? lt.replace(/\s*(이전|전|까지)\s*$/, "") + (/(경|쯤)$/.test(lt) ? "" : "경") : "";
+    // v1.89 의뢰한 상차시간은 입차 시각이 아님 → 근거가 없으면 (확인 필요), 후보는 창의 버튼으로(ipcha.js)
     // 라벨: 차량 글 날짜(≒상차일) 다음 날 도착 = 야상, 그보다 뒤 = 요일도착(주말 등), 글 날짜 모르면 업무 기준
     const labels = withCar.map(({ t, car: c }) => { const k = loadKey(t); const gap = c && c.date && k.arr ? Math.round((dateObj(k.arr) - dateObj(c.date)) / 86400000) : null;
       if (c && c.dowMark) return `${dowOf(k.arr)}도착`;   // "일착·월착" 이라고 온 차 = 준도 [일도착]
@@ -560,7 +559,7 @@
       const d = t.details || {}, l = labels[i], nth = car.of > 1 ? ` 중 ${car.no}호차` : "";
       seen[l] = (seen[l] || 0) + 1;
       const lab = l === "야상" || cnt[l] > 1 ? `${l}${seen[l]}` : l;
-      const tm = car.time ? hourText(car.time.h, car.time.mi) + (car.time.h2 !== null ? `~${hourText(car.time.h2, 0).replace(/^(오전|오후|낮) /, "")}` : "") + "경" : (ltText || NEED);
+      const tm = car.timeTxt ? car.timeTxt : car.time ? hourText(car.time.h, car.time.mi) + (car.time.h2 !== null ? `~${hourText(car.time.h2, 0).replace(/^(오전|오후|낮) /, "")}` : "") + "경" : NEED;
       out.push("", `[${lab}]`, `■ 운송 구간 : ${fl.short || NEED} → ${areaText(d.dest)}`, `■ 제품 : ${prodShort(d.product, d.note)}${nth}`, `■ 차량번호 : ${car.plate || NEED}`, `■ 연락처 : ${car.phone || NEED}`, `■ 입차 : ${tm}`);
       if (/송장\s*(없음|X|x|미발행)/.test(String(d.note || ""))) out.push("■ 송장 없음");
     });
@@ -1035,7 +1034,7 @@
     if (x.head_by) return String(x.head || "");
     return String(x.head || "") || autoHead(x.category, x.tag, text);
   }
-  window.BiseoMsg = { setFacts, prodKey, noteLoadTime, isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser, useSet, useMiss, contentSync, realSent };
+  window.BiseoMsg = { setFacts, prodKey, noteLoadTime, isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser, useSet, useMiss, contentSync, realSent, areaText, loadTimeFor };
   // v1.35 출고 확인 칸(모양 검사). v1.56 'o' 출고확인문자 · '1' 배차문자 · 'f' 공장출고문자 · '2' 배차확인(이 대수로 끝)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
@@ -1136,6 +1135,9 @@
       .filter(m => { const re = window.BiseoMsg && window.BiseoMsg.PLATE_RE; if (!re) return false; re.lastIndex = 0; const ok = re.test(m.body); re.lastIndex = 0; return ok; })
       .filter(m => !(m.outgoing && /입차\s*안내|상차지\s*:/.test(m.body)))
       .slice(0, 60).map(m => ({ id: String(m.id), body: m.body.slice(0, 2000), date: kst(m.sent_at).date, at: m.sent_at || "", jj: !m.outgoing && /전진물류/.test(String(m.sender || "")) }));   // v1.33 jj = 전진물류가 보낸 글
+    // v1.89 입차 시각을 찾을 글(문자·카톡·통화, 최근 3일)
+    out.timeMsgs = (d.raw_messages || []).filter(m => typeof m.body === "string" && Date.parse(m.sent_at || 0) >= carCut && (/입차|\d\s*시|\d:\d\d/.test(m.body) || (m.source !== "call" && BiseoMsg.parseCars(m.body, "", []).length))).slice(0, 300)
+      .map(m => { const who = String(m.sender || "").replace(/[\u2066-\u2069]/g, ""), n = /0?1[016789][\s.\-]?\d{3,4}[\s.\-]?\d{4}/.exec(who); return { body: m.body.slice(0, 4000), at: m.sent_at || "", date: kst(m.sent_at).date, src: m.source, out: !!m.outgoing, who, tel: n ? n[0] : "", jj: !m.outgoing && /전진물류/.test(who) }; });
     const carIdSet = new Set(carMsgs.map(m => m.id));
     out.carMsgs = carMsgs;
     out.propCars = {}; props.forEach(p => { const ids = (Array.isArray(p.origin_ids) ? p.origin_ids : []).map(String).filter(id => carIdSet.has(id)); if (ids.length) out.propCars[String(p.id)] = ids; });

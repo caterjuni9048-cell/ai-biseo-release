@@ -126,7 +126,7 @@ function shipCard(t) {
     <div class="sh-head"><input type="checkbox" class="todo-check" aria-label="출고완료" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${id})" /><span class="sh-co">🏢 ${vendor}${coHd(t)}${t.tag === "배차" ? ` <span class="dispatch-badge">🚚 배차</span>` : ""}</span><span class="sh-date">${mdw(t.date)} · ${SRC_NAME[t.source] || "직접 입력"}</span>${taskTimeChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${catSelect(t)}</div>
     ${shipWxRow(t)}${taskDupRow(t)}${taskCoRow(t)}${taskDateRow(t)}${taskSplitRow(t)}${taskJobRow(t)}
     <div class="sh-body"><div class="sh-info">${lines.map(([k, v]) => `<span class="k${k === "배차" ? " k-car" : ""}">${k}</span><div class="v${k === "배차" ? " v-car" : k === "출고공장" && !fv ? " fac-unk" : ""}"${k === "출고공장" ? ` id="tfac-${t.id}"` : ""}>${v}</div>`).join("")}</div>${lampHtml(t)}</div>
-    ${car.wide || ""}${ch}
+    ${car.wide || ""}${iptCard(t)}${ch}
     <div class="sh-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${id})">✏️ 수정</button>${canShipCancel(t) ? `<button class="btn btn-sm btn-ship-cx" onclick="shipCancel(${id})">🚫 출고 취소</button>` : ""}<button class="btn btn-sm" onclick="cancelTask(${id})">등록 취소</button></div>
     ${det ? `<details class="det-orig"><summary>원래 글</summary><div style="white-space:pre-wrap;">${t.summary}</div></details>` : ""}${memoHtml(t)}
   </div>`;
@@ -175,6 +175,7 @@ function openLampLog(id, k) {
     bs.appendChild(mkBtn("출고완료 취소", () => { closeLamp(); toggleTaskDone(id); })); if (g.n) bs.appendChild(mkEl("lm-w", "취소해도 보낸 글 기록은 남습니다."));
     wrap.appendChild(bs); return lampOpen(`🟢 출고완료 · 완료 글 ${g.n ? `${g.n}건 발송` : "미발송"}`, wrap);
   }
+  if (k === "i" && !t.done && g.n) wrap.appendChild(mkBtn("🕒 입차 시각 변경 안내", () => { closeLamp(); openIptNotice(id); }, "btn lm-add"));   // v1.89
   if (!t.done) wrap.appendChild(mkBtn(g.n ? "➕ 추가 문자" : `${MSG_KIND[k][0]} 문자 만들기`, () => { closeLamp(); openKindMsg(id, k, g.n > 0); }, "btn btn-primary lm-add"));
   lampOpen(`${g.n ? "🟢" : "⚪"} ${nm} · ${g.n ? `${g.n}건 발송` : "미발송"}`, wrap);
 }
@@ -248,7 +249,7 @@ function ipchaCarsOf(t) {   // 저장된 차 [{key, ok, car}] (시각·날짜는
   if (x.re) return [];
   return x.cars.map(y => {
     let p = null; for (const m of carMsgs || []) { if (p) break; try { p = BiseoMsg.parseCars(m.body, m.date, org).find(c => !c.cancel && c.plate === y.c.plate) || null; } catch (e) {} }
-    return { key: BiseoMsg.carKey(y.c), ok: y.ok, car: { gu: [], dong: [], day: "", dowMark: false, night: false, time: null, factory: "", date: "", ...(p || {}), plate: y.c.plate, phone: y.c.phone || (p && p.phone) || "", name: y.c.name || "", others: 0 } };
+    return { key: BiseoMsg.carKey(y.c), ok: y.ok, car: { gu: [], dong: [], day: "", dowMark: false, night: false, time: null, factory: "", date: "", ...(p || {}), plate: y.c.plate, phone: y.c.phone || (p && p.phone) || "", name: y.c.name || "", others: 0, ...(p && p.date !== iptDay(t) ? { time: null } : {}) } };   // v1.89 같은 차가 날마다 옴: 다른 날 글의 시각은 안 씀
   });
 }
 function ipchaParts(text) {
@@ -274,6 +275,7 @@ function ipchaRow() {
     c.ip.at = i; document.getElementById("msg-text").value = c.ip.parts[i] || ""; c.ip.edited = false; learnBase(c.ip.auto ? c.ip.auto[i] || "" : undefined);
     P.textContent = ""; P.style.display = c.ip.parts.length > 1 ? "" : "none";
     if (c.ip.parts.length > 1) { const s = document.createElement("span"); s.textContent = `글이 길어 ${c.ip.parts.length}통으로 나눴습니다. 한 통씩 보내세요`; P.appendChild(s); c.ip.parts.forEach((_, n) => P.appendChild(mkBtn(`${n + 1}통`, () => { c.ip.edited = true; show(n); }, "btn btn-sm" + (n === i ? " btn-primary" : "")))); }
+    iptRow();
   };
   const many = new Set(c.ip.items.map(x => x.task)).size > 1;
   c.ip.items.forEach(x => {
