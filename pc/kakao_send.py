@@ -97,11 +97,11 @@ def deliver(w, room, text):
         h, box = open_room(w, room)
         if flat(w.text(box)) not in HOLDER:
             raise Stop('입력칸에 쓰던 글이 있어 전송하지 않았습니다. 지우고 다시 눌러 주세요')
-        w.settext(box, text.replace('\r\n', '\n').replace('\n', '\r\n'))
+        w.put(box, text.replace('\r\n', '\n').replace('\n', '\r\n'))
         w.sleep(0.4)
         if body(w.text(box)) != body(text) or one_room(w, room) != (h, box):
             if body(w.text(box)) == body(text):
-                w.settext(box, '')
+                w.put(box, '')
             raise Stop('카톡방에 글이 그대로 들어가지 않아 전송하지 않았습니다. 카톡방을 봐 주세요')
     except Stop as e:
         return 'fail', str(e)
@@ -116,6 +116,8 @@ def deliver(w, room, text):
         if flat(left) in HOLDER:
             return 'sent', f'「{room}」 방에 전송했습니다'
     if left is not None and body(left) == body(text):
+        if len(re.findall(r'\r\n|\r|\n', left)) > len(re.findall(r'\r\n|\r|\n', text)):
+            return 'fail', '카톡이 Enter를 줄바꿈으로 받아 전송되지 않았습니다. 카톡방에서 [전송]을 눌러 주세요'
         return 'fail', '글이 카톡방 입력칸에 남아 있습니다. 카톡에서 직접 전송해 주세요'
     return 'unsure', '전송됐는지 확인하지 못했습니다. 카톡방을 봐 주세요'
 
@@ -200,6 +202,11 @@ class Win:
 
     def settext(self, h, s):
         self._send(h, 0x0C, 0, self.c.cast(self.c.c_wchar_p(s), self.c.c_void_p))
+
+    def put(self, h, s):
+        """입력칸 글을 통째로 바꿔 넣음. WM_SETTEXT로 넣으면 글은 보여도 카톡 [전송]이 안 켜져 Enter가 먹지 않음(12/30 실제 확인)"""
+        self._send(h, 0xB1, 0, -1)
+        self._send(h, 0xC2, 1, self.c.cast(self.c.c_wchar_p(s), self.c.c_void_p))
 
     def enter(self, h):
         self.u.PostMessageW(h, 0x100, 0x0D, 0x001C0001)
