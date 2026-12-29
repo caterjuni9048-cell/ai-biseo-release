@@ -22,15 +22,36 @@ const Cmd = (() => {
   function keep() { if (!rec) return; const l = [...logs().filter(x => x.id !== rec.id), rec].slice(-LMAX); try { localStorage.setItem(LK, JSON.stringify(l)); mem = null; } catch (e) { mem = l; } }
   /** 시작도 못 한 것도 적음(누른 것 자체는 남아야 원인을 앎) */
   function blocked(why, msg) { if (rec && !rec.end) { note("또 누름: " + why); } else { recNew(); recEnd("시작하지 못함: " + why, false); } if (msg !== "") showToast(msg || why); return false; }
-  function recNew() { rec = { id: Date.now() + "" + Math.random().toString(36).slice(2, 6), at: Date.now(), ver: typeof APP_VERSION === "string" ? APP_VERSION : "", scr: currentScreen(), heard: "", steps: [], ev: [], end: "", ok: null }; keep(); }
+  function recNew() { rec = { id: Date.now() + "" + Math.random().toString(36).slice(2, 6), at: Date.now(), ver: typeof APP_VERSION === "string" ? APP_VERSION : "", scr: currentScreen(), heard: "", steps: [], ev: [], end: "", ok: null, auto: 1 }; keep(); }
   function note(t) { if (!rec || rec.end || rec.ev.length >= 60) return; rec.ev.push([Math.round((Date.now() - rec.at) / 100) / 10, cut(t, 220)]); keep(); }
-  function recEnd(t, ok) { if (!rec || rec.end) return; rec.end = cut(t, 400) || "끝"; rec.ok = !!ok; rec.sec = Math.round((Date.now() - rec.at) / 1000); keep(); }
+  function recEnd(t, ok, bug) { if (!rec || rec.end) return; rec.end = cut(t, 400) || "끝"; rec.ok = !!ok; rec.sec = Math.round((Date.now() - rec.at) / 1000); if (bug || rec.ev.some(x => x[1].startsWith("화면 오류"))) rec.send = 1; keep(); if (rec.send) autoSend(); }
+  // ---- v1.93 안 된 명령은 저절로 보냄(준 12/29 "자동적으로 오류가 난것들을 보내게 하라"). 직접 취소·멈춤·거절, 시작 전 안내는 오류가 아님 ----
+  let flushing = false;
+  function markSent(id) { const l = logs(), r = l.find(x => x.id === id); if (!r) return; r.sent = 1; if (rec && rec.id === id) rec.sent = 1; try { localStorage.setItem(LK, JSON.stringify(l)); mem = null; } catch (e) { mem = l; } }
+  /** 못 보낸 것은 표시가 남아 다음 명령·인터넷 복구·앱 켤 때 다시. 열쇠가 기록 번호라 두 줄 안 생김 */
+  async function autoSend() {
+    if (flushing) return; flushing = true;
+    try {
+      for (let r; (r = logs().find(x => x.send && !x.sent));) {
+        await Store.cmdErrSend("auto-" + r.id, { ver: r.ver, want: "", auto: true, text: report(1, "", [r]).slice(0, 12000) });
+        markSent(r.id);
+      }
+    } catch (e) { console.warn("error report", e && e.message); }
+    finally { flushing = false; }
+  }
+  /** 앱이 꺼져 끝까지 못 간 명령(켤 때 한 번) */
+  function sweep() {
+    const l = logs(); let n = 0;
+    l.forEach(r => { if (r.auto && r.ok === null && !r.send && !(rec && rec.id === r.id)) { r.send = 1; n++; } });
+    if (n) { try { localStorage.setItem(LK, JSON.stringify(l)); mem = null; } catch (e) { mem = l; } }
+    autoSend();
+  }
   window.addEventListener("error", e => note(`화면 오류: ${e.message || ""} ${String(e.filename || "").split("/").pop()}:${e.lineno || ""}`));
   window.addEventListener("unhandledrejection", e => note(`화면 오류: ${(e.reason && e.reason.message) || e.reason || ""}`));
   const stepLog = s => [name(s), s.about && s.about !== "none" ? { list: "목록 묻기", sent: "발송 묻기", car: "배차 묻기", done: "완료 묻기", carinfo: "차량 묻기", arrive: "도착 묻기" }[s.about] : "", s.cat && s.cat !== "none" ? s.cat : "", s.screen !== "none" ? s.screen : "", s.date, s.keys.length ? s.keys.map(id => { const t = approvedTasks.find(x => x.id === id) || pendingProposals.find(x => x.id === id); return t ? (t.rawContent !== undefined ? label(t) : cut(t.rawSummary || "승인 카드", 40)) : "목록에 없는 업무"; }).join(" / ") : "", s.one ? "하나 고르기" : "", s.off ? (s.off > 0 ? "다음" : "지난") : "", s.left ? "안 된 것만" : "", s.dayOff ? "날짜 다름" : ""].filter(Boolean).join(" · ");
   /** 보낼 글. n = 최근 몇 번, want = 준이 적은 말 */
-  function report(n, want) {
-    const l = logs().slice(-n).reverse(), ua = navigator.userAgent || "", kt = ms => new Date(ms + 9 * 3600000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/");
+  function report(n, want, only) {
+    const l = only || logs().slice(-n).reverse(), ua = navigator.userAgent || "", kt = ms => new Date(ms + 9 * 3600000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/");
     const env = [(ua.match(/Android [\d.]+/) || [/Windows/.test(ua) ? "윈도우" : ""])[0], (ua.match(/(?:SamsungBrowser|Chrome)\/\d+/) || [""])[0], voiceSpeakOn() ? "" : "읽어 주기 꺼짐", navigator.onLine ? "" : "인터넷 끊김", mem ? "휴대폰 저장이 막힘" : ""].filter(Boolean).join(" · ");
     const out = [`[음성 명령 오류] ${kt(Date.now())} · 업무비서 ${typeof APP_VERSION === "string" ? APP_VERSION : ""} · ${env}`];
     if (want) out.push(`원한 것: ${noTel(want).trim()}`);
@@ -149,7 +170,7 @@ const Cmd = (() => {
       if (!s.abort) voiceUi("🎙 골라 주세요", undefined, o.shown || q);   // 못 알아들으면 버튼을 기다림(멋대로 고르지 않음)
       return never;
     })();
-    const r = await Promise.race([tapped, voice]); tapWait = null; close(); if (r.tapped) note("누름: " + ((list[r.i] || {}).label || "")); else if (r.i < 0) note("대답: 취소");
+    const r = await Promise.race([tapped, voice]); tapWait = null; close(); if (run && r.i < 0 && !r.fix) run.declined = true; if (r.tapped) note("누름: " + ((list[r.i] || {}).label || "")); else if (r.i < 0) note("대답: 취소");
     return run && run.stop ? { i: -1 } : r;
   }
 
@@ -173,14 +194,14 @@ const Cmd = (() => {
     try {
       try { await VoiceIO.open(); note("마이크 켜짐"); }
       catch (e) {
-        recEnd("마이크를 열지 못함: " + ((e && [e.code, e.name, e.message].filter(Boolean).join(" ")) || ""), false); const g = e && e.code === "gesture"; voiceUi(g ? "🎙 눌러서 시작" : "🎙 마이크를 쓸 수 없습니다", "", g ? "아래 버튼을 한 번 눌러 주세요" : e && e.name === "NotAllowedError" ? "휴대폰 설정 → 앱(브라우저) → 권한에서 마이크를 허용해 주세요" : (e && e.message) || "마이크 오류");
+        recEnd("마이크를 열지 못함: " + ((e && [e.code, e.name, e.message].filter(Boolean).join(" ")) || ""), false, !(e && e.code === "gesture")); const g = e && e.code === "gesture"; voiceUi(g ? "🎙 눌러서 시작" : "🎙 마이크를 쓸 수 없습니다", "", g ? "아래 버튼을 한 번 눌러 주세요" : e && e.name === "NotAllowedError" ? "휴대폰 설정 → 앱(브라우저) → 권한에서 마이크를 허용해 주세요" : (e && e.message) || "마이크 오류");
         if (g) $("voice-retry").style.display = ""; return;
       }
       s.silenceMs = 1200; const r = await vListen(s, "chat"); if (s.abort) return;
       if (r.ms) { const f = x => (x / 1000).toFixed(1); note(`${f(r.ms[0])}초 뒤 말 시작, ${f(r.ms[1])}초 말함, 받아쓰기 ${f(r.ms[2])}초`); }
       heard = r.text || ""; quick = Array.isArray(r.steps) && r.steps.length ? r.steps : null;
-      if (!heard) { recEnd("말을 듣지 못함", false); voiceUi("잘 못 들었습니다", "", "다시 눌러 말씀해 주세요"); if (voiceSpeakOn()) await VoiceIO.speak("잘 못 들었습니다. 다시 눌러 말씀해 주세요."); close(); return; }
-    } catch (e) { recEnd("받아쓰기 실패: " + ((e && e.message) || ""), false); if (!s.abort) { showToast((e && e.message) || "받아쓰기에 실패했습니다"); if (voiceSpeakOn()) await VoiceIO.speak("받아쓰기에 실패했습니다. 다시 말씀해 주세요."); close(); } return; }
+      if (!heard) { recEnd("말을 듣지 못함", false, true); voiceUi("잘 못 들었습니다", "", "다시 눌러 말씀해 주세요"); if (voiceSpeakOn()) await VoiceIO.speak("잘 못 들었습니다. 다시 눌러 말씀해 주세요."); close(); return; }
+    } catch (e) { recEnd("받아쓰기 실패: " + ((e && e.message) || ""), false, !s.abort); if (!s.abort) { showToast((e && e.message) || "받아쓰기에 실패했습니다"); if (voiceSpeakOn()) await VoiceIO.speak("받아쓰기에 실패했습니다. 다시 말씀해 주세요."); close(); } return; }
     VoiceIO.close(); await go(heard, quick, async () => { await pre; if (took) note(`업무 새로 읽기 ${(took / 1000).toFixed(1)}초(말하는 동안)`); });
   }
   /** quick = 받아쓰면서 바로 정해진 단계(AI 안 거침), pre = 미리 읽어 둔 업무를 기다림 */
@@ -216,7 +237,7 @@ const Cmd = (() => {
     else t = `${oks.map(x => x.text + ".").join(" ")} ${me.stop && !bads.length ? "여기서 멈췄습니다." : bads.map(x => x.text + ".").join(" ")}${left ? ` 남은 ${left}단계는 하지 않았습니다.` : ""}`.trim();
     const quiet = me.out.length > 0 && me.out.every(x => x.spoken) && !left, wasStop = me.stop;
     me.stop = false; me.keep = false; nextTap = null; const isAns = !err && !bads.length && oks.length > 0 && oks.every(x => x.ans), head = isAns ? `🎙 ${me.text}` : t; if (!err && me.steps.length && !me.steps.some(x => ["share", "repeat"].includes(x.do))) lastSet({ at: Date.now(), said: t.slice(0, 1500), heard: cut(me.text, 200), answer: isAns ? noTel(t).slice(0, 600) : "", share: isAns ? me.share || oks.map(x => x.text).join("\n") : "", keys: me.seen || [...new Set(me.steps.flatMap(x => x.do === "approve" ? [] : x.keys))] });
-    recEnd(t || "멈춤", !err && !bads.length && !wasStop);
+    recEnd(t || "멈춤", !err && !bads.length && !wasStop, !wasStop && !me.declined && !!(err || bads.length));
     if (!quiet && !(wasStop && !me.out.length)) { bar(head); if (voiceSpeakOn()) { const s = open(); opts([]); note("결과 읽기"); await vSay(s, t); if (S === s) close(); } else close(); } else close();
     me.end = true; me.final = t; if (run === me) { bar(head); if (!isAns && !err && !bads.length) setTimeout(() => { if (run === me) hide(); }, 20000); }   // 안 된 것·답은 [닫기]까지 남김
   }
@@ -487,6 +508,7 @@ const Cmd = (() => {
   let link = location.hash === "#cmd"; if (link) takeLinkHash();
   window.addEventListener("hashchange", () => { if (location.hash !== "#cmd") return; if (linkFromPop()) return; takeLinkHash(); if (CLOUD() && cloudReady) start(); else link = true; });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(kakaoLate, 2500); });
+  window.addEventListener("online", () => setTimeout(autoSend, 3000));
   ["cmd-err-n", "cmd-err-want"].forEach(id => $(id).addEventListener("input", errDraw));
-  return { errOpen, errClose, errSend, errCopy, start, go, stop, cancel, away, active: () => !!(run && !run.end), onReady() { if (link) { link = false; setTimeout(start, 300); } setTimeout(kakaoLate, 1500); }, _t: { logs, report, get run() { return run; }, YES, NO } };
+  return { errOpen, errClose, errSend, errCopy, start, go, stop, cancel, away, active: () => !!(run && !run.end), onReady() { setTimeout(sweep, 2000); if (link) { link = false; setTimeout(start, 300); } setTimeout(kakaoLate, 1500); }, _t: { logs, report, get run() { return run; }, YES, NO } };
 })();
