@@ -53,7 +53,7 @@ const KSend = (() => {
       try { v = await Store.kakaoState(me.id); } catch (e) { if (Date.now() - first > T.ready + T.taken) res = "none"; continue; }
       const age = Date.now() - me.t0;
       if (v && v.st === "done") res = v.res || "none";
-      else if (v && v.st === "taken") { if (me.st !== "taken") { me.st = "taken"; me.t0 = Date.now(); say("카톡방에 글을 넣고 전송하는 중입니다"); } else if (age > T.taken && !document.hidden) res = "none"; }
+      else if (v && v.st === "taken") { if (me.st !== "taken") { me.st = "taken"; me.t0 = Date.now(); say("카톡방에 글을 넣고 전송하는 중입니다"); } else if (age > T.taken && (!document.hidden || age > T.taken * 3)) res = "none"; }
       else if (document.hidden) continue;
       else if (!v || Date.now() - first > T.ready || (msgCur !== c && age > T.drop)) { let off = false; try { off = await Store.kakaoCancel(me.id); } catch (e) {} if (off || !v) res = "cancel"; }
       else if (me.st === "ready" && age > T.hint) { me.st = "stuck"; say(phone ? "카톡으로 넘어가지 못했습니다. 아래 버튼을 한 번 더 눌러 주세요 (수집 앱 1.33.0 이상)" : "컴퓨터 카톡 전송 프로그램이 열리지 않았습니다. '열기'를 묻는 창이 있으면 [열기]를 누르고, 없으면 아래 버튼을 다시 눌러 주세요"); }
