@@ -1969,6 +1969,7 @@
       return xs.map(s => ({ ...s, keys: Array.isArray(s.keys) ? s.keys : [] }));
     },
     async kakaoTicket(o) { const b = await this.talk("kakao-ticket", o); if (!b.id) throw new Error("전송 준비에 실패했습니다"); return b.id; },
+    async kakaoCancel(id) { const { data, error } = await sb.rpc("kakao_cancel", { p_id: id }); if (error) throw error; return data === true; },   // true = 아직 안 받아 간 표를 거둠
     async kakaoState(id) { const { data, error } = await sb.from("ui_state").select("v").eq("k", "ksend|" + id).maybeSingle(); if (error) throw error; return data ? data.v : null; },
     // v1.92 [오류 보내기]: 복사 대신 ui_state에 한 줄로 저장. 프로젝트 창의 AI가 읽고 처리하면 v에 done을 적음
     async cmdErrSend(id, v) {

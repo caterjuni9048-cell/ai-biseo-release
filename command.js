@@ -290,15 +290,15 @@ const Cmd = (() => {
     return v;
   }
   /** 카톡에 다녀오는 사이 앱이 새로 열렸을 때: 결과를 보고 발송 표시만 마저 남김 */
-  async function kakaoLate() {
-    const p = ksGet(); if (!p || run && !run.end) return;
+  async function kakaoLate(force) {
+    const p = ksGet(); if (!p || run && !run.end || KSend.busy() && !force) return;   // [카톡 전송]이 보는 중이면 그쪽이 마무리
     if (Date.now() - p.at > 86400000) { ksSet(null); return; }
     let v; try { v = await Store.kakaoState(p.id); } catch (e) { return; }
     if (!v) { ksSet(null); return; }
     if (v.st !== "done") { if (Date.now() - p.at > 300000) ksSet(null); return; }
     ksSet(null); const good = v.res === "sent" || v.res === "pasted";
     if (good && p.o) try { await Store.shipMsgAdd(p.o); } catch (e) { pendSet([...pendGet().filter(x => x.key !== p.o.key), p.o]); }
-    showToast(`🎙 ${v.what || "글"}: ${v.res === "sent" ? "카톡 전송까지 마쳤습니다" : v.res === "pasted" ? "카톡방에 넣었습니다. 전송은 직접 눌러 주세요" : v.msg || "보내지 못했습니다"}`, { ms: 7000 });
+    showToast(`${p.btn ? "💬" : "🎙"} ${v.what || "글"}: ${v.res === "sent" ? "카톡 전송까지 마쳤습니다" : v.res === "pasted" ? "카톡방에 넣었습니다. 전송은 직접 눌러 주세요" : v.msg || "보내지 못했습니다"}`, { ms: 7000 });
   }
 
   function goDay(d) { if (workPeriod !== "today") setWorkPeriod("today"); selectedDate = d; calYear = +d.slice(0, 4); calMonth = +d.slice(5, 7) - 1; renderCalendar(); renderWorkList(); }
@@ -507,8 +507,8 @@ const Cmd = (() => {
   // ---- 바로가기 #cmd ----
   let link = location.hash === "#cmd"; if (link) takeLinkHash();
   window.addEventListener("hashchange", () => { if (location.hash !== "#cmd") return; if (linkFromPop()) return; takeLinkHash(); if (CLOUD() && cloudReady) start(); else link = true; });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(kakaoLate, 2500); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(() => kakaoLate(), 2500); });
   window.addEventListener("online", () => setTimeout(autoSend, 3000));
   ["cmd-err-n", "cmd-err-want"].forEach(id => $(id).addEventListener("input", errDraw));
-  return { errOpen, errClose, errSend, errCopy, start, go, stop, cancel, away, active: () => !!(run && !run.end), onReady() { setTimeout(sweep, 2000); if (link) { link = false; setTimeout(start, 300); } setTimeout(kakaoLate, 1500); }, _t: { logs, report, get run() { return run; }, YES, NO } };
+  return { errOpen, errClose, errSend, errCopy, start, go, stop, cancel, away, active: () => !!(run && !run.end), onReady() { setTimeout(sweep, 2000); if (link) { link = false; setTimeout(start, 300); } setTimeout(() => kakaoLate(), 1500); }, late: kakaoLate, _t: { logs, report, get run() { return run; }, YES, NO } };
 })();

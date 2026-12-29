@@ -2121,9 +2121,10 @@
       <div class="msg-saved" id="msg-learned" style="display:none;"></div>
       <textarea id="msg-text" class="input" maxlength="2000"></textarea>
       <div id="msg-learn" class="learn-box" style="display:none;"></div>
-      <div class="muted" style="font-size:13px;">자동으로 보내지 않습니다. 받는 사람·내용을 확인하고 직접 보내 주세요.</div>
+      <div class="muted" id="msg-note" style="font-size:13px;"></div>
       <div class="muted" id="msg-kroom-name" style="font-size:12px;margin-top:4px;"></div>
       <div class="btn-row msg-acts">
+        <div id="msg-ksend-row" style="display:none;"><div class="msg-saved" id="msg-ksend-st" role="status" style="display:none;"></div><div class="msg-row"><button class="btn btn-primary" type="button" id="msg-ksend" onclick="KSend.send()">💬 카톡 전송</button></div></div>
         <div class="msg-row"><button class="btn btn-primary" id="msg-kroom" onclick="msgKakaoRoom()">💬 카톡방 열기</button></div>
         <div class="msg-row">
           <button class="btn" id="msg-kakao" onclick="msgKakao()">카톡 공유</button>
@@ -5526,7 +5527,8 @@
       document.getElementById("msg-to").textContent = to ? "받는 곳: " + to : "";
       const w = document.getElementById("msg-warn"); w.textContent = warn || ""; w.style.display = warn ? "" : "none";
       document.getElementById("msg-text").value = text;
-      ["msg-kroom", "msg-kroom-name"].forEach(i => { document.getElementById(i).style.display = msgCur && msgCur.noRoom ? "none" : ""; });   // 공장 글은 차량 오더 방으로 안 보냄
+      ["msg-kroom", "msg-kroom-name"].forEach(i => { document.getElementById(i).style.display = msgCur && msgCur.noRoom ? "none" : ""; });   // 공장 글은 [카톡방 열기] 대신 [카톡 전송](v1.94)
+      KSend.row();
       document.getElementById("msg-kroom-name").textContent = "붙여 넣을 방: " + kroomName() + " (설정에서 바꿈)";
       msgModeRow();
       msgSavedLine();
@@ -5619,7 +5621,7 @@
       if (inv.length) warn.push(`송장 표기 ${inv.join("·")}톤은 이 글에 없습니다. 필요하면 적어 주세요`);
       warn.push("맨 아래 @ 두 줄(송장 팩스·차량 수배)은 실제로 했는지 보고 보내세요"); return warn.join(" · "); };
       const fl = BiseoMsg.factoryLabel(k.factory, orgData.factories || []);
-      openMsgModal("🏭 공장 출고 문자", `${k.factory ? fl.label : "공장 미확인"} (번호는 문자 앱에서 고름)`, warnFn(), ...msgOpenArgs(x, "f", again, { warnFn, key: "f:" + id, keys: ["f:" + id], make: () => BiseoMsg.factoryText(grp).text, fts: grp, lk: "f", lw: k.factory || "", lt: grp.map(t => t.id), modeTs: grp, reopen: () => openFactoryMsg(id, again), noRoom: true, log: useShipCard(x) ? { kind: "f", tasks: grp.map(t => t.id), to: k.factory ? fl.label : "" } : null }));
+      openMsgModal("🏭 공장 출고 문자", `${k.factory ? fl.label : "공장 미확인"} (번호는 문자 앱에서 고름)`, warnFn(), ...msgOpenArgs(x, "f", again, { warnFn, key: "f:" + id, keys: ["f:" + id], make: () => BiseoMsg.factoryText(grp).text, fts: grp, lk: "f", lw: k.factory || "", lt: grp.map(t => t.id), modeTs: grp, reopen: () => openFactoryMsg(id, again), noRoom: true, kroomSend: true, log: useShipCard(x) ? { kind: "f", tasks: grp.map(t => t.id), to: k.factory ? fl.label : "" } : null }));
     }
     // v1.78 빌드켐(공주) 출고 문자. 저장 칸은 f2:(옛 양식으로 저장한 글이 섞이지 않게)
     function openBuildchemMsg(x, k, me, all, again) {
@@ -5634,7 +5636,7 @@
       if (left > 0) warn.push(`${left}건은 이 글에 없습니다. 그 업무에서 다시 누르세요`);
       warn.push("도착지와 송장 첨부를 확인하고 보내세요"); return warn.join(" · "); };
       const fl = BiseoMsg.factoryLabel(k.factory, orgData.factories || []);
-      openMsgModal("🏭 공장 출고 문자", `${fl.label} (번호는 문자 앱에서 고름)`, warnFn(), ...msgOpenArgs(x, "f", again, { warnFn, key: "f2:" + id, keys: ["f2:" + id], make: () => make().text, fts: grp, bk: true, lk: "f", lw: k.factory, lt: grp.map(t => t.id), modeTs: grp, reopen: () => openFactoryMsg(id, again), noRoom: true, log: useShipCard(x) ? { kind: "f", tasks: grp.map(t => t.id), to: fl.label } : null }));
+      openMsgModal("🏭 공장 출고 문자", `${fl.label} (번호는 문자 앱에서 고름)`, warnFn(), ...msgOpenArgs(x, "f", again, { warnFn, key: "f2:" + id, keys: ["f2:" + id], make: () => make().text, fts: grp, bk: true, lk: "f", lw: k.factory, lt: grp.map(t => t.id), modeTs: grp, reopen: () => openFactoryMsg(id, again), noRoom: true, kroomSend: true, log: useShipCard(x) ? { kind: "f", tasks: grp.map(t => t.id), to: fl.label } : null }));
     }
     // 빌드켐 글의 업체명·연락처(번호는 공개 코드에 안 넣고 설정에만)
     const FSD_KEY = "biseo_fac_sender";
@@ -6769,6 +6771,7 @@
   <script src="orders.js"></script>
   <script src="talk.js"></script>
   <script src="command.js"></script>
+  <script src="ksend.js"></script>
   <div id="login-overlay">
     <div class="card">
       <div class="card-title" style="font-size:20px">준의 업무비서 로그인</div>
