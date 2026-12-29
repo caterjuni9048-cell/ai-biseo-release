@@ -305,12 +305,21 @@ const Cmd = (() => {
       const eun = cn === "업무" || /[고차타]$/.test(cn) ? "는" : "은";
       if (!ts.length) return good(st, `${when} ${cn}${eun} 없습니다`, false, true);
       const destSay = v => { const s = String(v || ""), m = s.match(/\(([^)]*(?:미정|미확인)[^)]*)\)/); return [s.replace(/\([^)]*\)/g, " ").trim().split(/\s+/).slice(0, 4).join(" ").replace(/[\s,]+$/, ""), m ? m[1].trim() : ""].filter(Boolean).join(" "); };   // "(상세주소 미정)"은 빼지 않음
-      const one = t => [multi ? mdSay(t.date) : "", String(t.rawVendor || "").replace(/\([^)]*\)/g, "").trim(), (t.rawDetails || {}).product || cut(t.rawContent, 40), destSay((t.rawDetails || {}).dest)].filter(Boolean).join(", ");
+      // v1.92 출고 브리핑(준 12/29 "간략하게"): 회사, 제품·수량, 도착지명, 출고 공장만. 팔레트 수·도착 시각·완료는 읽지 않음
+      const placeSay = v => {
+        const m = String(v || "").match(/\(([^)]*(?:미정|미확인)[^)]*)\)/), s = String(v || "").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+        if (!s) return m ? m[1].trim() : "도착지 미확인";
+        const addr = !/화물|택배|영업소|터미널/.test(s) && (/^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충청|충북|충남|전라|전북|전남|경상|경북|경남|제주|마곡)/.test(s) || /^[가-힣]{1,4}(시|군|구)(\s|$)/.test(s));
+        return [addr ? BiseoMsg.finPlace(s) : s.split(" ").slice(0, 3).join(" ").replace(/[\s,]+$/, ""), m ? m[1].trim() : ""].filter(Boolean).join(" ");
+      };
+      const facSay = f => f ? `${((orgData.factories || []).find(o => o.rawName === f || (o.alias || []).includes(f)) || { rawName: f }).rawName} 공장` : "공장 미확인";
+      const noPlt = v => String(v || "").replace(/\([^()]*(?:파레트|파렛트|빠렛|PLT|\d\s*[Pp]\b)[^()]*\)/gi, "").trim();
+      const one = t => { const x = t.rawDetails || {}, ship = useShipCard(t); return [multi ? mdSay(t.date) : "", String(t.rawVendor || "").replace(/\([^)]*\)/g, "").trim(), (ship ? noPlt(x.product) : x.product) || cut(t.rawContent, 40), ship ? placeSay(x.dest) : destSay(x.dest), ship ? facSay(x.factory) : ""].filter(Boolean).join(", "); };
       const sentSay = (t, k, nm) => { const g = msgLog(t, k); if (!g.n) return `${nm} 아직 안 보냄`; const p = kstParts(g.on.length ? g.on[g.on.length - 1].at : g.old); return `${nm} ${g.n > 1 ? g.n + "번 " : ""}보냄${p ? ` (${p.day === td ? "오늘" : mdSay(p.day)} ${+p.hm.slice(0, 2)}시 ${+p.hm.slice(3)}분)` : ""}`; };
       const carSay = t => { const s = BiseoMsg.shipSteps(stepTask(t)), c = s.car, n = c.cars.length; return s.on[3] ? `배차 확인 완료${n > 1 ? ` ${n}대` : ""}` : c.re ? "배차 다시 확인 필요" : c.st === "wait" ? (c.total > 1 ? `차량 ${c.total}대 중 ${c.okN}대 확인` : "차량은 정해졌고 확인 필요") : "차량 아직 미정"; };
       const miss = t => [["o", "출고 확인 문자"], ["d", "배차 문자"], ["f", "공장 출고 문자"]].filter(([x]) => !msgLog(t, x).n).map(x => x[1]);
       const cars = t => BiseoMsg.carLamp(stepTask(t)).cars.map(y => [carPlateTxt(y.c), carWho(y.c), y.c.phone].filter(Boolean).join(" ")), info = t => { const x = t.rawDetails || {}; return [x.arrive ? `도착 ${x.arrive}` : "도착 시각은 적혀 있지 않음", x.dest ? `도착지 ${x.dest}` : "", x.receiver ? `인수자 ${x.receiver}` : ""].filter(Boolean).join(", "); };
-      const st1 = t => st.about === "carinfo" ? (cars(t).join(", ") || "차량 아직 미정") : st.about === "arrive" ? info(t) : st.about === "sent" && !k ? (miss(t).length ? miss(t).join(", ") + " 안 보냄" : "문자 모두 보냄") : st.about === "sent" ? sentSay(t, k, nm) + (k === "d" ? ". " + carSay(t) : "") : st.about === "car" ? carSay(t) : st.about === "done" ? (t.done ? "완료" : "아직 진행 중") : [(t.rawDetails || {}).arrive ? `도착 ${t.rawDetails.arrive}` : "", t.done ? "완료" : ""].filter(Boolean).join(", ");
+      const st1 = t => st.about === "carinfo" ? (cars(t).join(", ") || "차량 아직 미정") : st.about === "arrive" ? info(t) : st.about === "sent" && !k ? (miss(t).length ? miss(t).join(", ") + " 안 보냄" : "문자 모두 보냄") : st.about === "sent" ? sentSay(t, k, nm) + (k === "d" ? ". " + carSay(t) : "") : st.about === "car" ? carSay(t) : st.about === "done" ? (t.done ? "완료" : "아직 진행 중") : useShipCard(t) ? "" : [(t.rawDetails || {}).arrive ? `도착 ${t.rawDetails.arrive}` : "", t.done ? "완료" : ""].filter(Boolean).join(", ");
       const good1 = t => st.about === "sent" && !k ? !miss(t).length : st.about === "sent" && st.left ? msgLog(t, k).n > 0 : st.about === "sent" ? msgLog(t, k).n > 0 && (k !== "d" || BiseoMsg.shipSteps(stepTask(t)).on[3]) : st.about === "car" ? BiseoMsg.shipSteps(stepTask(t)).on[3] : !!t.done;
       const all = ts.length, ok = ts.filter(good1).length, max = 6; if (st.left) ts = ts.filter(t => !good1(t));
       const lw = st.about === "sent" ? ["문자를 보냈습니다", "안 보낸 것은"] : st.about === "car" ? ["배차가 확인됐습니다", "배차가 확인되지 않은 것은"] : ["완료됐습니다", "안 끝난 것은"];
