@@ -1461,6 +1461,7 @@
       });
     });
     channel.on("postgres_changes", { event: "*", schema: "public", table: "followups", filter: "owner_id=eq." + user.id }, () => { clearTimeout(keepT); keepT = setTimeout(() => window.Keep && Keep.changed(), 800); });   // v1.76
+    channel.on("postgres_changes", { event: "*", schema: "public", table: "prod_events", filter: "owner_id=eq." + user.id }, () => window.Prod && Prod.changed());   // v1.91
     channel.on("postgres_changes", { event: "*", schema: "public", table: "stocks", filter: "owner_id=eq." + user.id }, () => { scheduleReload(); if (window.Keep && Keep.stock) Keep.stock(); });   // v1.87 장부가 바뀌면 재고판·설정 목록
     channel.on("postgres_changes", { event: "*", schema: "public", table: "ui_state", filter: "owner_id=eq." + user.id }, uiPullSoon);   // v1.43 다른 기기에서 고른 것
     let first = true;
@@ -2098,6 +2099,25 @@
     async followSet(id, state) { if (!needOnline()) throw new Error("오프라인"); const { error } = await sb.rpc("followup_set", { p_id: id, p_state: state }); if (error) throw error; },
     followFind() { return this.talk("follow", {}); },
     stockBoard() { return this.talk("stock-board", {}); },
+    // v1.91 생산 발주 내역: 읽기는 본인 것만(RLS), 직접 기록은 함수로, 연락 읽기는 서버
+    async prodData() {
+      if (!sb || !user) throw new Error("로그인 필요");
+      const need = r => { if (r.error) throw new Error(friendly(r.error)); return r.data || []; };
+      const from = new Date(Date.now() + 9 * 3600000 - 14 * 86400000).toISOString().slice(0, 10);
+      const [items, events, tasks, st] = await Promise.all([
+        sb.from("prod_items").select("id,side,party,product").order("updated_at", { ascending: false }).limit(200),
+        sb.from("prod_events").select("id,item_id,at,src,who,act,target_tons,add_tons,stock_tons,qty_text,due,due_text,note,quote,void_at,created_at").order("at", { ascending: false }).limit(1000),
+        sb.from("tasks").select("id,task_date,vendor,content,details,status,done,origin,created_at").eq("category", "출고").is("hidden_at", null).gte("task_date", from).order("task_date").limit(300),
+        sb.from("settings").select("org").maybeSingle()
+      ]);
+      const ts = need(tasks), ids = ts.map(t => t.id); let audits = [];
+      for (let i = 0; i < ids.length; i += 60) audits = audits.concat(need(await sb.from("audit_log").select("action,target,before,after,created_at").in("target", ids.slice(i, i + 60))
+        .in("action", ["업무 고침", "업무 칸 고침", "업무 변경(통합)", "출고 취소", "업무 등록 취소", "완료 표시", "완료 해제", "배차 완료 자동 연결", "배차 연결(준)"]).order("created_at", { ascending: false }).limit(1000)));
+      return { items: need(items), events: need(events), tasks: ts, audits, org: (st.data && st.data.org) || {} };
+    },
+    async prodAct(id, act, note) { if (!needOnline()) throw new Error("오프라인"); const { error } = await sb.rpc("prod_act", { p_item: id, p_act: act, p_note: note || "" }); if (error) throw error; },
+    async prodVoid(id, on) { if (!needOnline()) throw new Error("오프라인"); const { error } = await sb.rpc("prod_void", { p_event: id, p_void: !!on }); if (error) throw error; },
+    prodSync(force) { return this.talk("prod", { force: !!force }); },
     // 지금 나와 있어야 하는 정리(시각이 지난 것 중 마지막)
     digestDue() {
       const st = mySettings || {}, k = new Date(Date.now() + 9 * 3600000), hm = k.toISOString().slice(11, 16), dow = k.getUTCDay() || 7, days = Array.isArray(st.brief_days) ? st.brief_days : [1, 2, 3, 4, 5, 6], ok = days.includes(dow);
