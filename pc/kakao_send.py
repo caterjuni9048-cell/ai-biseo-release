@@ -56,12 +56,8 @@ def one_room(w, room):
     return got[0] if got else None
 
 
-def chats(w):
-    return {h for h in w.tops() if w.shown(h) and any(w.cls(k) in INPUT for k in w.kids(h))}
-
-
 def open_room(w, room):
-    """방 창이 없으면 채팅 목록의 찾기 칸으로 엶. 제목이 똑같지 않으면 쓰지 않음"""
+    """방 창이 없으면 채팅 목록의 찾기 칸으로 엶. 제목이 똑같지 않으면 쓰지 않음(준이 연 창일 수 있어 닫지도 않음)"""
     got = one_room(w, room)
     if got:
         return got
@@ -75,7 +71,7 @@ def open_room(w, room):
     find = next((k for k in w.kids(view) if w.cls(k) == 'Edit'), None) if view else None
     if not find:
         raise Stop(f'컴퓨터 카카오톡에서 「{room}」 방을 열어 둔 뒤 다시 눌러 주세요')
-    was, before = w.text(find), chats(w)
+    was = w.text(find)
     try:
         w.settext(find, room)
         w.sleep(1.2)
@@ -88,8 +84,6 @@ def open_room(w, room):
                 return got
     finally:
         w.settext(find, was)
-    for h in chats(w) - before:   # 다른 방이 열렸으면 닫음
-        w.close(h)
     raise Stop(f'컴퓨터 카카오톡에서 「{room}」 방을 찾지 못했습니다. 그 방을 열어 둔 뒤 다시 눌러 주세요')
 
 
@@ -210,9 +204,6 @@ class Win:
     def enter(self, h):
         self.u.PostMessageW(h, 0x100, 0x0D, 0x001C0001)
         self.u.PostMessageW(h, 0x101, 0x0D, 0xC01C0001 - (1 << 32))
-
-    def close(self, h):
-        self.u.PostMessageW(h, 0x10, 0, 0)
 
 
 # ---- 서버·기록 ----
