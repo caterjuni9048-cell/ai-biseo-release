@@ -12,7 +12,7 @@ const Cmd = (() => {
   const mdSay = d => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
   let run = null, S = null, tapWait = null, nextTap = null;
 
-  // ---- v1.81 자동 기록과 [오류 보내기](준 12/28): 말한 것·이해한 것·묻고 답한 것·결과를 이 기기에 적어 두고, 준이 복사해 프로젝트 창에 붙임 ----
+  // ---- v1.81 자동 기록과 [오류 보내기](준 12/28): 말한 것·이해한 것·묻고 답한 것·결과를 이 기기에 적어 두고, 준이 [보내기]를 누르면 서버에 저장(v1.92) ----
   const LK = "biseo_cmd_log", LMAX = 20, CATS_IN = ["원료입고", "액상입고", "지대입고"];
   let rec = null;
   const noTel = t => String(t == null ? "" : t).replace(/(?<!\d)(?:\+?82[-\s.]?)?0?1[016789][-\s.]?\d{3,4}[-\s.]?\d{4}(?!\d)|(?<!\d)0\d{1,2}[-\s.]\d{3,4}[-\s.]\d{4}(?!\d)/g, "(번호 생략)");
@@ -28,7 +28,7 @@ const Cmd = (() => {
   window.addEventListener("error", e => note(`화면 오류: ${e.message || ""} ${String(e.filename || "").split("/").pop()}:${e.lineno || ""}`));
   window.addEventListener("unhandledrejection", e => note(`화면 오류: ${(e.reason && e.reason.message) || e.reason || ""}`));
   const stepLog = s => [name(s), s.about && s.about !== "none" ? { list: "목록 묻기", sent: "발송 묻기", car: "배차 묻기", done: "완료 묻기", carinfo: "차량 묻기", arrive: "도착 묻기" }[s.about] : "", s.cat && s.cat !== "none" ? s.cat : "", s.screen !== "none" ? s.screen : "", s.date, s.keys.length ? s.keys.map(id => { const t = approvedTasks.find(x => x.id === id) || pendingProposals.find(x => x.id === id); return t ? (t.rawContent !== undefined ? label(t) : cut(t.rawSummary || "승인 카드", 40)) : "목록에 없는 업무"; }).join(" / ") : "", s.one ? "하나 고르기" : "", s.off ? (s.off > 0 ? "다음" : "지난") : "", s.left ? "안 된 것만" : "", s.dayOff ? "날짜 다름" : ""].filter(Boolean).join(" · ");
-  /** 붙여 넣을 글. n = 최근 몇 번, want = 준이 적은 말 */
+  /** 보낼 글. n = 최근 몇 번, want = 준이 적은 말 */
   function report(n, want) {
     const l = logs().slice(-n).reverse(), ua = navigator.userAgent || "", kt = ms => new Date(ms + 9 * 3600000).toISOString().slice(5, 16).replace("T", " ").replace("-", "/");
     const env = [(ua.match(/Android [\d.]+/) || [/Windows/.test(ua) ? "윈도우" : ""])[0], (ua.match(/(?:SamsungBrowser|Chrome)\/\d+/) || [""])[0], voiceSpeakOn() ? "" : "읽어 주기 꺼짐", navigator.onLine ? "" : "인터넷 끊김", mem ? "휴대폰 저장이 막힘" : ""].filter(Boolean).join(" · ");
@@ -40,12 +40,32 @@ const Cmd = (() => {
       r.ev.forEach(([s, t]) => out.push(`- ${s}초 ${t}`));
       out.push(`결과: ${r.end || "끝까지 가지 못함"}`);
     });
-    if (!l.length) out.push("", "이 휴대폰에서 [🎙 음성 명령]을 쓴 기록이 아직 없습니다. 음성 명령을 한 번 쓴 뒤 다시 복사해 주세요. (1.81.0 전에 쓴 것은 기록되지 않았습니다)");
+    if (!l.length) out.push("", "이 휴대폰에서 [🎙 음성 명령]을 쓴 기록이 아직 없습니다. 음성 명령을 한 번 쓴 뒤 다시 눌러 주세요. (1.81.0 전에 쓴 것은 기록되지 않았습니다)");
     return out.join("\n");
   }
   function errDraw() { const n = +$("cmd-err-n").value || 5; $("cmd-err-text").value = report(n, $("cmd-err-want").value); }
-  function errOpen() { if (run && !run.end) stop(); hide(); $("cmd-err-want").value = ""; $("cmd-err-n").value = "5"; errDraw(); $("cmd-err-modal").classList.add("open"); }
+  function errOpen() { if (run && !run.end) stop(); hide(); $("cmd-err-want").value = ""; $("cmd-err-n").value = "5"; $("cmd-err-copy").style.display = "none"; errDraw(); $("cmd-err-modal").classList.add("open"); }
   function errClose() { $("cmd-err-modal").classList.remove("open"); }
+  let sending = false, unsent = null;   // 못 보낸 것을 같은 내용으로 다시 보내면 같은 번호(응답만 잃었을 때 두 줄 안 생김)
+  /** 서버에 저장(한 줄 2만 자 제한이라 길면 오래된 기록부터 뺌). 못 보낸 때만 [복사]를 보임 */
+  async function errSend() {
+    if (sending) return;
+    if (!logs().length) { showToast("아직 기록이 없습니다. 음성 명령을 한 번 쓴 뒤 보내 주세요", { ms: 6000 }); return; }
+    let n = +$("cmd-err-n").value || 5, v;
+    const make = () => ({ ver: typeof APP_VERSION === "string" ? APP_VERSION : "", want: noTel($("cmd-err-want").value).trim(), text: report(n, $("cmd-err-want").value) });
+    for (v = make(); JSON.stringify(v).length > 15000 && n > 1; v = make()) n = Math.min(n, logs().length) - 1;
+    if (JSON.stringify(v).length > 15000) v.text = v.text.slice(0, 7000);
+    const sig = JSON.stringify([v.want, logs().slice(-n).map(x => [x.id, x.ev.length, x.end])]);
+    if (!unsent || unsent.sig !== sig) unsent = { sig, id: Date.now() + "-" + Math.random().toString(36).slice(2, 8) };
+    sending = true; const btn = $("cmd-err-send"); btn.disabled = true;
+    try {
+      await Store.cmdErrSend(unsent.id, v); unsent = null; errClose();
+      showToast("보냈습니다. 프로젝트 창에 '오류 확인'이라고 적어 주세요", { ms: 6000 });
+    } catch (e) {
+      $("cmd-err-copy").style.display = ""; errDraw();
+      showToast(`보내지 못했습니다(${(e && e.message) || "알 수 없음"}). 다시 누르거나 [복사]를 써 주세요`, { ms: 7000 });
+    } finally { sending = false; btn.disabled = false; }
+  }
   async function errCopy() {
     errDraw(); if (!logs().length) { showToast("아직 기록이 없습니다. 음성 명령을 한 번 쓴 뒤 복사해 주세요", { ms: 6000 }); return; }
     const el = $("cmd-err-text"); let ok = false;
@@ -468,5 +488,5 @@ const Cmd = (() => {
   window.addEventListener("hashchange", () => { if (location.hash !== "#cmd") return; if (linkFromPop()) return; takeLinkHash(); if (CLOUD() && cloudReady) start(); else link = true; });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(kakaoLate, 2500); });
   ["cmd-err-n", "cmd-err-want"].forEach(id => $(id).addEventListener("input", errDraw));
-  return { errOpen, errClose, errCopy, start, go, stop, cancel, away, active: () => !!(run && !run.end), onReady() { if (link) { link = false; setTimeout(start, 300); } setTimeout(kakaoLate, 1500); }, _t: { logs, report, get run() { return run; }, YES, NO } };
+  return { errOpen, errClose, errSend, errCopy, start, go, stop, cancel, away, active: () => !!(run && !run.end), onReady() { if (link) { link = false; setTimeout(start, 300); } setTimeout(kakaoLate, 1500); }, _t: { logs, report, get run() { return run; }, YES, NO } };
 })();

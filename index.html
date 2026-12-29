@@ -1809,7 +1809,7 @@
 
         <div class="card cloud-only block" id="cmd-err-card">
           <div class="card-title">🎙 음성 명령 오류</div>
-          <div class="muted" style="margin-bottom:8px;">음성 명령이 뜻대로 안 됐을 때 누르면 앱이 적어 둔 기록을 복사할 수 있습니다.</div>
+          <div class="muted" style="margin-bottom:8px;">음성 명령이 뜻대로 안 됐을 때 누르면 앱이 적어 둔 기록을 바로 보낼 수 있습니다.</div>
           <button class="btn btn-primary" type="button" onclick="Cmd.errOpen()">오류 보내기</button>
         </div>
         <div class="card block" id="kroom-card">
@@ -2141,13 +2141,13 @@
   <div id="cmd-err-modal" class="modal-backdrop">
     <div class="modal-box">
       <div class="card-title">🎙 음성 명령 오류 보내기</div>
-      <div class="muted" style="font-size:15px;">앱이 저절로 적어 둔 기록입니다. 복사해서 프로젝트 창에 붙여 넣어 주세요. 전화번호는 빠집니다.</div>
+      <div class="muted" style="font-size:15px;">앱이 저절로 적어 둔 기록입니다. [보내기]를 누른 뒤 프로젝트 창에 '오류 확인'이라고 적어 주세요. 전화번호는 빠집니다.</div>
       <label for="cmd-err-want">원한 것 (안 적어도 됩니다)</label>
       <input type="text" id="cmd-err-want" class="input" maxlength="200" placeholder="예: 오늘 출고만 보여 줘야 함" style="width:100%;" />
       <label for="cmd-err-n">넣을 기록</label>
       <select id="cmd-err-n" class="input" style="width:100%;"><option value="1">마지막 1번</option><option value="5">최근 5번</option><option value="20">전부 (최근 20번)</option></select>
       <textarea id="cmd-err-text" class="input" rows="11" readonly aria-label="보낼 글" style="width:100%; height:38vh; min-height:200px; margin-top:10px; font-size:14px;"></textarea>
-      <div class="btn-row"><button class="btn btn-primary" type="button" onclick="Cmd.errCopy()">복사</button><button class="btn" type="button" onclick="Cmd.errClose()">닫기</button></div>
+      <div class="btn-row"><button class="btn btn-primary" type="button" id="cmd-err-send" onclick="Cmd.errSend()">보내기</button><button class="btn" type="button" id="cmd-err-copy" style="display:none" onclick="Cmd.errCopy()">복사</button><button class="btn" type="button" onclick="Cmd.errClose()">닫기</button></div>
     </div>
   </div>
   <div id="ds-edit-modal" class="modal-backdrop">
