@@ -1,5 +1,5 @@
 /* 준의 업무비서 — 서비스워커 (오프라인 보기 + 버전별 캐시) */
-const VERSION = "1.94.1";
+const VERSION = "1.95.0";
 const CACHE = "biseo-v" + VERSION;
 const SHELL = [
   "./", "index.html", "update.js", "config.js", "store.js", "learn.js", "fill.js", "ship.js", "ipcha.js", "intake.js", "talk.js", "command.js", "ksend.js", "keep.js", "orders.js", "supabase.js", "manifest.webmanifest",
