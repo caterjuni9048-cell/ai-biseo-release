@@ -33,6 +33,46 @@ window.BiseoLearn = (() => {
   function jobWords(list) { const o = new Set(); (list || []).forEach(s => (String(s || "").match(/[0-9A-Za-z가-힣]+/g) || []).forEach(w => { if (w.length >= 2 && !GENERIC.has(w) && !/^\d+$/.test(w)) o.add(w); })); return [...o]; }
   function hits(s, words) { return (String(s).match(/[0-9A-Za-z가-힣]+/g) || []).some(t => t.length >= 2 && !GENERIC.has(t) && words.some(w => w === t || (w.startsWith(t) && t.length >= 2) || (t.startsWith(w) && w.length >= 2))); }
 
+  // v1.99 넣은 줄의 값 자리: 그 글의 제품·톤수·빠렛 수·날짜와 같은 값은 자리로 기억하고, 다음 글에서는 그 글의 값으로 채움
+  const SLOT = /\{(제품|톤수|빠렛|날짜)\}/g, PAL = "(?:PLT|plt|P|p|파레트|빠렛|팔레트)(?![A-Za-z])";
+  /** 글에서 자리 값을 읽음. 제품 줄이 하나이고 제품이 하나일 때만 제품·톤수·빠렛을 앎 */
+  function slotsOf(text) {
+    const o = {}, L = String(text || "").split("\n"), h = /(\d{1,2}\/\d{1,2})(\([일월화수목금토]\))?/.exec(L.find(x => x.trim()) || ""); if (h) o.날짜 = h[1] + (h[2] || "");
+    const val = re => L.map(x => re.exec(x)).filter(Boolean).map(m => m[1].trim()), ps = val(/^\s*[■\-•]?\s*(?:제품|제품명)\s*[:：]\s*(.+)$/), qs = val(/^\s*[■\-•]?\s*(?:수량|빠렛)\s*[:：]\s*(.+)$/);
+    if (ps.length !== 1 || /,|\/|\+|확인 필요/.test(ps[0].replace(/\s*\/\s*송장표기.*$/, ""))) return o;
+    const p = ps[0].replace(/\s*\/\s*송장표기.*$/, ""), all = [p, ...qs].join(" "), name = p.split(/\s*\d/)[0].replace(/\s*\([^)]*\)?\s*$/, "").trim();
+    const one = re => { const v = [...new Set([...all.matchAll(re)].map(m => m[1]))]; return v.length === 1 ? v[0] : ""; };
+    if (name.length >= 2 && !/^\d/.test(name)) o.제품 = name;
+    const t = one(/(\d+(?:\.\d+)?)\s*톤(?!씩)/g), n = one(new RegExp("(\\d+)\\s*(?:" + PAL + "|개(?![가-힣]))", "g")); if (t) o.톤수 = t; if (n) o.빠렛 = n;
+    return o;
+  }
+  const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  /** 줄의 값을 자리로 바꿈 */
+  function slotify(s, S) {
+    let t = s;
+    if (S.날짜) { t = t.replace(new RegExp("(?<!\\d)" + esc(S.날짜) + "(?!\\d)", "g"), "{날짜}"); }
+    if (S.제품) t = t.replace(new RegExp("(?<![0-9A-Za-z가-힣])" + esc(S.제품) + "(?![A-Za-z])", "g"), "{제품}");
+    if (S.톤수) t = t.replace(new RegExp("(?<![\\d.])" + esc(S.톤수) + "(?=\\s*톤(?!씩))", "g"), "{톤수}");
+    if (S.빠렛) t = t.replace(new RegExp("(?<![\\d.])" + esc(S.빠렛) + "(?=\\s*" + PAL + ")", "g"), "{빠렛}");
+    return t;
+  }
+  /** 자리를 뺀 나머지(자리 뒤 단위까지 뺌): 여기에 숫자가 남으면 기억 안 함 */
+  const bare = s => s.replace(/\{톤수\}\s*톤/g, " ").replace(new RegExp("\\{빠렛\\}\\s*" + PAL, "g"), " ").replace(SLOT, " ");
+  /** 자리를 채움. 하나라도 모르면 null */
+  function fillSlots(b, S) { let miss = false; const o = b.replace(SLOT, (m, k) => { if (!S[k]) miss = true; return S[k]; }); return miss ? null : o; }
+  /** 부탁·인사 줄(처음부터 기억해도 되는 넣은 줄) */
+  function asking(r) { return r.t === "add" && r.b.split("\n").filter(x => x.trim()).every(x => !labelOf(x) && /(?:부탁\s*(?:드립|드려|합)|바랍니다|주세요|주십시오|감사합니다|수고하).{0,12}$/.test(x.trim())); }
+  /** 글의 모양(입차 글): 1대/여러 대 + 남은 차량 줄 */
+  function shapeOf(kind, text) { return kind === "i" ? ((String(text).match(/■\s*차량번호/g) || []).length > 1 ? "2" : "1") + (/^\s*※\s*남은/m.test(text) ? "L" : "") : ""; }
+  /** 기억하지 않은 까닭 */
+  function whyOf(from, to, line) {
+    const s = `${from} ${to}`, l = (labelOf(line) || {}).text || "";
+    if (/\d{1,2}시|\d{1,2}:\d{2}|오전|오후|정오|새벽/.test(s) || /시간|입차|일시/.test(l)) return "건마다 다른 시각·날짜"; if (/0\d{1,2}[-.\s]?\d{3,4}[-.\s]?\d{4}/.test(s) || /연락처|전화/.test(l)) return "건마다 다른 전화번호"; if (/차량|번호|기사/.test(l) || /[가-힣]\s?\d{4}(?!\d)/.test(s)) return "건마다 다른 차량·번호";
+    if (/\d{1,2}\/\d{1,2}|\d{1,2}월|\d{1,2}일|금일|내일|모레|오늘|어제|익일|명일/.test(s)) return "건마다 다른 날짜"; if (/야상|당착/.test(s)) return "건마다 다른 야상·당착";
+    if (/\d\s*(?:톤|PLT|p\b|개|대|말|세트|포|kg)/i.test(s) || /빠렛|파레트|톤수|수량/.test(l)) return "건마다 다른 수량"; if (ADDR.test(s) || /하차지|상차지|장소|구간|도착지|주소/.test(l)) return "건마다 다른 장소"; if (/인수자|담당/.test(l)) return "건마다 다른 사람";
+    return "이 건의 내용";
+  }
+
   function tokens(line) {
     const out = [], push = (s, v, at) => out.push({ s, v, at }), plain = (s, at) => { const re = /[0-9A-Za-z가-힣]+(?:[.\-][0-9A-Za-z]+)*|\s+|[^\s]/g; let m; while ((m = re.exec(s))) push(m[0], false, at + m.index); };
     const re = vol(); let m, p = 0;
@@ -58,7 +98,7 @@ window.BiseoLearn = (() => {
 
   /** 줄 하나 안에서 바뀐 낱말 → 규칙들 */
   function lineDiff(d, a, ctx) {
-    const T = tokens(d), U = tokens(a), lab = labelOf(d), locked = ctx.lock && ctx.lock.test(d), out = [], bad = { vol: 0, lock: 0 };
+    const T = tokens(d), U = tokens(a), lab = labelOf(d), locked = ctx.lock && ctx.lock.test(d), out = [], bad = { vol: 0, lock: 0, list: [] };
     let runs = diffRuns(T, U, (x, y) => x.s === y.s && x.v === y.v);
     const ws = t => /^\s+$/.test(t.s);
     runs = runs.reduce((r, h) => { const p = r[r.length - 1]; if (p && T.slice(p.i1, h.i0).every(ws)) { p.i1 = h.i1; p.j1 = h.j1; } else r.push({ ...h }); return r; }, []);
@@ -69,7 +109,7 @@ window.BiseoLearn = (() => {
       const inLab = lab && T[Math.min(i0, T.length - 1)] && (i0 < T.length ? T[i0].at : d.length) < lab.end;
       if (locked && (inLab || !lab)) { bad.lock++; continue; }
       const wrong = () => [T.slice(i0, i1), U.slice(j0, j1)].some(X => X.some(t => t.v)) || [S(T, i0, i1), S(U, j0, j1)].some(s => ADDR.test(s) || hits(s, ctx.place));
-      if (wrong() || (lab && !inLab && PROTECT.test(lab.text))) { bad.vol++; continue; }
+      if (wrong() || (lab && !inLab && PROTECT.test(lab.text))) { bad.vol++; bad.list.push([S(T, i0, i1).trim(), S(U, j0, j1).trim(), d]); continue; }
       const wordy = X => X.some(t => WORD.test(t.s)), f = T.slice(i0, i1), t = U.slice(j0, j1);
       const spaced = !wordy(f) && S(T, i0, i1).trim() && S(U, j0, j1).trim() && i0 > 0 && ws(T[i0 - 1]) && T[i1] && ws(T[i1]) && j0 > 0 && ws(U[j0 - 1]) && U[j1] && ws(U[j1]);
       let A, B;
@@ -79,8 +119,8 @@ window.BiseoLearn = (() => {
           let k = 1; while (i0 - k >= 0 && !WORD.test(T[i0 - k].s)) k++;
           let e = 0; while (i1 + e < T.length && !WORD.test(T[i1 + e].s)) e++;
           const okAt = (i, j) => i >= 0 && i < T.length && U[j] && T[i].s === U[j].s && !T[i].v && !hits(T[i].s, ctx.place) && (!lab || (T[i].at < lab.end) === !!inLab);
-          if (okAt(i0 - k, j0 - k)) { i0 -= k; j0 -= k; } else if (okAt(i1 + e, j1 + e)) { i1 += e + 1; j1 += e + 1; } else { bad.vol++; continue; }
-          if (wrong()) { bad.vol++; continue; }
+          if (okAt(i0 - k, j0 - k)) { i0 -= k; j0 -= k; } else if (okAt(i1 + e, j1 + e)) { i1 += e + 1; j1 += e + 1; } else { bad.vol++; bad.list.push([S(T, i0, i1).trim(), S(U, j0, j1).trim(), d]); continue; }
+          if (wrong()) { bad.vol++; bad.list.push([S(T, i0, i1).trim(), S(U, j0, j1).trim(), d]); continue; }
         }
         A = S(T, i0, i1).trim(); B = S(U, j0, j1).trim();
       }
@@ -91,17 +131,18 @@ window.BiseoLearn = (() => {
     if (bad.vol && !lab && !locked && !HOLE.test(d) && !ctx.dirty(d) && !ctx.dirtyNew(a)) {   // "(확인 필요)"를 채운 것은 말투가 아니라 값(fill.js가 처리)
       const dv = T.filter(t => t.v).map(t => t.s), used = new Set(); let ok = true;
       const b = U.map(t => { if (!t.v) return t.s; const i = dv.findIndex((x, n) => x === t.s && !used.has(n)); if (i < 0) { ok = false; return ""; } used.add(i); return `{${i}}`; }).join("");
-      const p = keyOf(d); if (ok && p && !/[{}]/.test(d + a)) return { out: [{ t: "line", p, b }], bad: { vol: 0, lock: 0 } };
+      const p = keyOf(d); if (ok && p && !/[{}]/.test(d + a)) return { out: [{ t: "line", p, b }], bad: { vol: 0, lock: 0, list: [] } };
     }
     return { out, bad };
   }
 
   /** 자동 글(base)과 고친 글(edited)을 비교 → {props:[규칙 후보], skip:{vol,lock,big}} */
   function diff(base, edited, opt = {}) {
-    const props = [], skip = { vol: 0, lock: 0, big: 0 }, B = base.replace(/\r/g, "").split("\n").map(x => x.trimEnd()), E = edited.replace(/\r/g, "").split("\n").map(x => x.trimEnd());
+    const props = [], skip = { vol: 0, lock: 0, big: 0, list: [] }, B = base.replace(/\r/g, "").split("\n").map(x => x.trimEnd()), E = edited.replace(/\r/g, "").split("\n").map(x => x.trimEnd());
     if (!edited.trim() || !base.trim() || B.length > 600 || E.length > 600) return { props, skip };
     const values = jobWords(opt.values), place = [...jobWords(opt.place), ...values], prod = jobWords(opt.product), lock = LOCK[opt.kind], rules = opt.rules || [];
     const ctx = { place, lock, dirty: s => hits(s, place) || hits(s, prod), dirtyNew: s => ADDR.test(s) || hits(s, place) };
+    const slots = slotsOf(base), shape = shapeOf(opt.kind, base), no = (from, to, line, why) => skip.list.push({ from, to, label: (labelOf(line || "") || { text: "" }).text.replace(/^[\s■\-•*]+/, "").trim(), why: why || whyOf(from, to, line || "") });
     const D = [], A = []; diffRuns(B, E, (x, y) => x === y).forEach((h, n) => { for (let i = h.i0; i < h.i1; i++) if (B[i].trim()) D.push({ n, i, s: B[i] }); for (let j = h.j0; j < h.j1; j++) if (E[j].trim()) A.push({ n, j, s: E[j] }); });
     const keyFor = s => { const k = keyOf(s); return !k || (k[0] === "S" && ctx.dirty(s)) ? null : k; };
     const cnt = k => B.filter(x => keyOf(x) === k).length;
@@ -116,6 +157,15 @@ window.BiseoLearn = (() => {
       const ku = up && keyFor(up), kd = dn && keyFor(dn);
       if (k && ku && ku !== k) add({ t: "move", p: k, a: ku, b: "after" }); else if (k && kd && kd !== k) add({ t: "move", p: k, a: kd, b: "before" }); else skip.big++;
     });
+    const clean = s => !hasVol(bare(s)) && !ctx.dirtyNew(bare(s)) && !hits(bare(s), prod) && s.length <= 200, tpl = s => /[{}]/.test(s) ? "" : [s, slotify(s, slots)].find(x => clean(x) && !(x === s && slotify(s, slots) !== s)) || "";
+    // 1-1) 기억해서 넣은 줄을 또 고침 → 그 기억을 새 문장으로(지운 것은 4)에서)
+    const mine = s => rules.find(r => r.t === "add" && String(r.out || r.b).split("\n").some(x => x.trim() && x.trimEnd() === s));
+    D.slice().forEach(d => {
+      const r = mine(d.s); if (!r) return; const a = A.filter(x => x.n === d.n).map(x => ({ x, v: sim(d.s, x.s) })).sort((x, y) => y.v - x.v)[0]; if (!a || a.v < 0.3) return;
+      const i = String(r.out || r.b).split("\n").findIndex(x => x.trimEnd() === d.s), L = r.b.split("\n"), t = tpl(a.x.s); D.splice(D.indexOf(d), 1); A.splice(A.indexOf(a.x), 1);
+      if (!t) { skip.vol++; no(d.s, a.x.s, a.x.s); return; } const old = props.find(p => p.id === r.id); if (old) { const o = old.b.split("\n"); o[i] = t; old.b = o.join("\n"); return; }
+      L[i] = t; if (L.join("\n") !== r.b) { const { out: _, ...q } = r; add({ ...q, b: L.join("\n"), was: r.b }); }
+    });
     // 2) 고친 줄 짝짓기(같은 라벨이거나 절반 넘게 같은 줄)
     const pairs = [];
     D.slice().forEach(d => {
@@ -123,27 +173,26 @@ window.BiseoLearn = (() => {
       const c = A.filter(a => a.n === d.n && a.j > last).map(a => ({ a, v: (kl && labelOf(a.s) && labelOf(a.s).key === kl.key ? 1 : 0) + sim(d.s, a.s) })).sort((x, y) => y.v - x.v)[0];
       if (c && c.v >= 0.4) { pairs.push({ d, a: c.a }); D.splice(D.indexOf(d), 1); A.splice(A.indexOf(c.a), 1); }
     });
-    pairs.forEach(({ d, a }) => { const r = lineDiff(d.s, a.s, ctx); r.out.forEach(add); skip.vol += r.bad.vol; skip.lock += r.bad.lock; });
+    pairs.forEach(({ d, a }) => { const r = lineDiff(d.s, a.s, ctx); r.out.forEach(add); skip.vol += r.bad.vol; skip.lock += r.bad.lock; r.bad.list.forEach(x => no(...x)); });
     // 3) 통째로 다시 쓴 줄
-    const clean = s => !hasVol(s) && !ctx.dirtyNew(s) && s.length <= 200 && !/[{}]/.test(s);
     D.slice().forEach(d => {
       const a = A.find(x => x.n === d.n); if (!a || D.filter(x => x.n === d.n).length !== A.filter(x => x.n === d.n).length) return;
       const k = keyFor(d.s); D.splice(D.indexOf(d), 1); A.splice(A.indexOf(a), 1);
-      if (lock && lock.test(d.s)) skip.lock++; else if (k && !labelOf(d.s) && clean(a.s)) add({ t: "line", p: k, b: a.s }); else skip.big++;
+      if (lock && lock.test(d.s)) skip.lock++; else if (k && !labelOf(d.s) && clean(a.s) && !/[{}]/.test(a.s)) add({ t: "line", p: k, b: a.s }); else { skip.big++; no(d.s, a.s, d.s, "문장이 통째로 바뀌어 자리를 정할 수 없음"); }
     });
     // 4) 뺀 줄
     const byKey = new Map(); D.forEach(d => { const k = keyFor(d.s) || "?" + d.i; byKey.set(k, [...(byKey.get(k) || []), d]); });
     byKey.forEach((ds, k) => {
-      const old = rules.find(r => r.t === "add" && r.b.split("\n").some(x => x.trim() && x === ds[0].s)); if (old) { if (!props.some(p => p.undo === old.id)) add({ undo: old.id, r: old }); return; }
+      const old = mine(ds[0].s); if (old) { if (!props.some(p => p.undo === old.id)) add({ undo: old.id, r: old }); return; }
       if (lock && ds.some(d => lock.test(d.s))) { skip.lock += ds.length; return; }
-      if (k[0] === "?" || cnt(k) !== ds.length) { skip.vol += ds.length; return; }
+      if (k[0] === "?" || cnt(k) !== ds.length) { skip.vol += ds.length; ds.forEach(d => no(d.s, "", d.s)); return; }
       add({ t: "del", p: k });
     });
     // 5) 넣은 줄(이어진 줄은 하나로)
     const groups = []; A.forEach(a => { const g = groups[groups.length - 1]; if (g && E.slice(g[g.length - 1].j + 1, a.j).every(x => !x.trim())) g.push(a); else groups.push([a]); });
     const adds = groups.map(g => {
-      const j0 = g[0].j, j1 = g[g.length - 1].j, text = E.slice(j0, j1 + 1);
-      if (!text.filter(x => x.trim()).every(clean) || text.length > 10) { skip.vol += g.length; return null; }
+      const j0 = g[0].j, j1 = g[g.length - 1].j, raw = E.slice(j0, j1 + 1), text = raw.map(x => x.trim() ? tpl(x) : x);
+      if (raw.some((x, i) => x.trim() && !text[i]) || text.length > 10) { skip.vol += g.length; g.forEach(x => no("", x.s, x.s)); return null; }
       const up = near(E, j0, -1), dn = near(E, j1, 1), body = text.join("\n");
       if (!dn) return { t: "add", p: "end", a: "", b: "\n".repeat(up ? Math.min(3, j0 - up.j - 1) : 0) + body };
       if (!up) return { t: "add", p: "top", a: "", b: body + "\n".repeat(Math.min(3, dn.j - j1 - 1)) };
@@ -152,7 +201,7 @@ window.BiseoLearn = (() => {
       if (kd) return { t: "add", p: "before", a: kd, b: body + "\n".repeat(Math.min(3, dn.j - j1 - 1)) };
       skip.big++; return null;
     }).filter(Boolean);
-    adds.forEach(x => { if (x.a && adds.filter(y => y.a === x.a && y.b === x.b && y.p === x.p).length < cnt(x.a)) { skip.big++; return; } add(x); });
+    adds.forEach(x => { if (shape) x.m = shape; if (x.a && adds.filter(y => y.a === x.a && y.b === x.b && y.p === x.p).length < cnt(x.a)) { skip.big++; no("", x.b.trim(), "", "같은 자리가 여러 곳이라 정할 수 없음"); return; } add(x); });
     // 같은 후보 합치기 + 앞 규칙 고쳐 쓰기(A→B 다음 B→C = A→C, B→A = 앞 기억 지우기)
     const seen = new Map(), out = [];
     props.forEach(p => {
@@ -163,7 +212,7 @@ window.BiseoLearn = (() => {
     });
     return { props: out, skip };
   }
-  function sig(r) { return r.undo ? "undo|" + r.undo : [r.t, r.p || "", r.a || "", r.b == null ? "" : r.b].join("|"); }
+  function sig(r) { return r.undo ? "undo|" + r.undo : [r.t, r.p || "", r.a || "", r.b == null ? "" : r.b, ...(r.m ? [r.m] : [])].join("|"); }
 
   const digits = s => (s.match(/\d+/g) || []).sort().join(",");
   /** 낱말 바꾸기: 날짜·수량·번호와 '건마다 다른 줄'의 값은 건드리지 않음 */
@@ -203,7 +252,11 @@ window.BiseoLearn = (() => {
   /** 규칙을 오래된 것부터 적용 → {text, used:[적용된 규칙]} */
   function apply(text, rules) {
     const used = []; let t = String(text || ""); if (!t.trim()) return { text: t, used };
-    (rules || []).slice().sort((a, b) => (a.at || 0) - (b.at || 0)).forEach(r => { let o = t; try { o = runOne(t, r); } catch (e) {} if (o !== t) { used.push(r); t = o; } });
+    const S = slotsOf(t), sh = shapeOf("i", t);
+    (rules || []).slice().sort((a, b) => (a.at || 0) - (b.at || 0)).forEach(r => {
+      if (r.m && r.m !== sh) return; let q = r; if (r.t === "add" && r.b.search(SLOT) >= 0) { const b = fillSlots(r.b, S); if (b === null) return; q = { ...r, b }; }   // v1.99 모양이 다르거나 자리를 못 채우면 안 넣음
+      let o = t; try { o = runOne(t, q); } catch (e) {} if (o !== t) { used.push(q === r ? r : { ...r, out: q.b }); t = o; }
+    });
     return { text: t, used };
   }
   const kn = k => String(k || "").slice(2).replace(/#/g, "○");
@@ -211,6 +264,7 @@ window.BiseoLearn = (() => {
   function say(r) {
     if (r.undo) return `기억한 내용 삭제: ${say(r.r)}`;
     if (r.t === "fact") { const m = /^(\d+)x(\d+)$/.exec(r.b); return `${r.a} ${{ factory: "공장", lid: "뚜껑색", use: "용도", pal: "한 빠렛" }[r.p]} : ${r.p === "pal" && m ? `${m[1] * m[2] / 1000}톤` : r.b}`; }
+    if (r.t === "add" && r.b.search(SLOT) >= 0) return say({ ...r, b: r.b.replace(SLOT, "[$1]") });
     if (r.t === "rep") return r.b.trim() ? `${q(r.a)} → ${q(r.b)}` : `${q(r.a)} 제외`;
     if (r.t === "line") return `${q(kn(r.p))} 줄 → ${q(r.b.replace(/\{\d+\}/g, "○"))}`;
     if (r.t === "del") return `${q(kn(r.p))} 줄 제외`;
@@ -220,14 +274,14 @@ window.BiseoLearn = (() => {
   /** 저장된 값 모양 검사 */
   function clean(id, v) {
     if (!v || typeof v !== "object" || !["rep", "line", "del", "add", "move", "fact"].includes(v.t) || typeof v.k !== "string") return null;
-    const s = (x, n) => typeof x === "string" ? x.slice(0, n) : ""; const r = { id, k: v.k.slice(0, 4), w: s(v.w, 40), t: v.t, p: s(v.p, 200), a: s(v.a, 200), b: s(v.b, 1500), at: Number(v.at) || 0, s: Number(v.s) || 0, ...(v.c ? { c: 1, j: s(v.j, 80) } : {}) };
+    const s = (x, n) => typeof x === "string" ? x.slice(0, n) : ""; const r = { id, k: v.k.slice(0, 4), w: s(v.w, 40), t: v.t, p: s(v.p, 200), a: s(v.a, 200), b: s(v.b, 1500), at: Number(v.at) || 0, s: Number(v.s) || 0, ...(/^[12]L?$/.test(v.m || "") ? { m: v.m } : {}), ...(v.c ? { c: 1, j: s(v.j, 80) } : {}) };
     if (r.t === "fact") return ["factory", "lid", "use", "pal"].includes(r.p) && r.a && r.b ? r : null;
     if (r.t === "line" && /\{[1-9]\}/.test(r.b) && !/\{0\}/.test(r.b)) return null;   // v1.85 "(확인 필요)"를 채운 것을 잘못 배운 옛 틀(공장 이름이 박힘)
     return (r.t === "rep" && !r.a) || (["line", "del", "move"].includes(r.t) && !r.p) ? null : r;
   }
   /** 말투만 바꾼 고침인지(제품·주소·공장 말이 없는 낱말 바꿈) → 묻지 않고 바로 기억 */
   function wording(r, words) { return r.t === "rep" && !hits(r.a, words) && !hits(r.b, words) && /[가-힣A-Za-z]{2}/.test(r.a + r.b); }
-  return { diff, apply, say, sig, clean, keyOf, hasVol, wording, jobWords };
+  return { diff, apply, say, sig, clean, keyOf, hasVol, wording, jobWords, asking, slotsOf, sim };
 })();
 
 // ================= 화면 =================
@@ -293,10 +347,9 @@ function learnRow() {
 /** 질문 칸 그리기. done(남은 기준 다시 잡기) */
 function learnAsk(box, r, c, done) {
   box.textContent = ""; const sk = r.skip || {}, notes = [];
-  if (sk.vol) notes.push(`날짜·톤수·번호·주소처럼 건마다 다른 것 ${sk.vol}곳은 기억하지 않습니다`);
   if (sk.lock) notes.push(`앱이 보낸 문자를 알아보는 데 쓰는 줄 ${sk.lock}곳은 기억하지 않습니다`);
-  if (sk.big) notes.push(`많이 바뀌거나 자리를 정할 수 없는 ${sk.big}곳은 기억하지 못합니다`);
-  if (!r.props.length && !notes.length) { box.style.display = "none"; return; } box.style.display = "";
+  const list = sk.list || [], cut = x => x.length > 60 ? x.slice(0, 60) + "…" : x;
+  if (!r.props.length && !notes.length && !list.length) { box.style.display = "none"; return; } box.style.display = "";
   if (r.props.length) {
     box.appendChild(mkEl("learn-q", "🧠 고친 내용 기억")); const off = c.off = c.off || new Set(), on = r.props.map(p => !off.has(BiseoLearn.sig(p))), w = r.info.w; let who = typeof c.who === "string" ? c.who : w;
     r.props.forEach((p, i) => { const l = document.createElement("label"), x = document.createElement("input"); x.type = "checkbox"; x.checked = on[i]; x.addEventListener("change", () => { on[i] = x.checked; const s = BiseoLearn.sig(p); if (x.checked) off.delete(s); else off.add(s); }); l.appendChild(x); l.appendChild(document.createTextNode(" " + BiseoLearn.say(p) + (p.n > 1 ? ` (${p.n}곳)` : "") + (learnNow(p, r.info, c) ? " · 다음 글부터 적용" : " · 같은 수정이 한 번 더 나오면 적용"))); box.appendChild(l); });
@@ -308,6 +361,11 @@ function learnAsk(box, r, c, done) {
       ps.forEach(p => learnNo.add((c.key || "") + "|" + BiseoLearn.sig(p)));
       c.base = made ? c.make() : BiseoLearn.apply(c.base, ps.filter(p => !p.undo && p.was == null).map((p, i) => ({ ...p, at: i }))).text; done(true); } }, "btn btn-primary btn-sm"));
     row.appendChild(mkBtn("이번만", () => { r.props.forEach(p => learnNo.add((c.key || "") + "|" + BiseoLearn.sig(p))); done(false); }, "btn btn-sm")); box.appendChild(row);
+  }
+  if (list.length) {
+    box.appendChild(mkEl("learn-q learn-one", "📌 이번 글에만 씀 (다음 글에는 넣지 않음)"));
+    list.slice(0, 8).forEach(x => box.appendChild(mkEl("learn-n", `${x.label ? x.label + " : " : ""}${x.from ? cut(x.from) + " → " : "추가 "}${x.to ? cut(x.to) : "삭제"} · ${x.why}`)));
+    if (list.length > 8) box.appendChild(mkEl("muted learn-n", `그 밖에 ${list.length - 8}곳`));
   }
   notes.forEach(t => box.appendChild(mkEl("muted learn-n", t)));
 }
@@ -323,9 +381,9 @@ function learnPutRules(k, w, ps, cand, job) {
   if (Object.keys(m).length + ps.filter(p => !p.undo && !p.id).length > LEARN_MAX) { showToast(`기억은 ${LEARN_MAX}개까지입니다. 설정에서 안 쓰는 것을 지워 주세요`); return null; }
   ps.forEach((p, i) => {
     if (p.undo) { delete m[p.undo]; return; }
-    const same = Object.keys(m).find(id => { const x = m[id]; return x && x.k === k && (x.w || "") === w && x.t === p.t && (x.p || "") === (p.p || "") && (x.a || "") === (p.a || "") && ((p.t !== "add" && !cand && !x.c) || x.b === p.b); });
+    const same = Object.keys(m).find(id => { const x = m[id]; return x && x.k === k && (x.w || "") === w && x.t === p.t && (x.p || "") === (p.p || "") && (x.a || "") === (p.a || "") && (x.m || "") === (p.m || "") && ((p.t !== "add" && !cand && !x.c) || x.b === p.b || (p.t === "add" && !cand && !x.c && BiseoLearn.sim(x.b, p.b) >= 0.6)); });   // v1.99 같은 자리의 비슷한 줄은 새 문장으로 바꿈(두 번 안 넣음)
     const id = p.id && m[p.id] && (m[p.id].w || "") === w ? p.id : same || now.toString(36) + i + Math.random().toString(36).slice(2, 6);
-    m[id] = { k, w, t: p.t, p: p.p || "", a: p.a || "", b: p.b == null ? "" : p.b, at: p.id === id && m[id] ? m[id].at : now + i, s: now, ...(cand ? { c: 1, j: String(job || "").slice(0, 80) } : {}) };
+    m[id] = { k, w, t: p.t, p: p.p || "", a: p.a || "", b: p.b == null ? "" : p.b, ...(p.m ? { m: p.m } : {}), at: p.id === id && m[id] ? m[id].at : now + i, s: now, ...(cand ? { c: 1, j: String(job || "").slice(0, 80) } : {}) };
   });
   if (!learnPut(m)) return null; renderLearn(); return learnBack(old, m);
 }
@@ -339,9 +397,9 @@ const LEARN_CAND = 60 * 86400000;
 function learnJob(c) { return String((c.log && c.log.tasks && c.log.tasks[0]) || (c.lt && c.lt[0]) || c.key || ""); }
 function learnWho(c, i) { return typeof c.who === "string" ? c.who : i.w; }
 /** 같은 고침을 다른 건에서 60일 안에 본 적이 있는지 */
-function learnSeen(p, i, c) { const s = BiseoLearn.sig(p), w = learnWho(c, i), j = learnJob(c); return learnRules(true).find(r => r.c && r.k === i.k && r.w === w && BiseoLearn.sig(r) === s && Date.now() - r.s < LEARN_CAND && r.j !== j); }
+function learnSeen(p, i, c) { const s = BiseoLearn.sig(p), w = learnWho(c, i), j = learnJob(c); const like = r => r.t === "add" && p.t === "add" && (r.p || "") === (p.p || "") && (r.a || "") === (p.a || "") && (r.m || "") === (p.m || "") && BiseoLearn.sim(r.b, p.b) >= 0.6; return learnRules(true).find(r => r.c && r.k === i.k && r.w === w && (BiseoLearn.sig(r) === s || like(r)) && Date.now() - r.s < LEARN_CAND && r.j !== j); }
 /** 이번에 바로 기억할 고침인지: 말투 낱말 / 이미 기억한 것을 또 고침 / 다른 건에서 이미 한 번 나온 고침. 나머지는 후보로만 */
-function learnNow(p, i, c) { return !!(p.undo || p.id || BiseoLearn.wording(p, i.words || []) || learnSeen(p, i, c)); }
+function learnNow(p, i, c) { return !!(p.undo || p.id || BiseoLearn.asking(p) || BiseoLearn.wording(p, i.words || []) || learnSeen(p, i, c)); }
 /** 글을 쓴 때(보냄·복사·저장): 묻지 않고 기억. 반환 = {text, undo} | null */
 function learnAuto(c, v) {
   const r = learnDiff(c, v); if (!r.props.length) return null; const i = r.info, w = learnWho(c, i), ps = r.props.filter(p => !(c.off && c.off.has(BiseoLearn.sig(p)))), now = ps.filter(p => learnNow(p, i, c)), cand = ps.filter(p => !now.includes(p)), us = [], nos = [];
