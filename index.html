@@ -1194,7 +1194,27 @@
     .car-chg { margin-top:6px; padding:6px 8px; border-radius:8px; background:rgba(250,204,21,.18); }
     .car-item .btn { white-space:nowrap; flex-shrink:0; }
     .car-sub { font-weight:800; margin:12px 0 4px; }
-    #car-list { max-height:38vh; overflow-y:auto; }
+    /* v1.98 차량 연결 목록 */
+    .car-when { font-weight:800; color:var(--text); }
+    .car-p { font-weight:800; }
+    .car-s { font-size:13px; color:var(--muted, #6b7280); }
+    #car-list .ok, .car-cols .ok { color:#15803d; font-weight:700; }
+    #car-list .warn, .car-cols .warn { color:#b45309; font-weight:700; }
+    .car-sec { font-weight:800; margin:12px 0 4px; }
+    #car-list .car-item.cand { border:2px solid #22a355; border-radius:12px; padding:8px 10px; margin-bottom:6px; }
+    .car-chips { display:flex; gap:6px; margin:12px 0 0; } .car-chips .btn { flex:1; white-space:nowrap; padding-left:2px; padding-right:2px; }
+    .car-grp { display:flex; justify-content:space-between; gap:8px; font-weight:800; margin:10px 0 0; padding:4px 10px; border-radius:8px; background:rgba(128,128,128,.14); }
+    .car-fold { display:flex; justify-content:space-between; gap:8px; width:100%; margin:12px 0 4px; padding:11px 12px; border:1px solid var(--border, rgba(128,128,128,.4)); border-radius:12px; background:transparent; color:var(--text); font:inherit; font-weight:800; cursor:pointer; }
+    .car-cols, .car-head { display:none; }
+    @media (min-width: 900px) {
+      html.pc-dev:not(.pc) #car-modal .modal-box { max-width:1040px; }
+      html.pc-dev:not(.pc) #car-list .car-item, html.pc-dev:not(.pc) .car-head { display:grid; grid-template-columns:90px 56px minmax(80px,1fr) 130px 100px 90px minmax(150px,1.6fr) 72px; gap:8px; align-items:center; }
+      html.pc-dev:not(.pc) .car-head { font-size:13px; color:var(--muted, #6b7280); border-bottom:2px solid rgba(128,128,128,.35); padding-bottom:4px; }
+      html.pc-dev:not(.pc) #car-list .car-tx { display:none; }
+      html.pc-dev:not(.pc) .car-cols { display:contents; font-size:14px; }
+      html.pc-dev:not(.pc) .car-cols span { overflow-wrap:anywhere; }
+      html.pc-dev:not(.pc) .car-chips { max-width:440px; }
+    }
     .car-item.on { outline:2px solid rgba(99,102,241,.6); outline-offset:2px; border-radius:8px; }
     .car-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; border-top:1px solid rgba(128,128,128,.25); }
     #car-now { margin-top:8px; }
@@ -5799,7 +5819,6 @@
       });
       return out.sort((a, b) => String(b.m.at).localeCompare(String(a.m.at)));
     }
-    function carTitle(it) { return `🚛 ${it.c.plate} ${it.c.name || ""}${it.c.tons ? ` ${it.c.tons}톤` : ""} · ${[...it.c.gu, ...it.c.dong].join(" ") || "하차지 없음"}${it.c.day ? ` · ${it.c.day.slice(5).replace("-", "/")} 착` : ""} (${hm(it.m.at)})`; }
     /** v1.43.2 배차 문자 알림을 누르면: 붙은 업무로, 없으면 가장 맞는 출고 업무로(그 업무의 [차량 붙이기]에서 고름) */
     function goCarMsg(id) {
       const its = carItems().filter(x => x.m.id.toLowerCase() === id);
@@ -5898,24 +5917,77 @@
     function openCarPick(id, how) {
       const t = approvedTasks.find(x => x.id === id); if (!t || !canCarPick(t)) return;
       carPickId = id; carPickAdd = how === "add"; const d = t.rawDetails || {};
-      document.getElementById("car-task").textContent = [t.date.slice(5).replace("-", "/"), d.product, d.dest].filter(Boolean).join(" · ") || t.rawContent || "";
+      const head = document.getElementById("car-task"); head.textContent = "";
+      let k = {}; try { k = BiseoMsg.loadKey(msgTask(t)); } catch (e) {}
+      const when = k.arr ? `${carDay(k.arr)}${k.a && k.a.h !== null ? ` ${String(k.a.h).padStart(2, "0")}:${String(k.a.mi || 0).padStart(2, "0")}` : ""} 도착` : `${t.date.slice(5).replace("-", "/")} 업무`;
+      head.append(carEl("div", "car-when", [when, k.factory ? `${k.factory} 출고` : ""].filter(Boolean).join(" · ")), carEl("div", "", [d.product, d.dest].filter(Boolean).join(" · ") || t.rawContent || ""));
       renderCarNow(t, how);
-      const box = document.getElementById("car-list"); box.textContent = "";
-      const its = carItems().map(it => { let sc = -99; try { sc = BiseoMsg.carScore(it.c, msgTask(t)); } catch (e) {} return { it, sc }; });
-      its.sort((a, b) => (b.sc >= 3) - (a.sc >= 3) || String(b.it.m.at).localeCompare(String(a.it.m.at)));
-      if (!its.length) { const e = document.createElement("div"); e.className = "muted"; e.textContent = "최근 3일 안에 전진물류가 보낸 차량 문자가 없습니다. 아래에 직접 넣어 주세요."; box.appendChild(e); }
-      its.slice(0, 20).forEach(({ it, sc }) => {
-        const row = document.createElement("div"); row.className = "car-item";
-        const tx = document.createElement("div"); tx.className = "car-tx";
-        const h = document.createElement("div"); h.style.fontWeight = "700"; h.textContent = carTitle(it); tx.appendChild(h);
-        const o = it.usedBy && approvedTasks.find(x => x.id === it.usedBy);
-        const tags = [sc >= 3 ? "✅ 이 업무와 맞음" : "", it.change ? "🔁 차량 변경 문자" : "", it.usedBy === id ? "이 업무에 붙어 있음" : o ? `다른 업무에 붙음: ${o.date.slice(5).replace("-", "/")} ${((o.rawDetails || {}).dest || "").split(/\s+/).slice(0, 3).join(" ")}` : ""].filter(Boolean);
-        if (tags.length) { const g = document.createElement("div"); g.className = "muted"; g.style.fontSize = "13px"; g.textContent = tags.join(" · "); tx.appendChild(g); }
-        row.appendChild(tx);
-        if (it.usedBy !== id) { const b = document.createElement("button"); b.type = "button"; b.className = "btn btn-sm btn-primary"; b.textContent = !dispCars(t).length ? "연결" : carPickAdd ? "추가" : "변경"; b.addEventListener("click", async () => { if (await attachCar(id, it.key, carPickAdd ? -1 : carEditIdx)) closeCarPick(); }); row.appendChild(b); }
-        box.appendChild(row);
-      });
+      carUsedOpen = carWide(); renderCarList();
       document.getElementById("car-modal").classList.add("open");
+    }
+    // ---- v1.98 차량 연결 목록: 이 업무 후보 → 다른 차 → 다른 업무에 붙은 차(접음). 도착일·공장·도착지·차량별로 묶어 봄
+    const CAR_BY = [["arr", "도착일별"], ["fac", "공장별"], ["dst", "도착지별"], ["pl", "차량별"]], CAR_BY_KEY = "biseo-car-by";
+    let carUsedOpen = false;
+    function carWide() { const c = document.documentElement.classList; return c.contains("pc-dev") && !c.contains("pc") && window.matchMedia("(min-width: 900px)").matches; }
+    function carBy() { const v = localStorage.getItem(CAR_BY_KEY); return CAR_BY.some(x => x[0] === v) ? v : "arr"; }
+    function carDay(d) { return d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}(${"일월화수목금토"[new Date(d + "T00:00:00Z").getUTCDay()]})` : ""; }
+    function carPlace(c) { return [...c.gu, ...c.dong].join(" "); }
+    function carGroupName(c, by) {
+      if (by === "arr") return c.day ? `${carDay(c.day)} 도착` : "도착일 안 적힘";
+      if (by === "fac") return c.factory ? `${c.factory} 출고` : "공장 안 적힘";
+      if (by === "dst") return c.gu.join(" ") || c.dong.join(" ") || "도착지 안 적힘";
+      return [c.plate, c.name].filter(Boolean).join(" ");
+    }
+    function carEl(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    /** 후보 = 아직 안 붙었고 3점 이상이며 도착일이 다르지 않은 차. sc = -99면 공장·도착지가 다른 차 */
+    function carJudge(it, t) {
+      const m = msgTask(t); let sc = -99, k = {}; try { k = BiseoMsg.loadKey(m); sc = BiseoMsg.carScore(it.c, m); } catch (e) {}
+      const off = !!(it.c.day && k.arr && it.c.day !== k.arr);
+      const hit = [it.c.day && it.c.day === k.arr ? "도착일" : "", it.c.factory && it.c.factory === k.factory ? "공장" : "", carPlace(it.c) && sc > -99 ? "도착지" : ""].filter(Boolean);
+      return { it, sc, off, hit, cand: !it.usedBy && sc >= 3 && !off };
+    }
+    function carRow(x, t, cand) {
+      const { it } = x, c = it.c, id = t.id, o = it.usedBy && approvedTasks.find(y => y.id === it.usedBy);
+      const row = carEl("div", "car-item" + (cand ? " cand" : "") + (it.usedBy ? " used" : ""));
+      const got = hm(it.m.at), car = [c.plate, c.name, c.tons ? `${c.tons}톤` : ""].filter(Boolean).join(" ");
+      const route = `${c.factory || "공장 안 적힘"} → ${carPlace(c) || "도착지 안 적힘"}`, day = c.day ? `${carDay(c.day)} 도착` : "도착일 안 적힘";
+      const usedTx = o ? `다른 업무에 붙음: ${o.date.slice(5).replace("-", "/")} ${((o.rawDetails || {}).dest || "").split(/\s+/).slice(0, 3).join(" ")}` : "";
+      const tags = [[cand ? `✅ ${x.hit.join("·")} 맞음` : "", "ok"], [cand && !c.day ? "도착일 안 적힘 · 날짜 확인" : "", "warn"], [x.off && x.sc > -99 ? "⚠ 이 업무와 도착일 다름" : "", "warn"], [it.change ? "🔁 차량 변경 문자" : "", ""]].filter(g => g[0]);
+      const tx = carEl("div", "car-tx");
+      tx.append(carEl("div", "car-p", car), carEl("div", "car-s", [route, day, `받음 ${got}`].join(" · ")));
+      if (usedTx) tx.append(carEl("div", "car-s", usedTx));
+      tags.forEach(([g, k]) => tx.append(carEl("div", "car-s " + k, g)));
+      const cols = carEl("div", "car-cols");
+      [day.replace(" 도착", ""), c.factory || "안 적힘", carPlace(c) || "안 적힘", c.plate, [c.name, c.tons ? `${c.tons}톤` : ""].filter(Boolean).join(" "), got].forEach(v => cols.append(carEl("span", "", v)));
+      const last = carEl("span", ""); if (usedTx) last.append(carEl("div", "", usedTx.replace("다른 업무에 붙음: ", ""))); tags.forEach(([g, k]) => last.append(carEl("div", k, g))); cols.append(last);
+      const b = carEl("button", "btn btn-sm" + (it.usedBy ? "" : " btn-primary"), !dispCars(t).length ? (it.usedBy ? "또 연결" : "연결") : carPickAdd ? "추가" : "변경"); b.type = "button";
+      b.addEventListener("click", async () => { if (await attachCar(id, it.key, carPickAdd ? -1 : carEditIdx)) closeCarPick(); });
+      row.append(tx, cols, b);
+      return row;
+    }
+    function renderCarList() {
+      const t = approvedTasks.find(x => x.id === carPickId); if (!t) return;
+      const box = document.getElementById("car-list"); box.textContent = "";
+      const all = carItems().filter(it => it.usedBy !== t.id).map(it => carJudge(it, t));   // 이 업무에 붙은 차는 위 '지금 차' 칸에만
+      if (!all.length) { box.append(carEl("div", "muted", carItems().length ? "받은 문자의 차는 모두 이 업무에 붙어 있습니다. 아래에 직접 넣을 수 있습니다." : "최근 3일 안에 전진물류가 보낸 차량 문자가 없습니다. 아래에 직접 넣어 주세요.")); return; }
+      const cand = all.filter(x => x.cand).sort((a, b) => !!b.it.c.day - !!a.it.c.day || b.sc - a.sc), rest = all.filter(x => !x.cand && !x.it.usedBy), used = all.filter(x => x.it.usedBy), by = carBy();
+      const head = () => { const h = carEl("div", "car-head"); ["도착일", "공장", "도착지", "차량번호", "기사", "받은 시각", "붙은 업무 · 확인", ""].forEach(v => h.append(carEl("span", "", v))); return h; };
+      box.append(head(), carEl("div", "car-sec", cand.length ? `⭐ 이 업무 후보 ${cand.length}대` : "⭐ 이 업무 후보 없음"));
+      cand.forEach(x => box.append(carRow(x, t, true)));
+      const chips = () => { const w = carEl("div", "car-chips"); CAR_BY.forEach(([k, nm]) => { const b = carEl("button", "btn btn-sm" + (k === by ? " btn-primary" : ""), nm); b.type = "button"; b.addEventListener("click", () => { try { prefSet(CAR_BY_KEY, k); } catch (e) { showToast("이 기기에 저장하지 못했습니다"); } renderCarList(); }); w.append(b); }); return w; };
+      const grouped = list => {
+        const m = new Map(); list.forEach(x => { const k = carGroupName(x.it.c, by); if (!m.has(k)) m.set(k, []); m.get(k).push(x); });
+        const g = [...m]; if (by === "arr") g.sort((a, b) => String(b[1][0].it.c.day || "").localeCompare(String(a[1][0].it.c.day || "")));
+        g.forEach(([k, l]) => { const h = carEl("div", "car-grp"); h.append(carEl("span", "", k), carEl("span", "", `${l.length}대`)); box.append(h); l.forEach(x => box.append(carRow(x, t, false))); });
+      };
+      if (rest.length || (used.length && carUsedOpen)) box.append(chips());
+      if (rest.length) { box.append(carEl("div", "car-sec", `아직 안 붙은 다른 차 ${rest.length}대`)); grouped(rest); }
+      if (used.length) {
+        const f = carEl("button", "car-fold"); f.type = "button"; f.setAttribute("aria-expanded", carUsedOpen ? "true" : "false");
+        f.append(carEl("span", "", `${carUsedOpen ? "▾" : "▸"} 다른 업무에 붙은 차 ${used.length}대`), carEl("span", "muted", carUsedOpen ? "접기" : "펼치기"));
+        f.addEventListener("click", () => { carUsedOpen = !carUsedOpen; renderCarList(); });
+        box.append(f); if (carUsedOpen) grouped(used);
+      }
     }
     function closeCarPick() { document.getElementById("car-modal").classList.remove("open"); carPickId = null; carEditIdx = -1; }
     async function saveCarManual() {
