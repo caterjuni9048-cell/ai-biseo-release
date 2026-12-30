@@ -2176,6 +2176,7 @@
   <script src="fill.js"></script>
   <script src="ship.js"></script>
   <script src="ipcha.js"></script>
+  <script src="picker.js"></script>
   <script src="intake.js"></script>
   <script>
     // 가상 예시 데이터
@@ -2935,6 +2936,7 @@
       ta.value = v; c.auto = ta.value;
     }
     ["product", "arrive", "dest", "receiver", "phone"].forEach(k => { const e = document.getElementById("ed-" + k); if (e) e.addEventListener("input", editSync); });
+    BiseoPick.attach(document.getElementById("ed-arrive"), { title: "도착일시 고르기", base: () => document.getElementById("edit-date").value });
     function sameDet(a, b) { return DET_FORM.every(k => (a[k] || "") === (b[k] || "")); }
     function closeEditModal() {
       const db = document.getElementById("edit-det"); if (db) db.style.display = "none";
@@ -3490,8 +3492,7 @@
       const ch = prompt("종류: 통화 / 문자 / 카톡 / 만남 / 기타", m ? m.channel : "통화"); if (ch === null) return;
       if (!CT_CH[ch.trim()]) { showToast("종류는 통화·문자·카톡·만남·기타 중 하나입니다"); return; }
       const now = new Date(Date.now() + 9 * 3600000).toISOString().slice(11, 16);
-      const tm = prompt("시각(예: 14:30)", m ? m.time : now); if (tm === null) return;
-      const t2 = tm.trim().replace(/^(\d):/, "0$1:"); if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t2)) { showToast("시각은 14:30처럼 적어 주세요"); return; }
+      const t2 = await BiseoPick.open({ mode: "t", title: "연락한 시각 고르기", value: m ? m.time : now, typing: false }); if (!t2) return;
       const memo = prompt("메모(300자까지, 없어도 됨)", m ? m.memo : ""); if (memo === null) return;
       if (memo.length > 300) { showToast("메모는 300자까지입니다"); return; }
       try { await Store.contactPut(Object.assign({ kind: "manual", day: ctDate || todayStr(), name: nm, channel: ch.trim(), at_time: t2, memo: memo.trim() }, m ? { id: m.id } : {})); showToast(m ? "고쳤습니다" : "직접 기록을 넣었습니다"); await loadContacts(); }
@@ -4993,6 +4994,7 @@
       const r = it ? it.raw : { title: "", final: "", date: "" };
       const set = (id, v) => { const x = document.getElementById(id); if (x) x.value = v; };
       set("se-title", r.title); set("se-final", r.final); set("se-date", r.date); set("se-status", it && it.cancelled ? "취소" : "진행");
+      const sd = document.getElementById("se-date"); if (sd) BiseoPick.attach(sd, { mode: "d", title: "날짜 고르기", base: () => r.date && /^\d{1,2}\/\d{1,2}$/.test(r.date) ? `${String(sentCur.day).slice(0, 4)}-${r.date.split("/").map(x => x.padStart(2, "0")).join("-")}` : sentCur.day });
     }
     function openSentEdit(idx) { sentEditIdx = idx; showSentSummary(sentCur); const f = document.getElementById("sent-edit"); if (f && f.scrollIntoView) f.scrollIntoView({ block: "nearest" }); }
     function closeSentEdit() { sentEditIdx = null; showSentSummary(sentCur); }
@@ -6723,7 +6725,7 @@
     renderExcludes();
     renderHome();
     // v1.32.1 휴대폰 뒤로 가기: 창(배차 문자·고치기·종류·하루 요약 고치기)이 열려 있으면 창만 닫음, 앱은 안 나감
-    const MODAL_CLOSE = { "talk-ov": () => Talk.hangup(), "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "move-modal": () => closeMove(), "cmd-err-modal": () => Cmd.errClose(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal() };
+    const MODAL_CLOSE = { "talk-ov": () => Talk.hangup(), "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "move-modal": () => closeMove(), "cmd-err-modal": () => Cmd.errClose(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal(), "pick-modal": () => BiseoPick.cancel() };
     let modalStack = [], modalPop = false, modalBack = false;
     const modalState = () => !!(history.state && history.state.biseo === "modal");
     function modalPush() {
