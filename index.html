@@ -1221,7 +1221,6 @@
     .fac-n { font-size: 14px; font-weight: 800; color: #854d0e; white-space: nowrap; margin-left: 6px; } .fac-n.all { color: #15803d; }
     /* v1.96 접힌 출고 칸 */
     .todo-row.ship-fold { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px 10px; align-items: center; padding: 8px 10px; margin: 8px 0; border: 1px solid var(--border); border-left: 5px solid #f59e0b; border-radius: 12px; cursor: pointer; container-type: inline-size; }
-    .todo-row.ship-fold.done { border-left-color: #22c55e; }
     .ship-fold .todo-check { margin: 0; }
     .sf-open { grid-column: 2; display: block; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
     .sf-l1 { display: block; font-size: 16px; font-weight: 800; } .sf-l1 > span:last-child:not(.co-head) { margin-left: 8px; font-size: 15px; font-weight: 600; }
@@ -1235,6 +1234,12 @@
     @container (max-width: 430px) { .ship-fold .sf-st { grid-column: 2 / 5; flex-direction: row; flex-wrap: wrap; align-items: center; max-width: none; } .ship-fold .sf-ar { grid-column: 4; grid-row: 1; } }
     .sf-bar { display: flex; align-items: center; gap: 6px; margin: 6px 0; } .sf-bar small { margin-right: auto; color: #6b7280; font-size: 13px; word-break: keep-all; } .sf-bar .btn { flex-shrink: 0; }
     .ship .sh-head { flex-wrap: wrap; } .sh-head .sh-fold { flex-shrink: 0; white-space: nowrap; }
+    /* v1.97 공장별 색: 공장 제목·접힌 칸·펼친 카드를 같은 색으로 */
+    .fc-a { --fc: #0891b2; --fbg: #cffafe; --ftx: #155e75; } .fc-b { --fc: #db2777; --fbg: #fce7f3; --ftx: #9d174d; }
+    .fc-c { --fc: #92633a; --fbg: #f1e4d8; --ftx: #6b4423; } .fc-n { --fc: #6b7280; --fbg: #e5e7eb; --ftx: #374151; }
+    .fac-sub.fc { background: var(--fbg); color: var(--ftx); border-left: 8px solid var(--fc); border-radius: 8px; padding: 6px 10px; }
+    .todo-row.ship-fold.fc { border: 2px solid var(--fc); border-left-width: 8px; background: var(--fbg); }
+    .todo-row.ship.fc { border-left: 8px solid var(--fc); padding-left: 8px; } .ship.fc > .sh-head { background: var(--fbg); border-radius: 8px; padding: 6px 8px; }
     .sh-wx { display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 14px; border: 1px solid #93c5fd; border-radius: 12px; padding: 6px 12px; margin-bottom: 8px; line-height: 1.5; }
     .sh-wx .w1 { white-space: nowrap; } .sh-wx b { color: #5a6478; margin-right: 2px; } .sh-wx em { font-style: normal; font-weight: 800; color: #1d4ed8; } .sh-wx em.ok { color: #15803d; } .sh-wx .ar { color: #6b7280; }
     .car-y small { font-size: 13px; color: #6b7280; margin-top: -4px; } .cb-r { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; } .cb-p { font-weight: 800; font-size: 18px; letter-spacing: .5px; } .cb-b { display: flex; flex-wrap: wrap; gap: 6px; } .cb-b .btn { margin: 0 !important; white-space: nowrap; }
@@ -4516,7 +4521,7 @@
       let last = null;
       return ts.map(t => { const f = fk(t); let h = "";
         if (f !== last) { const mine = ts.filter(x => fk(x) === f).length, tot = (all || ts).filter(x => fk(x) === f);
-          h = `<div class="fac-sub">🏭 ${escText(f ? BiseoMsg.factoryLabel(f, orgData.factories || []).label : "공장 미확인")} ${closed ? `완료 ${mine}건` : `${tot.length}건${facCount(tot)}`}</div>`; last = f; }
+          h = `<div class="fac-sub ${facCls(f)}">🏭 ${escText(f ? BiseoMsg.factoryLabel(f, orgData.factories || []).label : "공장 미확인")} ${closed ? `완료 ${mine}건` : `${tot.length}건${facCount(tot)}`}</div>`; last = f; }
         return h + row(t); }).join("");
     }
     function sortWork(list, gk) { return list.map(x => [workKey(gk(x)), x]).sort((a, b) => cmpKey(a[0], b[0])).map(e => e[1]); }
@@ -4629,7 +4634,12 @@
     }
     function shipCxHtml(ts) {
       if (!ts || !ts.length) return "";
-      return `<details class="shipcx-box"><summary>🚫 출고 취소 ${ts.length}건</summary>${ts.map(t => `<div class="shipcx-row"><span class="task-cancelled">${t.vendor}${coHd(t)} · ${t.date} · ${t.summary.slice(0, 60)}</span>${t.cancelReason ? `<div class="muted">사유: ${t.cancelReason}</div>` : ""}${CLOUD() ? `<button class="btn btn-sm" onclick="restoreTask(${idArg(t.id)}, true)">되돌리기</button>` : ""}</div>`).join("")}</details>`;
+      return `<details class="shipcx-box"><summary>🚫 출고 취소 ${ts.length}건</summary>${ts.map(t => `<div class="shipcx-row"><span class="task-cancelled">${t.vendor}${coHd(t)} · ${t.date} · ${t.summary.slice(0, 60)}</span>${t.cancelReason ? `<div class="muted">사유: ${t.cancelReason}</div>` : ""}${CLOUD() ? `<button class="btn btn-sm" onclick="restoreTask(${idArg(t.id)}, true)">되돌리기</button> <button class="btn btn-sm del-btn shipcx-del" onclick="shipCxDelete(${idArg(t.id)})">삭제</button>` : ""}</div>`).join("")}</details>`;
+    }
+    // v1.97 출고 취소 건 삭제(준 12/30) = 화면에서만 뺌(hidden_at, 기록은 남음). 누른 뒤 5초 안에 되돌리기
+    function shipCxDelete(id) {
+      if (!confirm("이 출고 취소 건을 삭제할까요?\n화면에서 없어지고 기록은 남습니다.")) return;
+      return hideItems([{ k: "task", id }]);
     }
     // v1.34 등록 취소한 업무 되돌리기(보관함) → 다시 정상 업무
     async function restoreTask(id, ship) {
