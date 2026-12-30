@@ -110,7 +110,7 @@ async function talkCarOk(id) {
 }
 
 // ---- 카드 ----
-// v1.95 접기(준 12/30 "A안: 모두 접힘"): 처음엔 모든 출고 건이 접힌 칸. 누르면 그 건만 펼침. 상태는 화면을 열어 둔 동안만
+// v1.96 접기(준 12/30 "A안: 모두 접힘"): 처음엔 모든 출고 건이 접힌 칸. 누르면 그 건만 펼침. 상태는 화면을 열어 둔 동안만
 let shipOpenDef = false; const shipOpen = new Map();
 function shipIsOpen(id) { return shipOpen.has(id) ? shipOpen.get(id) : shipOpenDef; }
 function shipFold(id, on) {
