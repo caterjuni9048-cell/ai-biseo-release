@@ -1167,7 +1167,7 @@
     .learn-box { font-size:14px; line-height:1.45; }
     #msg-learn { margin:6px 0; padding:8px 10px; border:1px dashed #6a8cff; border-radius:10px; }
     .learn-box label { display:block; margin:6px 0; overflow-wrap:anywhere; font-weight:400; }
-    .learn-q { font-weight:700; } .learn-sc { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; } .learn-n { font-size:13px; margin-top:4px; }
+    .learn-q { font-weight:700; } .learn-row + .learn-one, .msg-row + .learn-one { margin-top:10px; } .learn-sc { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; } .learn-n { font-size:13px; margin-top:4px; }
     .learn-g { font-weight:700; margin-top:10px; } .learn-r { display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid rgba(128,128,128,.25); }
     .learn-t { flex:1; min-width:0; overflow-wrap:anywhere; } .learn-r .btn { flex-shrink:0; white-space:nowrap; }
     /* v1.85 자동으로 채운 것·비어 있는 칸 */
@@ -1866,7 +1866,7 @@
 
         <div class="card block" id="learn-card">
           <div class="card-title">🧠 기억한 문자 고침</div>
-          <div class="muted">문자 창에서 고친 글을 저절로 기억해 다음 글에 씁니다. 줄을 넣거나 뺀 것은 같은 수정이 한 번 더 나올 때부터 씁니다. 날짜·톤수·차량번호·전화번호·주소는 기억하지 않습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
+          <div class="muted">문자 창에서 고친 글을 저절로 기억해 다음 글에 씁니다. "~부탁드립니다" 같은 줄은 바로, 그 밖에 넣거나 뺀 줄은 같은 수정이 한 번 더 나올 때부터 씁니다. 넣은 줄 안의 제품·톤수·빠렛은 다음 글의 값으로 바꿔 넣습니다. 날짜·톤수·차량번호·전화번호·주소는 기억하지 않습니다. 폰과 컴퓨터에 같이 저장됩니다.</div>
           <div id="learn-list" style="margin-top:6px;"></div>
         </div>
 
@@ -5729,7 +5729,7 @@
       const text = on => { const cars = new Map(); on.forEach(c => cars.set(c.task, [...(cars.get(c.task) || []), { ...c.car, no: c.no, of: items.filter(y => y.task === c.task).length }])); return BiseoMsg.ipchaText(group, cars, orgData.factories || [], fillSent(), left); };
       const make = () => text(items.filter(c => c.on)), gk = "i:" + [...new Set(group.map(BiseoMsg.ipchaGroupKey))].sort().join(",");
       const warn = ["확인한 차만 넣었습니다. 보내기 전에 차량번호·연락처를 한 번 더 보세요"]; if (items.some(c => !c.ok)) warn.push("확인 전인 차는 [맞음]을 누른 뒤 넣을 수 있습니다"); if (fresh.length && fresh.length < items.filter(c => c.ok).length) warn.push("이미 입차 문자를 보낸 차는 빼 두었습니다");
-      openMsgModal("🚗 입차 문자", "카톡방: " + kroomName(), warn.join(" · "), ...msgOpenArgs(x, "i", again, { key: gk, keys: [gk], make, lk: "i", lt: group.map(t => t.id), ip: { id, items, text }, log: { kind: "i", tasks: [id], to: kroomName(), cars: [] } }));
+      openMsgModal("🚗 입차 문자", "카톡방: " + kroomName(), warn.join(" · "), ...msgOpenArgs(x, "i", again, { key: gk, keys: [gk], make, lk: "i", lw: BiseoMsg.loadKey(group[0]).factory || "", lt: group.map(t => t.id), ip: { id, items, text }, log: { kind: "i", tasks: [id], to: kroomName(), cars: [] } }));
     }
     function openIpchaMsg(kind, id, again) {
       if (kind === "t" && useShipCard(shipTaskById(id) || {})) return openIpchaTask(id, again);
@@ -5758,7 +5758,7 @@
         make = () => BiseoMsg.ipchaText(group, cars, orgData.factories || [], fillSent());
       }
       const gk = "i:" + [...new Set(group.map(BiseoMsg.ipchaGroupKey))].sort().join(",") + (group.length ? "" : kind + ":" + id);
-      openMsgModal("🚗 입차 문자", "카톡방: " + kroomName(), warn.join(" · "), make(), { key: gk, keys: [gk], make, lk: "i", lt: group.map(t => t.id) });
+      openMsgModal("🚗 입차 문자", "카톡방: " + kroomName(), warn.join(" · "), make(), { key: gk, keys: [gk], make, lk: "i", ...(group.length ? { lw: BiseoMsg.loadKey(group[0]).factory || "" } : {}), lt: group.map(t => t.id) });
     }
     // 배차 받는 번호: 이 기기 설정(localStorage) → 없으면 최근 통화 보낸 이름에 '전진물류'가 들어간 휴대폰 번호
     const DTO_KEY = "biseo_dispatch_to", DTO_WORD = "전진물류";
