@@ -120,7 +120,7 @@ function shipFold(id, on) {
   if (!on) el.scrollIntoView({ block: "nearest" });
 }
 function shipFoldAll(on) { shipOpenDef = on; shipOpen.clear(); renderWorkList(); }
-function shipFoldBar() { return `<div class="sf-bar"><small>점 순서: ${LAMPS.map(x => x[1]).join(" · ")}</small><button type="button" class="btn btn-sm" onclick="shipFoldAll(true)">모두 펼치기</button><button type="button" class="btn btn-sm" onclick="shipFoldAll(false)">모두 접기</button></div>`; }
+function shipFoldBar(dots) { return `<div class="sf-bar"><small>${dots ? `점 순서: ${LAMPS.map(x => x[1]).join(" · ")}` : ""}</small><button type="button" class="btn btn-sm" onclick="shipFoldAll(true)">모두 펼치기</button><button type="button" class="btn btn-sm" onclick="shipFoldAll(false)">모두 접기</button></div>`; }
 /** 접힌 칸에서도 놓치면 안 되는 것: 펼친 카드에만 있는 경고 */
 function shipAlerts(t) {
   const out = [], fv = (t.rawDetails && t.rawDetails.factory) || "";

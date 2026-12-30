@@ -3,7 +3,8 @@
   "use strict";
   let rows = [], board = null, rowsAt = 0, boardAt = 0, busyRows = false, busyBoard = false, again = false, finding = false, boardErr = "", pend = null;
   let open = false, showDone = false, all = {}, why = {}, act = {};
-  try { open = localStorage.getItem("biseo_board_open") === "1"; } catch (e) {}
+  let shut = false;   // v2.0.3 챙길 약속 접기(준 12/31). 이 기기에 기억
+  try { open = localStorage.getItem("biseo_board_open") === "1"; shut = localStorage.getItem("biseo_follow_shut") === "1"; } catch (e) {}
   const $ = id => document.getElementById(id), day = n => new Date(Date.now() + 9 * 3600000 + (n || 0) * 86400000).toISOString().slice(0, 10);
   const md = d => { const x = new Date(d + "T00:00:00Z"); return `${x.getUTCMonth() + 1}/${x.getUTCDate()}(${"일월화수목금토"[x.getUTCDay()]})`; };
   const at = s => { const k = new Date(Date.parse(s) + 9 * 3600000).toISOString(); return `${md(k.slice(0, 10))} ${k.slice(11, 16)}`; };
@@ -46,7 +47,13 @@
     const box = $("home-follow"); if (!box) return; const xs = rows.filter(r => r.kind !== "need"), me = xs.filter(r => r.kind === "me" && live(r)).sort(byDue), them = xs.filter(r => r.kind === "them" && live(r)).sort(byDue);
     const done = xs.filter(r => r.state === "done" && r.closed_at && Date.parse(r.closed_at) > Date.now() - 3 * 86400000).sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at));
     box.style.display = rowsAt ? "" : "none"; if (!rowsAt) return; box.textContent = "";
-    box.append(el("div", "dg-top", "", [el("b", "", "🤝 챙길 약속"), btn(finding ? "찾는 중…" : "약속 찾기", "", find)])); box.querySelector(".dg-top button").disabled = finding;
+    const seek = btn(finding ? "찾는 중…" : "약속 찾기", "", find); seek.disabled = finding;
+    const fold = btn(shut ? "펼치기" : "접기", "btn-primary kp-fold", () => { shut = !shut; try { localStorage.setItem("biseo_follow_shut", shut ? "1" : "0"); } catch (e) {} paint(); $("home-follow").querySelector(".kp-fold").focus({ preventScroll: true }); }); fold.setAttribute("aria-expanded", shut ? "false" : "true");
+    box.append(el("div", "dg-top", "", [el("b", "", "🤝 챙길 약속"), seek, fold]));
+    if (shut) {
+      const late = me.concat(them).filter(r => r.due && r.due < day()).length, today = me.concat(them).filter(r => r.due === day()).length;
+      box.append(el("div", "kp-sub", [me.length ? `처리할 약속 ${me.length}` : "", them.length ? `받을 약속 ${them.length}` : "", today ? `오늘까지 ${today}` : "", late ? `지난 것 ${late}` : ""].filter(Boolean).join(" · ") || "챙길 약속이 없습니다.")); return;
+    }
     if (!me.length && !them.length) box.append(el("div", "muted", "챙길 약속이 없습니다. 통화·문자에서 하기로 한 말이 있으면 여기에 모읍니다."));
     [group("처리할 약속", "me", me), group("받을 약속", "them", them)].forEach(g => g && box.append(g));
     if (done.length) {
