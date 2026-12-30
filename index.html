@@ -1219,6 +1219,22 @@
     .sh-date { font-size: 14px; color: #6b7280; white-space: nowrap; } .sh-info { align-items: baseline; } .sh-car { min-height: 32px; padding: 0 12px; font-size: 14px; border-radius: 8px; }
     .fac-sub { font-size: 18px; margin: 14px 0 4px; opacity: 1; } .cat-group-title { font-size: 18px; }
     .fac-n { font-size: 14px; font-weight: 800; color: #854d0e; white-space: nowrap; margin-left: 6px; } .fac-n.all { color: #15803d; }
+    /* v1.96 접힌 출고 칸 */
+    .todo-row.ship-fold { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px 10px; align-items: center; padding: 8px 10px; margin: 8px 0; border: 1px solid var(--border); border-left: 5px solid #f59e0b; border-radius: 12px; cursor: pointer; container-type: inline-size; }
+    .todo-row.ship-fold.done { border-left-color: #22c55e; }
+    .ship-fold .todo-check { margin: 0; }
+    .sf-open { grid-column: 2; display: block; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
+    .sf-l1 { display: block; font-size: 16px; font-weight: 800; } .sf-l1 > span:last-child:not(.co-head) { margin-left: 8px; font-size: 15px; font-weight: 600; }
+    .sf-l2 { display: block; font-size: 14px; opacity: .7; }
+    .ship-fold.done .sf-open { opacity: .75; }
+    .sf-st { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 220px; }
+    .sf-tag { font-size: 14px; font-weight: 800; border-radius: 999px; padding: 2px 10px; background: #fef3c7; color: #92400e; text-align: center; } .sf-tag.ok { background: #dcfce7; color: #15803d; } .sf-tag.warn { background: #fee2e2; color: #b91c1c; }
+    .sf-dots { display: flex; gap: 5px; } .sf-dots i { width: 13px; height: 13px; box-sizing: border-box; border-radius: 50%; border: 2px solid #9ca3af; }
+    .sf-dots i.on { background: #22c55e; border-color: #22c55e; } .sf-dots i.wait { background: #eab308; border-color: #eab308; } .sf-dots i.go { border-color: #60a5fa; }
+    .sf-ar { color: #6b7280; font-weight: 800; }
+    @container (max-width: 430px) { .ship-fold .sf-st { grid-column: 2 / 5; flex-direction: row; flex-wrap: wrap; align-items: center; max-width: none; } .ship-fold .sf-ar { grid-column: 4; grid-row: 1; } }
+    .sf-bar { display: flex; align-items: center; gap: 6px; margin: 6px 0; } .sf-bar small { margin-right: auto; color: #6b7280; font-size: 13px; word-break: keep-all; } .sf-bar .btn { flex-shrink: 0; }
+    .ship .sh-head { flex-wrap: wrap; } .sh-head .sh-fold { flex-shrink: 0; white-space: nowrap; }
     .sh-wx { display: flex; flex-wrap: wrap; gap: 2px 18px; font-size: 14px; border: 1px solid #93c5fd; border-radius: 12px; padding: 6px 12px; margin-bottom: 8px; line-height: 1.5; }
     .sh-wx .w1 { white-space: nowrap; } .sh-wx b { color: #5a6478; margin-right: 2px; } .sh-wx em { font-style: normal; font-weight: 800; color: #1d4ed8; } .sh-wx em.ok { color: #15803d; } .sh-wx .ar { color: #6b7280; }
     .car-y small { font-size: 13px; color: #6b7280; margin-top: -4px; } .cb-r { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; } .cb-p { font-weight: 800; font-size: 18px; letter-spacing: .5px; } .cb-b { display: flex; flex-wrap: wrap; gap: 6px; } .cb-b .btn { margin: 0 !important; white-space: nowrap; }
@@ -3773,6 +3789,7 @@
     let linkHi = null;   // 자료를 다시 받아 목록을 다시 그려도 반짝임·원문 펼침 유지(3.5초)
     function linkFlash(el, orig) {
       if (!el) return false;
+      if (el.classList.contains("ship-fold")) { const id = el.id.slice(5), x = approvedTasks.find(t => String(t.id) === id); if (x) { shipFold(x.id, true); el = document.getElementById("trow-" + id) || el; } }   // v1.96 알림·바로가기로 온 건은 펼침
       linkHi = { id: el.id, orig: orig || null, until: Date.now() + 3500 };
       el.scrollIntoView({ block: "center" });
       el.classList.remove("link-flash"); void el.offsetWidth; el.classList.add("link-flash");
@@ -4370,7 +4387,7 @@
       const sorted = sortWork(open, taskGK);
       const groups = WGROUPS.map(g => [g, sorted.filter(t => taskGK(t).group === g)]).filter(g => g[1].length);
       const inG = (xs, g) => xs.filter(t => taskGK(t).group === g), doneS = sortWork(closed, taskGK);
-      listEl.innerHTML = groups.map(([g, ts]) => { const n = inG(closed, g).length; return groupTitle(g, ts.length, n) + facTitles(g, ts, row, inG(list, g)); }).join("") +
+      listEl.innerHTML = (list.some(useShipCard) ? shipFoldBar() : "") + groups.map(([g, ts]) => { const n = inG(closed, g).length; return groupTitle(g, ts.length, n) + facTitles(g, ts, row, inG(list, g)); }).join("") +
         (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + WGROUPS.map(g => facTitles(g, inG(doneS, g), row, null, true)).join("") : "") + shipCxHtml(shipCx);
       reapplyLinkHi();   // v1.21
     }

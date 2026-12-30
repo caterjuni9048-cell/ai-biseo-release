@@ -110,8 +110,47 @@ async function talkCarOk(id) {
 }
 
 // ---- 카드 ----
+// v1.96 접기(준 12/30 "A안: 모두 접힘"): 처음엔 모든 출고 건이 접힌 칸. 누르면 그 건만 펼침. 상태는 화면을 열어 둔 동안만
+let shipOpenDef = false; const shipOpen = new Map();
+function shipIsOpen(id) { return shipOpen.has(id) ? shipOpen.get(id) : shipOpenDef; }
+function shipFold(id, on) {
+  shipOpen.set(id, on); renderWorkList();
+  const el = document.getElementById("trow-" + id); if (!el) return;
+  const b = el.querySelector(on ? ".sh-fold" : ".sf-open"); if (b) b.focus({ preventScroll: true });
+  if (!on) el.scrollIntoView({ block: "nearest" });
+}
+function shipFoldAll(on) { shipOpenDef = on; shipOpen.clear(); renderWorkList(); }
+function shipFoldBar() { return `<div class="sf-bar"><small>점 순서: ${LAMPS.map(x => x[1]).join(" · ")}</small><button type="button" class="btn btn-sm" onclick="shipFoldAll(true)">모두 펼치기</button><button type="button" class="btn btn-sm" onclick="shipFoldAll(false)">모두 접기</button></div>`; }
+/** 접힌 칸에서도 놓치면 안 되는 것: 펼친 카드에만 있는 경고 */
+function shipAlerts(t) {
+  const out = [], fv = (t.rawDetails && t.rawDetails.factory) || "";
+  if (!t.done) {
+    if (!fv) out.push("공장 미확인");
+    if ((t.details || {}).product && BiseoMsg.useMiss(stepUse(t))) out.push("벽체·바닥 확인");
+    if (BiseoMsg.carLamp(stepTask(t)).re) out.push("배차 다시 확인");
+    if (taskDupRow(t) || taskCoRow(t) || taskDateRow(t) || taskSplitRow(t) || taskJobRow(t)) out.push("확인할 것 있음");
+    const c = t.date >= TODAY && latestCheck(), s = c && c.spots && c.spots[t.id];
+    const wet = s ? [s.from, s.to].find(x => x && x.st === "비") : null;
+    if (wet) out.push(`${wet.kind} 예보`);
+  }
+  if (String(t.summary).split("\n").some(x => x.startsWith("🔄 변경:"))) out.push("변경 있음");
+  return out;
+}
+function shipRow(t) {
+  const d = t.details || {}, id = idArg(t.id), v = lampView(t);
+  const vendor = !t.vendor || t.vendor === "미확인" ? "회사 미확인" : t.vendor;
+  const left = t.done ? [] : LAMPS.filter((x, i) => v[i][0] !== "on").map(x => x[1]);
+  const tag = t.done ? `<span class="sf-tag ok">출고완료</span>` : `<span class="sf-tag">남음: ${left.length > 2 ? `${left[0]} 외 ${left.length - 1}` : left.join(" · ")}</span>`;
+  const line = [d.arrive ? `${noBr(d.arrive)} 도착` : mdw(t.date), d.product ? noBr(d.product) : String(t.summary).split("\n")[0]].filter(Boolean).join(" · ");
+  const dots = `<span class="sf-dots" role="img" aria-label="${v.map((x, i) => `${LAMPS[i][1]} ${x[1]}`).join(", ")}">${v.map((x, i) => `<i class="${x[0]}" title="${LAMPS[i][1]} ${x[1]}"></i>`).join("")}</span>`;
+  return `<div class="todo-row ship-fold${t.done ? " done" : ""}" id="trow-${t.id}" onclick="if (!event.target.closest('input,button,a,select')) shipFold(${id}, true)">
+    <input type="checkbox" class="todo-check" aria-label="출고완료" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${id})" />
+    <button type="button" class="sf-open" aria-expanded="false" onclick="shipFold(${id}, true)"><span class="sf-l1">🏢 ${vendor}${coHd(t)}${d.dest ? `<span>${noBr(d.dest)}</span>` : ""}</span><span class="sf-l2">${line}</span></button>
+    <span class="sf-st">${tag}${shipAlerts(t).map(x => `<span class="sf-tag warn">⚠ ${x}</span>`).join("")}${taskTimeChip(t)}${dots}</span><span class="sf-ar" aria-hidden="true">▼</span></div>`;
+}
 function stepUse(t) { return { category: t.rawCategory || t.category, vendor: t.rawVendor || "", details: t.rawDetails || {} }; }
 function shipCard(t) {
+  if (!shipIsOpen(t.id)) return shipRow(t);
   const d = t.details || {}, id = idArg(t.id), fv = (t.rawDetails && t.rawDetails.factory) || "", opts = facOptions();
   if (fv && !opts.some(o => o.name === fv)) opts.push({ name: fv, label: fv });
   const fac = `<select class="input fac-sel" id="tf-${t.id}" onchange="setTaskFac(${id}, this.value)" aria-label="출고 공장"><option value="">미확인</option>${opts.map(o => `<option value="${escText(o.name)}"${o.name === fv ? " selected" : ""}>${escText(o.label)}</option>`).join("")}</select>`;
@@ -123,7 +162,7 @@ function shipCard(t) {
   const vendor = !t.vendor || t.vendor === "미확인" ? "회사 미확인" : t.vendor;
   const ch = String(t.summary).split("\n").filter(x => x.startsWith("🔄 변경:")).map(x => `<div class="det-change">${x}</div>`).join("");
   return `<div class="todo-row ship${t.done ? " ship-done" : ""}" id="trow-${t.id}">
-    <div class="sh-head"><input type="checkbox" class="todo-check" aria-label="출고완료" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${id})" /><span class="sh-co">🏢 ${vendor}${coHd(t)}${t.tag === "배차" ? ` <span class="dispatch-badge">🚚 배차</span>` : ""}</span><span class="sh-date">${mdw(t.date)} · ${SRC_NAME[t.source] || "직접 입력"}</span>${taskTimeChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${catSelect(t)}</div>
+    <div class="sh-head"><input type="checkbox" class="todo-check" aria-label="출고완료" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${id})" /><span class="sh-co">🏢 ${vendor}${coHd(t)}${t.tag === "배차" ? ` <span class="dispatch-badge">🚚 배차</span>` : ""}</span><span class="sh-date">${mdw(t.date)} · ${SRC_NAME[t.source] || "직접 입력"}</span>${taskTimeChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${catSelect(t)}<button type="button" class="btn btn-sm sh-fold" aria-expanded="true" onclick="shipFold(${id}, false)">▲ 접기</button></div>
     ${shipWxRow(t)}${taskDupRow(t)}${taskCoRow(t)}${taskDateRow(t)}${taskSplitRow(t)}${taskJobRow(t)}
     <div class="sh-body"><div class="sh-info">${lines.map(([k, v]) => `<span class="k${k === "배차" ? " k-car" : ""}">${k}</span><div class="v${k === "배차" ? " v-car" : k === "출고공장" && !fv ? " fac-unk" : ""}"${k === "출고공장" ? ` id="tfac-${t.id}"` : ""}>${v}</div>`).join("")}</div>${lampHtml(t)}</div>
     ${car.wide || ""}${iptCard(t)}${ch}
