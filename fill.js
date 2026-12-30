@@ -186,7 +186,7 @@ function fillRow() {
       const inp = document.createElement("input"); inp.type = "text"; inp.className = "input"; inp.maxLength = 200; inp.setAttribute("aria-label", BiseoFill.NAME[m.f]);
       inp.placeholder = { dest: "예: 서울 관악구 신림로 1(신림동)", arrive: "예: 12/29 오전 6시 30분", receiver: "예: 홍길동 과장 010-0000-0000", product: "예: 리파인(벽체용) 3톤" }[m.f] || "";
       if (m.f === "product") inp.value = (t.details || {}).product || "";
-      const go = () => { if (inp.value.trim()) fillPick(c, i, m, inp.value.trim()); }; inp.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) go(); }); r.appendChild(inp); r.appendChild(mkBtn("적용", go, "btn btn-sm"));
+      const go = () => { if (inp.value.trim()) fillPick(c, i, m, inp.value.trim()); }; inp.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) go(); }); r.appendChild(m.f === "arrive" ? BiseoPick.attach(inp, { title: "도착일시 고르기", needTime: true, base: () => t.date, onPick: go }) : inp); r.appendChild(mkBtn("적용", go, "btn btn-sm"));
     }
     add(r);
   }));
