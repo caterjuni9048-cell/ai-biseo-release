@@ -1014,7 +1014,7 @@
     .wf-box.on > summary { border-color: #2563eb; color: #1d4ed8; background: #eff6ff; }
     .wf-box .work-chips { margin-top: 8px; }
     .wf-box .chip-btn { font-size: 13px; padding: 5px 10px; }
-    .wg-icon { margin-right: 4px; } .in-sub { font-size: 12px; font-weight: 800; padding: 1px 6px; border-radius: 999px; background: #fef9c3; color: #854d0e; margin-right: 4px; }
+    .done-tag { display: inline-block; margin-right: 6px; vertical-align: 1px; } .in-sub { font-size: 12px; font-weight: 800; padding: 1px 6px; border-radius: 999px; background: #fef9c3; color: #854d0e; margin-right: 4px; }
     .pts { margin: 6px 0 8px; padding: 8px 10px 8px 12px; border-radius: 10px; background: #eef2ff; color: #1e1b4b; }
     .pts-title { font-size: 13px; font-weight: 800; margin-bottom: 4px; } .pts-line { display: flex; gap: 6px; font-size: 15px; line-height: 1.45; padding: 2px 0; }
     .pts-n { font-weight: 800; flex: none; } .relabel-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 2px; }
@@ -4399,7 +4399,7 @@
         <div class="todo-row" id="trow-${t.id}">
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div class="todo-main">
-            <div style="font-weight:800;">${t.done ? `<span class="wg-icon" title="${taskGK(t).group}">${WG_ICON[taskGK(t).group]}</span>` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${isFacTask(t) && (!t.vendor || t.vendor === "미확인") ? "회사 미확인" : t.vendor}${coHd(t)}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="hd-tail"><span class="muted hd-date">${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</span></div>
+            <div style="font-weight:800;">${t.done ? `<span class="sf-tag ok done-tag">${doneLabel(taskGK(t).group)}</span> ` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${isFacTask(t) && (!t.vendor || t.vendor === "미확인") ? "회사 미확인" : t.vendor}${coHd(t)}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="hd-tail"><span class="muted hd-date">${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</span></div>
             ${taskDupRow(t)}${taskCoRow(t)}${taskFacRow(t)}${taskDateRow(t)}${taskSplitRow(t)}${taskJobRow(t)}${taskBodyHtml(t)}${taskMsgBtns(t)}
           </div>
           ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 수정</button>${canShipCancel(t) ? `<button class="btn btn-sm btn-ship-cx" onclick="shipCancel(${idArg(t.id)})">🚫 출고 취소</button>` : ""}<button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
@@ -4410,7 +4410,7 @@
       const groups = WGROUPS.map(g => [g, sorted.filter(t => taskGK(t).group === g)]).filter(g => g[1].length);
       const inG = (xs, g) => xs.filter(t => taskGK(t).group === g), doneS = sortWork(closed, taskGK);
       listEl.innerHTML = (list.some(useShipCard) ? shipFoldBar() : "") + groups.map(([g, ts]) => { const n = inG(closed, g).length; return groupTitle(g, ts.length, n) + facTitles(g, ts, row, inG(list, g)); }).join("") +
-        (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + WGROUPS.map(g => facTitles(g, inG(doneS, g), row, null, true)).join("") : "") + shipCxHtml(shipCx);
+        (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + WGROUPS.map(g => { const ts = inG(doneS, g); return ts.length ? doneTitle(g, ts.length) + facTitles(g, ts, row, null, true) : ""; }).join("") : "") + shipCxHtml(shipCx);
       reapplyLinkHi();   // v1.21
     }
 
@@ -4543,6 +4543,9 @@
     }
     function sortWork(list, gk) { return list.map(x => [workKey(gk(x)), x]).sort((a, b) => cmpKey(a[0], b[0])).map(e => e[1]); }
     function groupTitle(g, n, dn) { return `<div class="cat-group-title wg-${g}">${WG_ICON[g]} ${g} ${n}건${dn ? ` <small>· 완료 ${dn}건은 아래</small>` : ""}</div>`; }
+    // v2.0.2 완료 묶음도 종류별 머리줄(준 12/30 "무엇이 완료되었다는 표기가 없다")
+    function doneLabel(g) { return g === "기타" ? "완료" : g + "완료"; }
+    function doneTitle(g, n) { return `<div class="cat-group-title done-title wg-${g}">${WG_ICON[g]} ${g} 완료 ${n}건</div>`; }
     function inSubBadge(c) { return c in IN_SUB ? `<span class="in-sub">${catLabel(c).replace(" 입고", "")}</span> ` : ""; }
     // v1.17 통화 요약 ①②③ → 건마다 줄 바꿈 (글은 이미 escape된 상태)
     function fmtSum(s) { const t = String(s || ""); return /①/.test(t) ? t.replace(/\s*([②③④⑤⑥⑦⑧⑨])/g, "<br>$1") : t; }
