@@ -5944,7 +5944,7 @@
       const m = msgTask(t); let sc = -99, k = {}; try { k = BiseoMsg.loadKey(m); sc = BiseoMsg.carScore(it.c, m); } catch (e) {}
       const off = !!(it.c.day && k.arr && it.c.day !== k.arr);
       const hit = [it.c.day && it.c.day === k.arr ? "도착일" : "", it.c.factory && it.c.factory === k.factory ? "공장" : "", carPlace(it.c) && sc > -99 ? "도착지" : ""].filter(Boolean);
-      return { it, sc, off, hit, cand: !it.usedBy && sc >= 3 && !off };
+      return { it, sc, off, hit, cand: !it.usedBy && sc >= 3 && !off && BiseoMsg.dayFits(it.c, m, it.m.date, false) && !BiseoMsg.dongClash(it.c, m) };
     }
     function carRow(x, t, cand) {
       const { it } = x, c = it.c, id = t.id, o = it.usedBy && approvedTasks.find(y => y.id === it.usedBy);

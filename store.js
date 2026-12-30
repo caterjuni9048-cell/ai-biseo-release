@@ -346,6 +346,31 @@
   /** 글 하나 → 차량들. body = 글, date = 글 날짜 'YYYY-MM-DD' */
   // v1.34 붙여 쓴 지명 띄우기: "광진구중곡동" → "광진구 중곡동"(서버 dpSpacePlaces와 같음)
   function spacePlaces(s) { return String(s || "").replace(/([가-힣]{1,4}(?:구|군|시))(?=[가-힣]{1,4}(?:동|읍|면|리)(?![가-힣]))/g, "$1 "); }
+  /** v1.98.1 "착"이 안 붙은 날짜 말("31일 강서구", "12/31", "내일 입차") → 날짜들. 못 읽는 날짜는 ""(서버 dpDayHints와 같음) */
+  function dayHints(s, date) {
+    const t = String(s || ""), base = Date.parse(date + "T00:00:00Z"); if (!Number.isFinite(base)) return [];
+    const y = new Date(base).getUTCFullYear(), m0 = new Date(base).getUTCMonth(), out = [];
+    const put = tries => {
+      for (const [yy, mm, dd] of tries) { const x = Date.UTC(yy, mm, dd), diff = (x - base) / 86400000; if (new Date(x).getUTCDate() === dd && diff >= -2 && diff <= 30) { out.push(new Date(x).toISOString().slice(0, 10)); return; } }
+      out.push("");
+    };
+    const rest = t.replace(/(?<![\d\/-])(\d{1,2})(?:\s*월\s*(\d{1,2})\s*일|\/(\d{1,2})(?![\d\/])|-(\d{2})(?![\d-]))(?!\s*(?:시|톤|파|빠|p|개|말|포|대))/gi, (all, a, b, c, d) => {
+      const mm = +a, dd = +(b ?? c ?? d); if (mm < 1 || mm > 12 || dd < 1 || dd > 31 || (d && a.length < 2)) return all;
+      put([[y, mm - 1, dd], [y + 1, mm - 1, dd]]); return " ";
+    });
+    for (const m of rest.matchAll(/(?<!\d)(\d{1,2})\s*일(?!\s*간)/g)) if (+m[1] >= 1 && +m[1] <= 31) put([[y, m0, +m[1]], [y, m0 + 1, +m[1]]]);
+    if (/오늘|금일/.test(rest)) out.push(date);
+    if (/내일|명일|(?<![가-힣])낼/.test(rest)) out.push(addDays(date, 1));
+    if (/모레/.test(rest)) out.push(addDays(date, 2));
+    for (const m of rest.matchAll(/([월화수목금토일])요일/g)) out.push(addDays(date, (DOW_CH[m[1]] - new Date(base).getUTCDay() + 7) % 7));
+    return [...new Set(out)];
+  }
+  /** 착 날짜를 못 정했을 때만 단서를 붙임(착 날짜가 적혔는데 못 읽었으면 [""] = 자동으로 안 맞춤) */
+  function hintOf(s, dArr, day, date) {
+    if (day) return {};
+    const h = dArr === "" ? [""] : dayHints(s, date);
+    return h.length ? { hint: h } : {};
+  }
   function parseCars(body, date, org) {
     const text = String(body || "").replace(/\r/g, "");
     PLATE_RE.lastIndex = 0;   // v1.33 matchAll은 lastIndex를 이어받음(앞의 .test()가 남긴 위치부터 찾아 차량번호를 놓치던 문제)
@@ -396,10 +421,11 @@
       // v1.33 대배차: 이 차 뒤 ~ 다음 차 앞에 '빠지/취소/안 되'가 있으면 이 차는 빠짐(다음 차가 하차지·날짜 이어받음)
       const cancel = i + 1 < plates.length && CANCEL_RE.test(text.slice(aEnd, nextP));
       const tn = CAR_TONS_RE.exec(rest);   // v1.33.1 이 차에 실을 톤(표시용, '25톤카고' 같은 차 크기 빼고)
-      return { plate: plateNorm(m[0]), phone: phs.length ? phoneFmt(phs[0][0]) : "", gu, dong, day, dowMark, night, time, factory: factoryHint(seg, org) || hint, date, name, cancel, tons: tn ? tn[1] : "" };
+      return { plate: plateNorm(m[0]), phone: phs.length ? phoneFmt(phs[0][0]) : "", gu, dong, day, dowMark, night, time, factory: factoryHint(seg, org) || hint, date, name, cancel, tons: tn ? tn[1] : "", ...hintOf(rest, dArr, day, date) };
     }).map((c, i, a) => {
       if (i && a[i - 1].cancel) { const p = a[i - 1]; if (!c.gu.length && !c.dong.length) { c.gu = p.gu; c.dong = p.dong; } if (!c.day) { c.day = p.day; c.dowMark = p.dowMark; } if (!c.factory) c.factory = p.factory; if (!c.time) c.time = p.time; c.night = c.night || p.night; }
-      if (i && !c.day && a[i - 1].day) { c.day = a[i - 1].day; c.dowMark = a[i - 1].dowMark; }   // v1.42 같은 문자 뒤 차 = 앞 차 날짜
+      if (i && !c.day && !c.hint && a[i - 1].day) { c.day = a[i - 1].day; c.dowMark = a[i - 1].dowMark; }   // v1.42 같은 문자 뒤 차 = 앞 차 날짜
+      if (i && !c.day && !c.hint && a[i - 1].hint) c.hint = a[i - 1].hint;   // v1.98.1
       return c;
     });
   }
@@ -482,7 +508,7 @@
     let day = dArr || "";
     if (dm) { const k = dm[1]; day = k === "낼" || k === "내일" ? addDays(date, 1) : /^당/.test(k) ? date : (() => { const d0 = dateObj(date); if (!d0) return ""; let n = (DOW_CH[k] - d0.getUTCDay() + 7) % 7; if (n === 0) n = 7; return addDays(date, n); })(); }
     const factory = factoryHint(text, org);
-    const base = { plate: "", phone: "", gu, dong, day, dowMark: !!dm && /^[일월화수목금토]$/.test(dm[1]), night: /야상/.test(text), time: null, factory, date, name: "", cancel: false };
+    const base = { plate: "", phone: "", gu, dong, day, dowMark: !!dm && /^[일월화수목금토]$/.test(dm[1]), night: /야상/.test(text), time: null, factory, date, name: "", cancel: false, ...hintOf(text, dArr, day, date) };
     if (/배차\s*(?:안\s*되|안돼|취소|불가|못)|빠지|빠짐|빠져/.test(text) && (gu.length || dong.length)) return [{ ...base, kind: "cancel" }];
     const norm = w => String(w || "").replace(/\s+/g, "");
     const flat = norm(text);
@@ -491,18 +517,45 @@
     const d = hits[0];
     return [{ ...base, kind: "driver", plate: plateNorm(d.plate || ""), phone: d.phone ? phoneFmt(d.phone) : "", name: String(d.name).slice(0, 20), driver: String(d.name).slice(0, 20) }];
   }
+  /** 문자의 하차지가 업무 도착지에 있는지 */
+  function placeHit(car, t) {
+    const dest = String((t.details || {}).dest || "").replace(/\s+/g, "");
+    const seoul = seoulGu.split("|").map(g => g + "구"), destGu = seoul.some(g => dest.includes(g));   // v1.42 도착지에 서울 구가 있으면 구 이름은 정확히
+    return [...car.gu, ...car.dong].some(w => { if (destGu && seoul.includes(w)) return dest.includes(w); const w2 = w.replace(/(구|군|시|동|읍)$/, ""); return dest.includes(w) || (w2.length >= 2 && dest.includes(w2)); });
+  }
+  /** v1.98.1 도착일이 맞는지(서버 dpDayFits와 같음): 다르면 자동으로 안 맞춤. 업무에 도착일이 없으면 상차일 당일·다음 날(토요일은 월요일까지). 문자에 날짜가 없으면 문자 온 날·다음 날 상차만(near=false면 안 봄) */
+  function dayFits(car, t, mDate, near = true) {
+    const k = loadKey(t), d0 = t.date || "", s = String((t.details || {}).arrive || ""), dd = dateObj(d0);
+    const known = /(\d{1,2})\s*\/\s*(\d{1,2})|\d{1,2}\s*월\s*\d{1,2}\s*일/.test(s), sat = !!dd && dd.getUTCDay() === 6;
+    const arr = known ? [k.arr] : k.mode === "당착" && k.how !== "time" ? [d0] : [k.arr, ...(k.mode === "야상" && k.how !== "time" ? [] : [d0]), addDays(d0, 1), ...(sat ? [addDays(d0, 2)] : [])];
+    if (car.day) return arr.includes(car.day);
+    const load = [d0, k.day].filter(Boolean);
+    if (car.hint && car.hint.length) return car.hint.every(x => !!x && (arr.includes(x) || load.includes(x)));
+    return !near || load.some(x => x === mDate || x === addDays(mDate, 1));
+  }
+  /** v1.98.1 같은 구라도 문자의 동과 도착지에 적힌 동이 다르면 다른 현장(서버 dpDongClash와 같음) */
+  function dongClash(car, t) {
+    const pick = ws => ws.filter(w => /동$/.test(w) && !/^(강동|성동|본동|별동|관리동|사무동|공장동)$/.test(w)).map(w => w.replace(/\d/g, ""));
+    const mine = pick(car.dong); if (!mine.length) return false;
+    const dest = pick([...spacePlaces(String((t.details || {}).dest || "")).matchAll(/([가-힣]{1,4}\d?동)(?![가-힣])/g)].map(x => x[1]));
+    return dest.length > 0 && !dest.some(w => mine.includes(w)) && !mine.some(w => String((t.details || {}).dest).replace(/\s+/g, "").includes(w));
+  }
+  /** 동이 다른 현장은 뺌. 뺀 것이 있는데 남은 업무에도 그 동이 안 적혀 있으면 아무 데도 안 맞춤(서버 dpDongKeep과 같음) */
+  function dongKeep(car, xs) {
+    const left = xs.filter(x => !dongClash(car, x.t));
+    return left.length === xs.length || left.some(x => placeHit({ ...car, gu: [] }, x.t)) ? left : [];
+  }
   /** 차량 1대 ↔ 업무 점수(3점 이상만 후보) */
   function carScore(car, t) {
     const d = t.details || {}, k = loadKey(t);
     if (car.factory && k.factory && car.factory !== k.factory) return -99;
     const dest = String(d.dest || "").replace(/\s+/g, "");
     let s = 0;
-    const seoul = seoulGu.split("|").map(g => g + "구"), destGu = seoul.some(g => dest.includes(g));   // v1.42 도착지에 서울 구가 있으면 구 이름은 정확히
-    const placeHit = [...car.gu, ...car.dong].some(w => { if (destGu && seoul.includes(w)) return dest.includes(w); const w2 = w.replace(/(구|군|시|동|읍)$/, ""); return dest.includes(w) || (w2.length >= 2 && dest.includes(w2)); });
-    if (placeHit) s += 3;
+    const hit = placeHit(car, t);
+    if (hit) s += 3;
     else if (car.gu.length || car.dong.length) return -99;   // 하차지가 적혀 있는데 다르면 다른 업무(공장·날짜만 같다고 붙이지 않음)
     if (car.factory && k.factory && car.factory === k.factory) s += 2;
-    if (placeHit && car.dong.some(w => dest.includes(w))) s += 1;   // v1.84 같은 구 안에서는 동까지 맞는 업무 먼저
+    if (hit && car.dong.some(w => dest.includes(w))) s += 1;   // v1.84 같은 구 안에서는 동까지 맞는 업무 먼저
     if (car.day) s += car.day === k.arr ? 2 : -2;
     return s;
   }
@@ -512,8 +565,10 @@
     (carMsgs || []).forEach(m => {
       parseCars(m.body, m.date, org).forEach(car => {
         if (car.cancel) return;   // v1.33 빠진 차
-        const cands = (tasks || []).filter(t => t.isShip && !t.done && t.status === "정상").filter(t => { const k = loadKey(t); return k.day && m.date && k.day >= addDays(m.date, -1) && k.day <= addDays(m.date, 3); })
+        let cands = (tasks || []).filter(t => t.isShip && !t.done && t.status === "정상").filter(t => { const k = loadKey(t); return k.day && m.date && k.day >= addDays(m.date, -1) && k.day <= addDays(m.date, 3); })
+          .filter(t => placeHit(car, t) && dayFits(car, t, m.date))   // v1.98.1 도착일이 다른 업무에는 안 맞춤
           .map(t => ({ t, s: carScore(car, t) })).filter(x => x.s >= 3).sort((a, b) => b.s - a.s);
+        cands = dongKeep(car, cands);
         if (!cands.length) { loose.push({ ...car, at: m.at || "" }); return; }
         let top = cands.filter(x => x.s === cands[0].s);
         if (top.length > 1) {
@@ -1034,7 +1089,7 @@
     if (x.head_by) return String(x.head || "");
     return String(x.head || "") || autoHead(x.category, x.tag, text);
   }
-  window.BiseoMsg = { setFacts, prodKey, noteLoadTime, isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser, useSet, useMiss, contentSync, realSent, areaText, loadTimeFor };
+  window.BiseoMsg = { setFacts, prodKey, noteLoadTime, isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, dayFits, dongClash, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser, useSet, useMiss, contentSync, realSent, areaText, loadTimeFor };
   // v1.35 출고 확인 칸(모양 검사). v1.56 'o' 출고확인문자 · '1' 배차문자 · 'f' 공장출고문자 · '2' 배차확인(이 대수로 끝)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
