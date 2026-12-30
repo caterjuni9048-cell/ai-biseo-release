@@ -291,14 +291,14 @@ const Cmd = (() => {
   }
   /** 카톡에 다녀오는 사이 앱이 새로 열렸을 때: 결과를 보고 발송 표시만 마저 남김 */
   async function kakaoLate(force) {
-    const p = ksGet(); if (!p || run && !run.end || KSend.busy() && !force) return;   // [카톡 전송]이 보는 중이면 그쪽이 마무리
+    const p = ksGet(); if (!p || run && !run.end || KSend.busy() && !force) return;   // [카톡방에 입력]이 보는 중이면 그쪽이 마무리
     if (Date.now() - p.at > 86400000) { ksSet(null); return; }
     let v; try { v = await Store.kakaoState(p.id); } catch (e) { return; }
     if (!v) { ksSet(null); return; }
     if (v.st !== "done") { if (Date.now() - p.at > 300000) ksSet(null); return; }
     ksSet(null); const good = v.res === "sent" || v.res === "pasted";
-    if (good && p.o) try { await Store.shipMsgAdd(p.o); } catch (e) { pendSet([...pendGet().filter(x => x.key !== p.o.key), p.o]); }
-    showToast(`${p.btn ? "💬" : "🎙"} ${v.what || "글"}: ${v.res === "sent" ? "카톡 전송까지 마쳤습니다" : v.res === "pasted" ? "카톡방에 넣었습니다. 전송은 직접 눌러 주세요" : v.msg || "보내지 못했습니다"}`, { ms: 7000 });
+    if (good && p.o && !(p.btn && v.res === "pasted")) try { await Store.shipMsgAdd(p.o); } catch (e) { pendSet([...pendGet().filter(x => x.key !== p.o.key), p.o]); }
+    showToast(`${p.btn ? "💬" : "🎙"} ${v.what || "글"}: ${v.res === "sent" ? "카톡 전송까지 마쳤습니다" : v.res === "pasted" ? `카톡방에 넣었습니다. 전송은 직접 눌러 주세요${p.btn ? ". 전송했으면 공장출고문자에서 [발송 완료 처리]를 눌러 주세요" : ""}` : v.msg || "보내지 못했습니다"}`, { ms: 7000 });
   }
 
   function goDay(d) { if (workPeriod !== "today") setWorkPeriod("today"); selectedDate = d; calYear = +d.slice(0, 4); calMonth = +d.slice(5, 7) - 1; renderCalendar(); renderWorkList(); }

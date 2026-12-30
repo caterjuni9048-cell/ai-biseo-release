@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""업무비서 [카톡 전송]을 컴퓨터 카카오톡으로 보냄(설계 docs/145). 업무비서 화면이 biseo-kakao:<표 번호>로 이 프로그램을 켬.
-  pythonw kakao_send.py biseo-kakao:<표>   글을 서버에서 한 번 받아 정해진 방에 넣고 Enter를 한 번 누름
+"""업무비서 [카톡방에 입력]: 컴퓨터 카카오톡의 정해진 방 입력칸에 글을 넣음. 전송은 하지 않음(준 12/30, 설계 docs/145). 업무비서 화면이 biseo-kakao:<표 번호>로 이 프로그램을 켬.
+  pythonw kakao_send.py biseo-kakao:<표>   글을 서버에서 한 번 받아 정해진 방 입력칸에 넣고 그 방을 앞으로 꺼냄
   python  kakao_send.py --install          이 컴퓨터에 주소(biseo-kakao:) 등록. 되돌리기 --uninstall
-  python  kakao_send.py --check "방 이름"   방을 찾아 열고 입력칸이 있는지만 봄. 글은 넣지도 보내지도 않음
-주소에는 표 번호만 옴. 글·방 이름은 이미 승인된 연결 코드로 서버에서만 받으므로 다른 웹이 이 주소를 불러도 글을 보낼 수 없음.
+  python  kakao_send.py --check "방 이름"   방을 찾아 열고 입력칸이 있는지만 봄. 글은 넣지 않음
+주소에는 표 번호만 옴. 글·방 이름은 이미 승인된 연결 코드로 서버에서만 받으므로 다른 웹이 이 주소를 불러도 글을 넣을 수 없음.
 방 창의 제목이 똑같고 입력칸이 비어 있을 때만 넣음. 결과를 모르면 '모름'으로 알림. 글 내용은 기록에 남기지 않음"""
 import datetime as dt
 import json
@@ -17,11 +17,11 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEME, PROC = 'biseo-kakao', 'kakaotalk.exe'
 INPUT, HOLDER = ('RICHEDIT50W', 'RichEdit20W'), ('', '메시지 입력', '메시지를 입력하세요')
-OPEN_WAIT, SENT_WAIT = 6, 8
+OPEN_WAIT = 6
 
 
 class Stop(Exception):
-    """전송하지 않고 끝냄. 글 = 준에게 보일 이유"""
+    """글을 넣지 않고 끝냄. 글 = 준에게 보일 이유"""
 
 
 def flat(t):
@@ -52,7 +52,7 @@ def rooms(w, room):
 def one_room(w, room):
     got = rooms(w, room)
     if len(got) > 1:
-        raise Stop(f'「{room}」 이름의 카톡 창이 여러 개라 전송하지 않았습니다')
+        raise Stop(f'「{room}」 이름의 카톡 창이 여러 개라 글을 넣지 않았습니다')
     return got[0] if got else None
 
 
@@ -88,43 +88,33 @@ def open_room(w, room):
 
 
 def deliver(w, room, text):
-    """(결과, 안내). sent = 입력칸이 비워짐까지 봄. Enter는 한 번뿐"""
+    """(결과, 안내). pasted = 입력칸에 글이 그대로 들어감. 전송(Enter)은 하지 않음: 준이 카톡에서 직접 누름"""
     if not flat(room) or not flat(text):
         return 'fail', '글이나 방 이름이 비어 있습니다'
+    done = 'pasted', f'「{room}」 방에 글을 넣었습니다. 카톡에서 [전송]을 눌러 주세요'
     try:
         if not w.tops():
             raise Stop('컴퓨터 카카오톡이 켜져 있지 않습니다')
         h, box = open_room(w, room)
-        if flat(w.text(box)) not in HOLDER:
-            raise Stop('입력칸에 쓰던 글이 있어 전송하지 않았습니다. 지우고 다시 눌러 주세요')
-        w.put(box, text.replace('\r\n', '\n').replace('\n', '\r\n'))
-        w.sleep(0.4)
-        if body(w.text(box)) != body(text) or one_room(w, room) != (h, box):
-            if body(w.text(box)) == body(text):
-                w.put(box, '')
-            raise Stop('카톡방에 글이 그대로 들어가지 않아 전송하지 않았습니다. 카톡방을 봐 주세요')
+        was = w.text(box)
+        if body(was) != body(text):
+            if flat(was) not in HOLDER:
+                raise Stop('카톡방 입력칸에 쓰던 글이 있어 넣지 않았습니다. 전송하거나 지운 뒤 다시 눌러 주세요')
+            w.put(box, text.replace('\r\n', '\n').replace('\n', '\r\n'))
+            w.sleep(0.4)
+            if body(w.text(box)) != body(text) or one_room(w, room) != (h, box):
+                if body(w.text(box)) == body(text):
+                    w.put(box, '')
+                raise Stop('카톡방에 글이 그대로 들어가지 않았습니다. 카톡방을 봐 주세요')
+        w.front(h)
     except Stop as e:
         return 'fail', str(e)
-    w.enter(box)
-    end = w.now() + SENT_WAIT
-    left = None
-    while w.now() < end:
-        w.sleep(0.3)
-        if not w.alive(box):
-            return 'unsure', '카톡방 창이 닫혀 전송됐는지 확인하지 못했습니다'
-        left = w.text(box)
-        if flat(left) in HOLDER:
-            return 'sent', f'「{room}」 방에 전송했습니다'
-    if left is not None and body(left) == body(text):
-        if len(re.findall(r'\r\n|\r|\n', left)) > len(re.findall(r'\r\n|\r|\n', text)):
-            return 'fail', '카톡이 Enter를 줄바꿈으로 받아 전송되지 않았습니다. 카톡방에서 [전송]을 눌러 주세요'
-        return 'fail', '글이 카톡방 입력칸에 남아 있습니다. 카톡에서 직접 전송해 주세요'
-    return 'unsure', '전송됐는지 확인하지 못했습니다. 카톡방을 봐 주세요'
+    return done
 
 
 # ---- 윈도우 ----
 class Win:
-    """창 글자·키는 그 창에만 보냄(마우스·화면 앞뒤는 안 건드림). 답 없는 창은 5초 뒤 포기"""
+    """창 글자·키는 그 창에만 보냄(마우스는 안 건드림. 다 넣은 뒤에만 방 창을 앞으로). 답 없는 창은 5초 뒤 포기"""
     def __init__(self, proc=PROC):
         import ctypes
         from ctypes import wintypes as t
@@ -134,7 +124,7 @@ class Win:
         u, k, P = self.u, self.k, ctypes.POINTER
         for f, a, r in ((u.EnumWindows, [self.PROC, t.LPARAM], t.BOOL), (u.EnumChildWindows, [t.HWND, self.PROC, t.LPARAM], t.BOOL),
                         (u.GetClassNameW, [t.HWND, t.LPWSTR, ctypes.c_int], ctypes.c_int), (u.GetWindowTextW, [t.HWND, t.LPWSTR, ctypes.c_int], ctypes.c_int),
-                        (u.IsWindowVisible, [t.HWND], t.BOOL), (u.IsWindow, [t.HWND], t.BOOL), (u.GetWindowLongW, [t.HWND, ctypes.c_int], t.LONG),
+                        (u.IsWindowVisible, [t.HWND], t.BOOL), (u.IsIconic, [t.HWND], t.BOOL), (u.ShowWindow, [t.HWND, ctypes.c_int], t.BOOL), (u.SetForegroundWindow, [t.HWND], t.BOOL), (u.GetWindowLongW, [t.HWND, ctypes.c_int], t.LONG),
                         (u.GetWindowThreadProcessId, [t.HWND, P(t.DWORD)], t.DWORD), (u.PostMessageW, [t.HWND, t.UINT, t.WPARAM, t.LPARAM], t.BOOL),
                         (u.SendMessageTimeoutW, [t.HWND, t.UINT, t.WPARAM, ctypes.c_void_p, t.UINT, t.UINT, P(ctypes.c_size_t)], ctypes.c_ssize_t),
                         (k.OpenProcess, [t.DWORD, t.BOOL, t.DWORD], t.HANDLE), (k.CloseHandle, [t.HANDLE], t.BOOL),
@@ -185,9 +175,6 @@ class Win:
     def readonly(self, h):
         return bool(self.u.GetWindowLongW(h, -16) & 0x800)
 
-    def alive(self, h):
-        return bool(self.u.IsWindow(h))
-
     def _send(self, h, msg, wp, lp):
         r = self.c.c_size_t()
         if not self.u.SendMessageTimeoutW(h, msg, wp, lp, 2, 5000, self.c.byref(r)):
@@ -204,9 +191,15 @@ class Win:
         self._send(h, 0x0C, 0, self.c.cast(self.c.c_wchar_p(s), self.c.c_void_p))
 
     def put(self, h, s):
-        """입력칸 글을 통째로 바꿔 넣음. WM_SETTEXT로 넣으면 글은 보여도 카톡 [전송]이 안 켜져 Enter가 먹지 않음(12/30 실제 확인)"""
+        """입력칸 글을 통째로 바꿔 넣음. WM_SETTEXT로 넣으면 글은 보여도 카톡 [전송]이 안 켜짐(12/30 실제 확인)"""
         self._send(h, 0xB1, 0, -1)
         self._send(h, 0xC2, 1, self.c.cast(self.c.c_wchar_p(s), self.c.c_void_p))
+
+    def front(self, h):
+        """준이 바로 [전송]을 누르게 방 창을 앞으로. 윈도우가 막으면 작업 표시줄에서 깜빡임"""
+        if self.u.IsIconic(h):
+            self.u.ShowWindow(h, 9)
+        self.u.SetForegroundWindow(h)
 
     def enter(self, h):
         self.u.PostMessageW(h, 0x100, 0x0D, 0x001C0001)
@@ -250,7 +243,7 @@ def log(line):
 def tell(msg):
     if os.name == 'nt':
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, msg, '업무비서 카톡 전송', 0x40 | 0x40000)
+        ctypes.windll.user32.MessageBoxW(None, msg, '업무비서 카톡 입력', 0x40 | 0x40000)
 
 
 def lock(wait=40):
@@ -280,15 +273,15 @@ def run(arg, w=None, call=rpc, cfg=None, say=tell):
         return 2
     held = lock()
     if not held:
-        say('앞의 카톡 전송이 끝나지 않아 보내지 않았습니다. 잠시 뒤 다시 눌러 주세요')
+        say('앞의 글을 넣는 중이라 넣지 않았습니다. 잠시 뒤 다시 눌러 주세요')
         return 1
     try:
         try:
             cfg = cfg or config()
             job = call(cfg, 'kakao_take_pc', {'p_id': tid})
-        except Exception as e:   # 글을 받지 못함 = 전송 안 됨
+        except Exception as e:   # 글을 받지 못함 = 넣지 않음
             log(f'표 받기 실패: {type(e).__name__} {e}'[:200])
-            say('서버에서 글을 받지 못해 보내지 않았습니다. 인터넷을 확인하고 다시 눌러 주세요')
+            say('서버에서 글을 받지 못해 넣지 않았습니다. 인터넷을 확인하고 다시 눌러 주세요')
             return 1
         if not job or not job.get('ok'):
             log('이미 썼거나 시간이 지난 표라 하지 않음')
@@ -304,7 +297,7 @@ def run(arg, w=None, call=rpc, cfg=None, say=tell):
         except Exception as e:
             log(f'결과 알리기 실패: {type(e).__name__}')
             say(f'{msg}\n(업무비서에는 결과를 알리지 못했습니다)')
-        return 0 if res == 'sent' else 1
+        return 0 if res == 'pasted' else 1
     finally:
         held.close()
 
@@ -326,7 +319,7 @@ def install(off=False):
         return 1
     config()   # 설정이 읽히는지 먼저 봄
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as k:
-        winreg.SetValueEx(k, '', 0, winreg.REG_SZ, 'URL:업무비서 카톡 전송')
+        winreg.SetValueEx(k, '', 0, winreg.REG_SZ, 'URL:업무비서 카톡 입력')
         winreg.SetValueEx(k, 'URL Protocol', 0, winreg.REG_SZ, '')
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key + '\\shell\\open\\command') as k:
         winreg.SetValueEx(k, '', 0, winreg.REG_SZ, f'"{exe}" "{os.path.abspath(__file__)}" "%1"')

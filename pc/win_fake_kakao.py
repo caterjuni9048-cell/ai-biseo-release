@@ -21,7 +21,7 @@ if '--child' in sys.argv:
         # lit = [전송] 버튼. 진짜 카톡(12/30 확인)처럼 WM_SETTEXT로 넣은 글은 버튼이 안 켜지고 EM_REPLACESEL이어야 켜짐
         old = ctypes.c_void_p()
         def pr(x, m, w, l):
-            if m in (0x0C, 0xC2) and lit is not None: lit[0] = m == 0xC2
+            if m in (0x0C, 0xC2) and lit is not None: lit[0] = m == 0xC2; print('LIT' if lit[0] else 'DARK', flush=True)
             if m == 0x100 and w == 13: print('ENTER', flush=True); f(x); return 0
             if m == 0x102 and w == 13: return 0
             return u.CallWindowProcW(old, x, m, w, l)
@@ -29,11 +29,11 @@ if '--child' in sys.argv:
     def room(name, act):
         h = mk('EVA_Window_Dblclk', name, V | 0xC00000); e = mk('RICHEDIT50W', '쓰던 글' if act == 'draft' else '', C | V | 4 | 0x1000, h)
         lit = [False]
-        on_enter(e, lambda x: None if act == 'stay' or not lit[0] else u.SetWindowTextW(x, ''), lit)
+        on_enter(e, lambda x: None, lit)
     ROOM = '차량 오더 / E.T.C'
     m = mk('EVA_Window_Dblclk', '카카오톡', V | 0xC00000); o = mk('EVA_ChildWindow', 'OnlineMainView_0x01', C | V, m); v = mk('EVA_Window', 'ChatRoomListView_0x01', C | V, o); f = mk('Edit', '', C, v); mk('EVA_ChildWindow_Dblclk', 'LockModeView_0x01', C | (V if mode == 'lock' else 0), m)
     on_enter(f, lambda x: room(ROOM if mode != 'other' else '다른 방', mode))
-    if mode in ('open', 'draft', 'stay'): room(ROOM, mode)
+    if mode in ('open', 'draft'): room(ROOM, mode)
     print('READY', flush=True); msg = t.MSG()
     threading.Timer(40, lambda: os._exit(0)).start()
     while u.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0: u.TranslateMessage(ctypes.byref(msg)); u.DispatchMessageW(ctypes.byref(msg))
@@ -46,9 +46,11 @@ def one(mode, want, enters):
     try:
         p.stdout.readline(); w = K.Win(os.path.basename(sys.executable).lower()); tops = w.tops
         w.tops = lambda: [h for h in tops() if pid(w, h) == p.pid]; r = K.deliver(w, '차량 오더 / E.T.C', TEXT)
+        if mode == 'open': r = K.deliver(w, '차량 오더 / E.T.C', TEXT)   # 두 번 눌러도 한 번만
+        got = K.one_room(w, '차량 오더 / E.T.C'); same = bool(got) and K.body(w.text(got[1])) == K.body(TEXT)
         time.sleep(0.3)
     finally: p.kill()
-    n = p.stdout.read().count('ENTER'); ok = r[0] == want and n == enters; bad += not ok; print('PASS' if ok else 'FAIL', mode, r, 'Enter', n)
+    o = p.stdout.read(); n = o.count('ENTER'); same = same and 'DARK' not in o and o.count('LIT') == 1; ok = r[0] == want and n == enters and same == (want == 'pasted'); bad += not ok; print('PASS' if ok else 'FAIL', mode, r, 'Enter', n)
 def pid(w, h): d = t.DWORD(); w.u.GetWindowThreadProcessId(h, ctypes.byref(d)); return d.value
-for a in (('open', 'sent', 1), ('find', 'sent', 2), ('other', 'fail', 1), ('draft', 'fail', 0), ('stay', 'fail', 1), ('lock', 'fail', 0)): one(*a)
+for a in (('open', 'pasted', 0), ('find', 'pasted', 1), ('other', 'fail', 1), ('draft', 'fail', 0), ('lock', 'fail', 0)): one(*a)
 print('실패', bad); sys.exit(1 if bad else 0)
