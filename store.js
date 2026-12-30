@@ -1121,7 +1121,7 @@
   const CHAT_DET = [["product", "제품"], ["arrive", "도착"], ["dest", "도착지"], ["receiver", "인수자"], ["phone", "전화"], ["factory", "공장"], ["company", "회사"], ["note", "참조"]];   // v1.55 추가 카드의 칸
   const SRC = { sms: ["문자", "💬"], kakao: ["카톡", "💛"], call: ["통화", "📞"], chat: ["AI 대화", "🤖"] };
   function src(s) { return SRC[s] || ["기타", "📌"]; }
-  const AI_NAME = { claude: "Claude", gemini: "Gemini", gpt: "GPT" };
+  const AI_NAME = { claude: "Claude", gemini: "Gemini", gpt: "GPT", cloudflare: "Cloudflare" };
   function kst(ts) {
     const d = new Date(ts);
     const p = n => String(n).padStart(2, "0");

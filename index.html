@@ -855,6 +855,13 @@
       left: 27px;
     }
 
+    .ai-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+    .ai-row .ai-no { font-weight: 800; min-width: 34px; }
+    .ai-row .ai-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+    .ai-row .ai-nm small { opacity: .7; }
+    .ai-row.off .ai-no, .ai-row.off .ai-nm { opacity: .55; }
+    .ai-row .btn { flex: none; min-height: 44px; }
+    .ai-row .btn:disabled { opacity: .4; cursor: default; }
     .radio-option {
       display: flex;
       align-items: center;
@@ -1673,20 +1680,10 @@
         </div>
 
         <div class="card">
-          <div class="card-title">AI 선택</div>
-          <label class="radio-option">
-            <input type="radio" name="aiSelect" value="Claude" checked onchange="changeAI(this.value)" />
-            Claude (기본)
-          </label>
-          <label class="radio-option">
-            <input type="radio" name="aiSelect" value="Gemini" onchange="changeAI(this.value)" />
-            Gemini
-          </label>
-          <label class="radio-option">
-            <input type="radio" name="aiSelect" value="GPT" onchange="changeAI(this.value)" />
-            GPT
-          </label>
-          <div class="muted cloud-only block" style="font-size:14px; margin-top:8px;">Gemini는 무료 키라 문자·카톡 요약 내용도 구글 서비스 개선에 쓰일 수 있습니다. GPT는 키·모델 이름이 등록돼 있어야 하며, 없으면 Claude가 대신 처리합니다(화면에 "(대체)" 표시).</div>
+          <div class="card-title">AI 순서</div>
+          <div id="ai-now" style="font-weight:700;margin-bottom:8px;"></div>
+          <div id="ai-order"></div>
+          <div class="muted cloud-only block" style="font-size:14px; margin-top:8px;">1번이 멈추면 다음 AI가 대신하고, 다시 되면 1번으로 돌아갑니다. 바뀔 때마다 폰으로 알려 드립니다. Gemini는 무료 키라 문자·카톡·통화 내용이 구글 서비스 개선에 쓰일 수 있습니다.</div>
         </div>
 
         <div class="card pc-only" id="pcview-card">
@@ -2417,7 +2414,7 @@
     }
     function switchScreen(name, fromPop) {
       if (name === "settings") renderVoiceSpeak();   // v1.20 읽어 주기 설정은 이 폰에만 저장
-      if (name === "settings") { renderBackup(); renderPcView(); renderKroom(); renderDtoSetting(); renderFacSender(); renderLearn(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
+      if (name === "settings") { renderBackup(); renderPcView(); renderKroom(); renderDtoSetting(); renderFacSender(); renderLearn(); renderAI(); loadAiReady(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
       if (!fromPop) {
         const inSub = history.state && history.state.biseo === "sub";
         if (name !== "home" && !inSub) {
@@ -5255,12 +5252,42 @@
     }
 
     // 4. 설정
-    const AI_CODE = { "Claude": "claude", "Gemini": "gemini", "GPT": "gpt" };
-    function changeAI(val, fromCloud) {
-      document.getElementById("ai-current-badge").textContent = "현재 AI: " + val;
-      document.getElementById("top-ai-badge").textContent = val;
-      if (!fromCloud && CLOUD() && AI_CODE[val]) Store.saveSettings({ ai_provider: AI_CODE[val] });
+    // v1.99 AI 순서: 위에서부터 1번. 쓰는 것 중 맨 앞이 기본(서버가 맞춤)
+    const AI_INFO = { claude: ["Claude Haiku", "유료 크레딧"], gemini: ["Gemini", "무료, 하루 한도 있음"], cloudflare: ["Cloudflare", "무료, 하루 한도 있음"] };
+    let aiSet = { order: ["claude", "gemini", "cloudflare"], off: ["cloudflare"], now: null, pick: "claude" }, aiReady = null, aiBusy = false;
+    function aiBadge(name) { document.getElementById("ai-current-badge").textContent = "현재 AI: " + name; document.getElementById("top-ai-badge").textContent = name; }
+    function setAI(st) {
+      const known = a => Array.isArray(a) ? a.filter(x => AI_INFO[x]) : null, o = known(st.ai_order);
+      aiSet = { order: o && o.length === 3 ? o : ["claude", "gemini", "cloudflare"], off: known(st.ai_off) || [], now: st.ai_now || null, pick: st.ai_provider };
+      renderAI();
     }
+    function renderAI() {
+      const who = (aiSet.now && aiSet.now.who) || aiSet.pick, name = who === "gpt" ? "GPT" : (AI_INFO[who] || AI_INFO.claude)[0].split(" ")[0], box = document.getElementById("ai-order");
+      aiBadge(name);
+      let since = "";
+      if (aiSet.now && aiSet.now.since) { const d = new Date(new Date(aiSet.now.since).getTime() + 9 * 3600e3), p = n => String(n).padStart(2, "0"); if (!isNaN(d)) since = ` · ${d.getUTCMonth() + 1}/${d.getUTCDate()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}부터`; }
+      document.getElementById("ai-now").textContent = `지금 정리하는 AI: ${name}${since}`;
+      box.innerHTML = aiSet.order.map((k, i) => {
+        const off = aiSet.off.includes(k), wait = k === "cloudflare" && off && !(aiReady && aiReady.cloudflare);
+        return `<div class="ai-row${off ? " off" : ""}"><span class="ai-no">${i + 1}번</span><span class="ai-nm"><b>${AI_INFO[k][0]}</b><small>${wait ? "연결 전" : AI_INFO[k][1]}</small></span>
+          <button class="btn btn-sm" ${i ? "" : "disabled"} onclick="moveAI('${k}')" aria-label="${AI_INFO[k][0]} 순서 올리기">▲ 위로</button>
+          <button class="btn btn-sm${off ? "" : " btn-primary"}" ${wait ? "disabled" : ""} onclick="toggleAI('${k}')" aria-pressed="${!off}">${off ? "사용 안 함" : "사용"}</button></div>`;
+      }).join("");
+    }
+    async function saveAI(order, off) {
+      if (aiBusy) return;
+      if (order.every(k => off.includes(k))) return showToast("AI는 하나 이상 사용해야 합니다");
+      const before = aiSet, pick = order.find(k => !off.includes(k));
+      aiSet = { order, off, now: pick === before.pick ? before.now : { who: pick, since: new Date().toISOString() }, pick }; renderAI();
+      if (!CLOUD()) return;
+      aiBusy = true;
+      try { await Store.saveSettingsChecked({ ai_order: order, ai_off: off }); showToast("AI 순서를 저장했습니다"); }
+      catch (e) { aiSet = before; renderAI(); showToast("저장하지 못했습니다: " + e.message); }
+      finally { aiBusy = false; }
+    }
+    function moveAI(k) { const o = aiSet.order.slice(), i = o.indexOf(k); if (i < 1) return; o.splice(i, 1); o.splice(i - 1, 0, k); return saveAI(o, aiSet.off.slice()); }
+    function toggleAI(k) { const off = aiSet.off.includes(k) ? aiSet.off.filter(x => x !== k) : aiSet.off.concat(k); return saveAI(aiSet.order.slice(), off); }
+    async function loadAiReady() { if (aiReady || !CLOUD()) return; const h = await Store.health(); if (h && h.ai_ready) { aiReady = h.ai_ready; renderAI(); } }
 
     function renderExcludes() {
       const box = document.getElementById("exclude-list");
@@ -6728,9 +6755,7 @@
       timeMsgs = d.timeMsgs || []; carMsgs = d.carMsgs || []; contacts = d.contacts || []; propCars = d.propCars || {}; carMatch = null;   // v1.30
       propOrigins = d.propOrigins || [];   // v1.37
       if (d.settings) {
-        const name = { claude: "Claude", gemini: "Gemini", gpt: "GPT" }[d.settings.ai_provider] || "Claude";
-        document.querySelectorAll("input[name=aiSelect]").forEach(r => { r.checked = r.value === name; });
-        changeAI(name, true);
+        setAI(d.settings);
         excludes = Array.isArray(d.settings.excludes) ? d.settings.excludes.map(x => Store.esc(x)) : [];
         customCats = Array.isArray(d.settings.custom_cats) ? d.settings.custom_cats.filter(catValid).slice(0, 20) : [];   // v1.19
         renderExcludes();
