@@ -1258,6 +1258,9 @@
     .sf-dots { display: flex; gap: 5px; } .sf-dots i { width: 13px; height: 13px; box-sizing: border-box; border-radius: 50%; border: 2px solid #9ca3af; }
     .sf-dots i.on { background: #22c55e; border-color: #22c55e; } .sf-dots i.wait { background: #eab308; border-color: #eab308; } .sf-dots i.go { border-color: #60a5fa; }
     .sf-ar { color: #6b7280; font-weight: 800; }
+    #home-follow .dg-top b { min-width: 0; }
+    .todo-row.ship-fold.task-fold { border-left-color: #9ca3af; } .task-fold .done-tag { margin: 0; }
+    .task-fold .sf-l2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
     @container (max-width: 430px) { .ship-fold .sf-st { grid-column: 2 / 5; flex-direction: row; flex-wrap: wrap; align-items: center; max-width: none; } .ship-fold .sf-ar { grid-column: 4; grid-row: 1; } }
     .sf-bar { display: flex; align-items: center; gap: 6px; margin: 6px 0; } .sf-bar small { margin-right: auto; color: #6b7280; font-size: 13px; word-break: keep-all; } .sf-bar .btn { flex-shrink: 0; }
     .ship .sh-head { flex-wrap: wrap; } .sh-head .sh-fold { flex-shrink: 0; white-space: nowrap; }
@@ -4395,11 +4398,11 @@
 
       // v1.5: 완료한 업무도 사라지지 않고 아래 "완료" 묶음에 남음 / v1.6: 진행 중은 종류별(출고→생산→기타) 묶음
       const open = list.filter(t => !t.done), closed = list.filter(t => t.done);
-      const row = t => useShipCard(t) ? shipCard(t) : `
+      const row = t => useShipCard(t) ? shipCard(t) : !shipIsOpen(t.id) ? taskFoldRow(t) : `
         <div class="todo-row" id="trow-${t.id}">
           <input type="checkbox" class="todo-check" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${idArg(t.id)})" />
           <div class="todo-main">
-            <div style="font-weight:800;">${t.done ? `<span class="sf-tag ok done-tag">${doneLabel(taskGK(t).group)}</span> ` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${isFacTask(t) && (!t.vendor || t.vendor === "미확인") ? "회사 미확인" : t.vendor}${coHd(t)}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="hd-tail"><span class="muted hd-date">${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""}</span></div>
+            <div style="font-weight:800;">${t.done ? `<span class="sf-tag ok done-tag">${doneLabel(taskGK(t).group)}</span> ` : ""}${inSubBadge(t.category)}<span class="src-icon" title="${t.tag === "배차" ? "배차" : SRC_NAME[t.source] || "직접 입력"}">${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"}</span>${isFacTask(t) && (!t.vendor || t.vendor === "미확인") ? "회사 미확인" : t.vendor}${coHd(t)}${t.tag === "배차" ? ` <span class="dispatch-badge">배차</span>` : ""} <span class="hd-tail"><span class="muted hd-date">${t.date}</span>${taskTimeChip(t)}${taskWxChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${CLOUD() ? catSelect(t) : ""} <button type="button" class="btn btn-sm sh-fold" aria-expanded="true" onclick="shipFold(${idArg(t.id)}, false)">▲ 접기</button></span></div>
             ${taskDupRow(t)}${taskCoRow(t)}${taskFacRow(t)}${taskDateRow(t)}${taskSplitRow(t)}${taskJobRow(t)}${taskBodyHtml(t)}${taskMsgBtns(t)}
           </div>
           ${CLOUD() ? `<div class="task-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${idArg(t.id)})">✏️ 수정</button>${canShipCancel(t) ? `<button class="btn btn-sm btn-ship-cx" onclick="shipCancel(${idArg(t.id)})">🚫 출고 취소</button>` : ""}<button class="btn btn-sm" onclick="cancelTask(${idArg(t.id)})">등록 취소</button></div>` : ""}
@@ -4409,9 +4412,25 @@
       const sorted = sortWork(open, taskGK);
       const groups = WGROUPS.map(g => [g, sorted.filter(t => taskGK(t).group === g)]).filter(g => g[1].length);
       const inG = (xs, g) => xs.filter(t => taskGK(t).group === g), doneS = sortWork(closed, taskGK);
-      listEl.innerHTML = (list.some(useShipCard) ? shipFoldBar() : "") + groups.map(([g, ts]) => { const n = inG(closed, g).length; return groupTitle(g, ts.length, n) + facTitles(g, ts, row, inG(list, g)); }).join("") +
+      listEl.innerHTML = shipFoldBar(list.some(useShipCard)) + groups.map(([g, ts]) => { const n = inG(closed, g).length; return groupTitle(g, ts.length, n) + facTitles(g, ts, row, inG(list, g)); }).join("") +
         (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + WGROUPS.map(g => { const ts = inG(doneS, g); return ts.length ? doneTitle(g, ts.length) + facTitles(g, ts, row, null, true) : ""; }).join("") : "") + shipCxHtml(shipCx);
       reapplyLinkHi();   // v1.21
+    }
+
+    // v2.0.3 출고 카드가 아닌 업무(생산·입고·배차·기타)도 접힌 한 줄(준 12/30·12/31). 펼침 상태·모두 펼치기는 출고 카드와 같이 씀
+    function taskFoldRow(t) {
+      const id = idArg(t.id), d = t.details || {};
+      const vendor = isFacTask(t) && (!t.vendor || t.vendor === "미확인") ? "회사 미확인" : t.vendor;
+      const text = String(t.summary || "").split("\n").find(x => x.trim() && !x.startsWith("🔄")) || "";
+      const line = [d.arrive ? `${noBr(d.arrive)} 도착` : mdw(t.date), d.product ? noBr(d.product) : text].filter(Boolean).join(" · ");
+      const warn = [];
+      if (!t.done && isFacTask(t) && !(t.rawDetails && t.rawDetails.factory)) warn.push("공장 미확인");
+      if (!t.done && (taskDupRow(t) || taskCoRow(t) || taskDateRow(t) || taskSplitRow(t) || taskJobRow(t))) warn.push("확인할 것 있음");
+      if (String(t.summary).split("\n").some(x => x.startsWith("🔄 변경:"))) warn.push("변경 있음");
+      return `<div class="todo-row ship-fold task-fold wg-${taskGK(t).group}${t.done ? " done" : ""}" id="trow-${t.id}" onclick="if (!event.target.closest('input,button,a,select')) shipFold(${id}, true)">
+        <input type="checkbox" class="todo-check" aria-label="완료" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${id})" />
+        <button type="button" class="sf-open" aria-expanded="false" onclick="shipFold(${id}, true)"><span class="sf-l1">${inSubBadge(t.category)}${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"} ${vendor}${coHd(t)}</span><span class="sf-l2">${line}</span></button>
+        <span class="sf-st">${t.done ? `<span class="sf-tag ok done-tag">${doneLabel(taskGK(t).group)}</span>` : ""}${warn.map(x => `<span class="sf-tag warn">⚠ ${x}</span>`).join("")}${taskTimeChip(t)}${taskWxChip(t)}</span><span class="sf-ar" aria-hidden="true">▼</span></div>`;
     }
 
     const CATS = ["출고", "원료입고", "액상입고", "지대입고", "생산", "배차", "기타"];   // v1.11 입고 3가지 / v1.19 배차
