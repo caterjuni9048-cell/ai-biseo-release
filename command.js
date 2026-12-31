@@ -314,7 +314,7 @@ const Cmd = (() => {
         return good(st, `${day ? mdSay(day) + " " : ""}${sc === "contacts" ? "연락 정리" : "타임라인"}를 열었습니다`.replace("타임라인를", "타임라인을"));
       }
       if (sc === "pending") { switchScreen("work"); showPendingTop(); return good(st, `승인 대기 ${pendingProposals.length}건을 열었습니다`); }
-      if (["home", "ai", "archive", "settings"].includes(sc) && !day) { switchScreen(sc); if (sc === "ai") setAiSub("chat"); return good(st, `${{ home: "홈", ai: "AI 대화", archive: "보관함", settings: "설정" }[sc]} 화면을 열었습니다`); }
+      if (["home", "ai", "archive", "settings"].includes(sc) && !day) { switchScreen(sc); if (sc === "ai") setAiSub("chat"); return good(st, `${{ home: "홈", ai: "AI 비서", archive: "보관함", settings: "설정" }[sc]} 화면을 열었습니다`); }
       switchScreen("work"); filtOn(st.cat); if (sc === "week" || sc === "month") { setWorkPeriod(sc); return good(st, `${sc === "week" ? "이번 주" : "이번 달"} ${cn}업무를 열었습니다`); }
       const d = day || todayStr(); goDay(d);
       const n = approvedTasks.filter(x => x.date === d && x.status === "정상" && inCat(x, st.cat)).length;
