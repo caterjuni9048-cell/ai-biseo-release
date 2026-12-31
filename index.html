@@ -1275,6 +1275,8 @@
     .sf-ar { color: #6b7280; font-weight: 800; }
     .sh-info .v a.map-link { white-space: normal; text-decoration: underline; text-underline-offset: 3px; } .map-go { display: inline-block; margin-top: 2px; padding: 2px 7px; border-radius: 999px; background: #dcfce7; color: #15803d; font-size: 13px; font-weight: 800; white-space: nowrap; }
     #home-follow .dg-top b { min-width: 0; }
+    .missed-box .ms-row { border-left-color: #f97316; } .ms-row .kp-prod { font-size: 17px; font-weight: 700; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; } .ms-row a.btn { text-decoration: none; } .ms-num { white-space: nowrap; }
+    .ms-in { border: 1px solid #fed7aa; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; } .rec-row { flex-wrap: wrap; margin-top: 8px; }
     .memo-new { display: flex; gap: 8px; align-items: stretch; margin: 6px 0 10px; } .memo-new textarea { flex: 1; min-width: 0; resize: vertical; font: inherit; font-size: 17px; } .memo-new .btn { flex: none; }
     .memo-edit { width: 100%; box-sizing: border-box; font: inherit; font-size: 17px; }
     .memo-text { font-size: 17px; font-weight: 700; line-height: 1.5; color: #0f172a; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1466,6 +1468,7 @@
           <button class="tile cloud-only" id="home-talk-btn" type="button" onclick="Talk.start(false)"><img src="icons/A_call.png" alt=""><span class="tile-label">비서와 통화</span><span class="tile-sub">말로 묻기</span></button>
         </div>
         <div class="card dg-card" id="home-digest" style="display:none;"></div>
+        <div class="card dg-card missed-box" id="home-missed" style="display:none;"></div>
         <div class="card dg-card" id="home-memo" style="display:none;"></div>
         <div class="card dg-card" id="home-follow" style="display:none;"></div>
         <div class="card dg-card" id="home-stock" style="display:none;"></div>
@@ -1556,6 +1559,7 @@
         <!-- v1.37 연락 정리: 사람별 통화·문자·카톡 + 손으로 정리 -->
         <div class="card" id="contacts-box" style="display:none;">
           <div class="chk-box" id="chk-box" style="display:none;"></div>
+          <div class="missed-box ms-in" id="ct-missed" style="display:none;"></div>
           <div class="tl-nav">
             <button class="btn btn-sm" onclick="moveContacts(-1)">◀ 전날</button>
             <div class="tl-date" id="ct-date"></div>
@@ -2513,6 +2517,7 @@
           ${p.sameDay && p.sameDay.length ? `<div class="same-day-warn">⚠ 같은 날 같은 거래처 업무: ${p.sameDay.map(t => `${t.vendor} · ${t.summary}${t.direct ? " (직접 등록)" : ""}`).join(" / ")}</div>` : ""}
           ${CLOUD() ? `<div class="cat-pick">종류 ${catPickSelect("pc-" + p.id, propCatShown(p), `setPropCat(${idArg(p.id)}, v)`)}</div>` : ""}
           <div id="p-orig-${p.id}" class="origin-box">${foldedOriginHtml(p.origin)}</div>
+          ${window.Phone ? Phone.btns(p.recs) : ""}
           ${p.carIds && p.carIds.length ? `<div class="msg-btns" id="pmsg-${p.id}"><button class="btn btn-sm" onclick="openIpchaMsg('p', ${idArg(p.id)})">🚗 입차 문자 만들기</button></div>`
             : propHeadCat(p) === "출고" ? `<div class="msg-btns" id="pmsg-${p.id}"><button class="btn btn-sm" onclick="openConfirmMsg('p', ${idArg(p.id)})">✉️ 출고 발주 확인 문자</button></div>`
             : intakeOfProp(p) ? `<div class="msg-btns" id="pmsg-${p.id}">${intakeBtn("p", p.id)}</div>` : ""}
@@ -3341,7 +3346,7 @@
       const f = x.first, line = x.lines.slice(0, 2).join(" · ") || "(내용 없음)";
       const un = f.pkey && f.pkey.startsWith("msg|") && ctData.aliases[f.pkey] ? ` <button class="btn btn-sm" onclick="event.preventDefault(); ctUnassign('${f.pkey.slice(4)}')">지정 취소</button>` : "";
       const del = CLOUD() ? `<div class="btn-row"><button class="btn btn-sm ct-del-line" data-ids="${x.items.map(i => i.id).join(",")}" onclick="ctDelLine(this)">🗑 이 연락만 삭제</button></div>` : "";   // v1.40
-      return `<details class="ct-line"><summary><span class="tl-time">${f.time}</span> ${f.outgoing ? "보냄" : "받음"}${x.items.length > 1 ? ` (${x.items.length})` : ""} · ${line}${un}</summary><div class="tl-body">${x.items.map(i => talkHtml(i.body)).join("")}${del}</div></details>`;
+      return `<details class="ct-line"><summary><span class="tl-time">${f.time}</span> ${f.outgoing ? "보냄" : "받음"}${x.items.length > 1 ? ` (${x.items.length})` : ""} · ${line}${un}</summary><div class="tl-body">${x.items.map(i => talkHtml(i.body) + (window.Phone ? Phone.btns([i.rec]) : "")).join("")}${del}</div></details>`;
     }
     // v1.44 내 업무 정리방(차량 오더 / E.T.C) 칸: 그날 적은 글을 시간 순서대로 원문 그대로. 승인 카드는 안 만듦
     // v1.47 준 지시: 칸이 길어서 접기(기본 = 최근 3개만) · 빠진 글 채우기(폰 화면 읽기 / 붙여넣기)
@@ -3627,7 +3632,7 @@
     let relabelBusy = false;
     function relabelBtns(i) {
       if (!CLOUD()) return "";
-      return `<div class="relabel-row"><button class="btn btn-sm" data-relabel="${i.id}" onclick="relabelCall(${idArg(i.id)}, false)">🔄 나/상대 다시 구분</button>`
+      return `<div class="relabel-row">${window.Phone ? Phone.btn(i.rec) : ""}<button class="btn btn-sm" data-relabel="${i.id}" onclick="relabelCall(${idArg(i.id)}, false)">🔄 나/상대 다시 구분</button>`
         + (i.hasOrig ? `<button class="btn btn-sm" data-relabel-undo="${i.id}" onclick="relabelCall(${idArg(i.id)}, true)">↩ 원래대로</button>` : "") + `</div>`;
     }
     async function relabelCall(id, restore) {
@@ -4289,10 +4294,10 @@
       go();
     }
     function colOld() {   // 수집 앱이 낮아 창을 못 열면 돌아옴
-      const m = location.hash.match(/^#col-old-(ring|tts|room-read)$/); if (!m) return;
+      const m = location.hash.match(/^#col-old-(ring|tts|room-read|call-play)$/); if (!m) return;
       if (linkFromPop()) return;
       takeLinkHash();
-      showToast(`수집 앱이 ${({ tts: "1.19.0", ring: "1.18.0", "room-read": "1.25.0" })[m[1]]}보다 낮거나 없어 열지 못했습니다. 설정 > 수집 앱을 업데이트한 뒤 다시 누르세요`);
+      showToast(`수집 앱이 ${({ tts: "1.19.0", ring: "1.18.0", "room-read": "1.25.0", "call-play": "1.35.0" })[m[1]]}보다 낮거나 없어 열지 못했습니다. 설정 > 수집 앱을 업데이트한 뒤 다시 누르세요`);
     }
     window.addEventListener("hashchange", colOld);
     setTimeout(colOld, 0);
@@ -4928,6 +4933,7 @@
           ${p.why ? `<span class="chk-why">판단: ${p.why}</span>` : ""}${BiseoDelay.card(p)}
           <div class="muted">받은 때 ${p.at.date.slice(5).replace("-", "/")} ${p.at.time}${p.date ? " · 날짜 " + p.date : ""}</div>
           <details class="det-orig" data-id="${p.id}"${open.has(String(p.id)) ? " open" : ""}><summary>원문</summary>${foldedOriginHtml(p.origin)}</details>
+          ${window.Phone ? Phone.btns(p.recs) : ""}
           <div class="btn-row" style="flex-wrap:wrap;">
             <button class="btn btn-sm btn-primary" onclick="checkToWork(${idArg(p.id)}, this)">승인 업무로 이동</button>
             <button class="btn btn-sm" onclick="checkDone(${idArg(p.id)})">확인 완료</button>
@@ -5155,7 +5161,7 @@
           date: m.date,
           vendor: m.vendor,
           text: m.source === "call" ? m.text : `${m.time} · ${m.text}`,
-          talk: m.source === "call", time: m.time, src: m.source, hk: "msg", hid: m.id, points: m.points || [],
+          talk: m.source === "call", time: m.time, src: m.source, hk: "msg", hid: m.id, points: m.points || [], rec: m.rec,
           otherRoom: !!(m.outgoing && m.source === "kakao" && workRoom && m.roomKey !== Store.normRoom(workRoom)),   // v1.9 업무 정리방 아닌 보낸 카톡(숨김)
           canRestore: false
         });
@@ -5220,7 +5226,7 @@
               <strong>${archiveSelecting && entry.hid && CLOUD() ? `<input type="checkbox" class="arch-chk" data-k="${entry.hk}" data-id="${entry.hid}" ${archiveSel.has(entry.hk + ":" + entry.hid) ? "checked" : ""} onchange="toggleArchSel(this)" style="width:20px;height:20px;vertical-align:middle;margin-right:6px;">` : ""}${entry.icon} ${entry.kind} · ${entry.vendor}</strong>
               <span style="display:flex;gap:6px;">${entry.canRestore ? `<button class="btn btn-sm" onclick="restoreRejectedItem(${idArg(entry.rejectId)})">복구</button>` : ""}${entry.undoTask && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm" onclick="restoreTask(${idArg(entry.undoTask)}${entry.undoShip ? ", true" : ""})">되돌리기</button>` : ""}${entry.hid && CLOUD() && !archiveSelecting ? `<button class="btn btn-sm del-btn arch-del" title="삭제" onclick="hideItems([{ k: '${entry.hk}', id: '${entry.hid}' }])">🗑</button>` : ""}</span>
             </div>
-            <div style="margin-top:4px;">${entry.talk ? `<div class="muted">${entry.time}</div>` + ptsHtml(entry.points) + talkHtml(entry.text) : entry.text}</div>
+            <div style="margin-top:4px;">${entry.talk ? `<div class="muted">${entry.time}</div>` + ptsHtml(entry.points) + talkHtml(entry.text) + (window.Phone ? Phone.btns([entry.rec]) : "") : entry.text}</div>
           </div>
         `).join("")}
       `).join("") + olderBtnHtml();
@@ -5421,6 +5427,7 @@
         : `<div class="muted">통합된 건 없음</div>`;
       loadDigest(); if (dgRows.length) renderDigest();
       if (window.Keep) Keep.home();   // v1.76 챙길 약속·재고판
+      if (window.Phone) Phone.load();   // v2.2 부재중 전화
       if (window.Memo) Memo.paint();   // v2.4 빠른 메모
       if (window.Pin) Pin.paint();   // v2.6 PC 일정·메모 창
     }
@@ -6959,6 +6966,7 @@
     window.addEventListener("DOMContentLoaded", () => { if (window.Store) Store.init(); });
   </script>
   <script src="keep.js"></script>
+  <script src="calls.js"></script>
   <script src="memo.js"></script>
   <script src="usage.js"></script>
   <script src="pin.js"></script>

@@ -11,7 +11,7 @@ on:
       kind:
         description: 할 일
         type: choice
-        options: [apk, widget, voice, kakao]
+        options: [apk, widget, voice, kakao, calls]
         default: apk
       publish:
         description: 폰에 새 버전으로 공개(main + apk일 때만)
@@ -132,7 +132,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          case "$KIND" in widget) s=widget_shot ;; voice) s=call_voice ;; kakao) s=kakao_room ;; esac
+          case "$KIND" in widget) s=widget_shot ;; voice) s=call_voice ;; kakao) s=kakao_room ;; calls) s=call_play ;; esac
           {
             echo '#!/bin/bash'
             echo "cd '$RUNNER_TEMP/src'"
