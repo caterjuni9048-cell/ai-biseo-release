@@ -548,7 +548,7 @@ const Talk = (() => {
     const ok = why === "bye" || why === "user", talked = !!s.t0;
     if (talked) { switchScreen("ai"); setAiSub("chat"); const cb = $("chat-box"); if (cb) cb.scrollTop = cb.scrollHeight; }   // 맨 아래(방금 통화 기록)부터 보이게
     if (ok) { if (!talked) { hide(); return; } $("talk-time").textContent = mmss(secOf(s)); $("talk-state").textContent = "통화 종료"; $("talk-btns").style.visibility = "hidden"; setTimeout(() => { if (S === s) hide(); }, 1200); return; }
-    const ov = $("talk-ov"); ov.classList.remove("mini"); ov.classList.add("open", "ended");
+    goChat(); dock(); ovEl.classList.add("ended"); redraw(); attach();
     $("talk-time").textContent = talked ? mmss(secOf(s)) : ""; $("talk-state").textContent = msg || WHY[why] || WHY.fail;
     $("talk-again").textContent = why === "gesture" ? "📞 통화 시작" : "📞 다시 걸기"; $("talk-voice").style.display = why === "gesture" || why === "mic" || why === "offline" ? "none" : "";
   }
@@ -572,9 +572,37 @@ const Talk = (() => {
   }
 
   // ---------- 화면 ----------
-  function show(t) { const ov = $("talk-ov"); ov.classList.remove("ended", "mini"); ov.classList.add("open"); $("talk-btns").style.visibility = ""; $("talk-time").textContent = t; $("talk-state").textContent = ""; }
-  function hide() { const ov = $("talk-ov"); ov.classList.remove("open", "mini", "ended"); }
-  function mini(on) { if (!active()) { hide(); return; } const ov = $("talk-ov"); ov.classList.toggle("mini", on); ov.classList.toggle("open", !on); }
+  // 통화 자리: AI 비서 > 대화가 보이면 그 안에(dock), 다른 화면이면 작은 막대(mini)
+  const ovEl = $("talk-ov"), linesEl = $("talk-lines"), cardEl = $("talk-card"), btnsEl = $("talk-btns");
+  const ovHome = ovEl.parentNode, ovNext = ovEl.nextSibling;
+  let hist = new Set();   // 통화를 걸기 전부터 있던 말풍선
+  const docked = () => ovEl.classList.contains("dock") && active();
+  const fresh = id => !hist.has(id);
+  const chatSeen = () => $("screen-ai").classList.contains("active") && $("ai-sub-chat").style.display !== "none";
+  const goChat = () => { if (!chatSeen()) { switchScreen("ai"); setAiSub("chat"); } };
+  const redraw = () => { if (window.Store && Store.user) renderCloudChat(); };
+  function down() { if (!ovEl.classList.contains("dock")) return; const b = $("chat-box"); b.scrollTop = b.scrollHeight; }
+  function attach() { if (ovEl.classList.contains("dock")) { $("chat-box").append(linesEl, cardEl); down(); } }
+  function dock() {
+    ovEl.classList.remove("open", "mini"); if (ovEl.classList.contains("dock")) return;
+    ovEl.classList.add("dock"); $("ai-sub-chat").appendChild(ovEl); redraw(); attach();
+    ovEl.scrollIntoView({ block: "end" });
+  }
+  function undock() {
+    if (!ovEl.classList.contains("dock")) return;
+    ovEl.classList.remove("dock"); ovEl.insertBefore(linesEl, btnsEl); ovEl.insertBefore(cardEl, btnsEl); ovHome.insertBefore(ovEl, ovNext); redraw();
+  }
+  function place() {
+    if (!ovEl.classList.contains("dock") && !ovEl.classList.contains("mini")) return;
+    if (chatSeen()) dock(); else if (active()) { undock(); ovEl.classList.add("mini"); } else hide();
+  }
+  function show(t) {
+    hist = new Set((typeof cloudChat !== "undefined" ? cloudChat : []).map(m => m.id));
+    ovEl.classList.remove("ended"); btnsEl.style.visibility = ""; $("talk-time").textContent = t; $("talk-state").textContent = "";
+    goChat(); dock(); redraw(); attach();
+  }
+  function hide() { undock(); ovEl.classList.remove("open", "mini", "ended"); }
+  function mini(on) { if (!active()) { hide(); return; } if (on) { undock(); ovEl.classList.add("mini"); } else { goChat(); dock(); } }
   function level(x) { const el = $("talk-ring"); if (el) el.style.transform = `scale(${(1 + Math.min(0.16, S && S.muted ? 0 : x * 1.6)).toFixed(3)})`; }
   function paint() {
     const s = S; if (!s || s.over) return;
@@ -584,12 +612,13 @@ const Talk = (() => {
     $("talk-ov").classList.toggle("speaking", !!s.t0 && playing(s)); const mb = $("talk-mute"); mb.classList.toggle("on", s.muted); mb.setAttribute("aria-pressed", String(s.muted)); $("talk-mute-t").textContent = s.muted ? "내 마이크 꺼짐" : "내 마이크 켜짐";
   }
   function paintLines() {
-    const box = $("talk-lines"), s = S; if (!box || !s) return; box.textContent = "";
+    const box = linesEl, s = S; if (!box || !s) return; box.textContent = "";
     s.lines.slice(-12).forEach(l => { const d = document.createElement("div"); d.className = "talk-line " + l.who; d.textContent = koOnly(l); if (d.textContent) box.appendChild(d); });
-    box.scrollTop = box.scrollHeight;
+    box.scrollTop = box.scrollHeight; down();
   }
   function paintCard() {
-    const box = $("talk-card"), c = S && S.card; if (!box) return; box.textContent = ""; box.style.display = c ? "" : "none"; if (!c) return;
+    setTimeout(down, 0);
+    const box = cardEl, c = S && S.card; if (!box) return; box.textContent = ""; box.style.display = c ? "" : "none"; if (!c) return;
     const btn = (t, cls, f) => { const b = document.createElement("button"); b.className = "btn " + cls; b.textContent = t; b.disabled = !!c.busy; b.onclick = f; return b; };
     const row = document.createElement("div"); row.className = "btn-row";
     if (c.kind === "pick") c.items.forEach((it, i) => box.appendChild(btn(`${i + 1}번 ${it.label || ""}`, "talk-cand", () => tap("pick", i + 1))));
@@ -612,5 +641,5 @@ const Talk = (() => {
   window.addEventListener("hashchange", () => { if (location.hash !== "#talk") return; if (linkFromPop()) return; takeLinkHash(); if (CLOUD() && cloudReady) start(true); else linkWait = true; });
   function onReady() { flushLogs(); if (linkWait) { linkWait = false; setTimeout(() => start(true), 300); } }
 
-  return { warm, start, hangup, mute, loud, mini, active, onReady, onData, setVol, vol, flushLogs, again() { hide(); start(false); }, toVoice() { hide(); voiceStart(false); }, _t: { numKo, dowSay, answerOf, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
+  return { warm, start, hangup, mute, loud, mini, place, attach, docked, fresh, active, onReady, onData, setVol, vol, flushLogs, again() { hide(); start(false); }, toVoice() { hide(); voiceStart(false); }, _t: { numKo, dowSay, answerOf, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
 })();

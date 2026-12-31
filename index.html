@@ -1379,8 +1379,20 @@
     .talk-ov.mini > :not(.talk-mini) { display: none !important; }
     .talk-ov.mini .talk-mini { display: flex; align-items: center; gap: 10px; background: #1d4ed8; color: #fff; border-radius: 26px; padding: 6px 8px 6px 18px; font-size: 16px; font-weight: 700; box-shadow: 0 6px 18px rgba(15,23,42,.3); }
     .talk-mini span { flex: 1; } .talk-mini button { border: 0; border-radius: 20px; min-height: 40px; padding: 0 16px; font-size: 15px; font-weight: 700; cursor: pointer; background: #fff; color: #1d4ed8; } .talk-mini button.x { background: #dc2626; color: #fff; }
+    /* AI 비서 화면 안의 통화(전체 화면으로 띄우지 않음) */
+    .talk-ov.dock { display: flex; flex-direction: column; align-items: center; margin-top: 8px; }
+    .talk-ov.dock > .talk-min, .talk-ov.dock > .talk-face, .talk-ov.dock > .talk-name, .talk-ov.dock > .talk-mini { display: none; }
+    .talk-ov.dock .talk-time { font-size: 17px; }
+    .talk-ov.dock .talk-b i { width: 58px; height: 58px; }
+    .talk-ov.dock .talk-endrow { max-width: none; }
+    .talk-ov.dock.ended .talk-btns { display: none; } .talk-ov.dock.ended .talk-endrow { display: flex; }
+    #ai-sub-chat:has(.talk-ov.dock) > .filter-row, #ai-sub-chat:has(.talk-ov.dock) > .input-row { display: none !important; }
+    #ai-sub-chat:has(.talk-ov.dock) .chat-box { min-height: 180px; max-height: 40vh; }
+    .chat-box > .talk-lines { flex: none; overflow: visible; margin: 0; max-width: none; }
+    .chat-box > .talk-card { flex: none; max-height: none; max-width: none; margin: 0; }
+    body:has(.talk-ov.dock) .cmd-fab { display: none !important; }
     .talk-log > summary { cursor: pointer; font-weight: 700; min-height: 28px; } .talk-log .tl { margin-top: 6px; } .talk-log .tl b { color: #1d4ed8; } .talk-log .tl.me b { color: #475569; }
-    .voice-btn.mic-call { transform:scale(1.25); box-shadow:0 0 0 4px rgba(122,162,255,.5); }
+    #chat-talk-btn.mic-call { transform:scale(1.25); box-shadow:0 0 0 4px rgba(122,162,255,.5); }
     .det-head .det-sep { color:#8a94a8; font-weight:400; margin:0 4px; }
     .det-line { display:flex; gap:6px; }
     .det-k { flex:0 0 auto; min-width:64px; color:#5a6478; font-weight:700; }
@@ -1434,7 +1446,7 @@
           <span class="nav-icon">📨</span> 출고 발주 문자
         </button>
         <button class="side-btn" data-screen="ai" onclick="switchScreen('ai')">
-          <span class="nav-icon"><img class="nav-img" src="icons/A_ai.png" alt=""></span> AI와 대화하기
+          <span class="nav-icon"><img class="nav-img" src="icons/A_ai.png" alt=""></span> AI 비서
         </button>
         <button class="side-btn" data-screen="archive" onclick="switchScreen('archive')">
           <span class="nav-icon"><img class="nav-img" src="icons/A_archive.png" alt=""></span> 보관함
@@ -1460,12 +1472,11 @@
           <button class="tile" onclick="switchScreen('work')"><img src="icons/A_approve.png" alt=""><span class="tile-label">승인 대기</span><span class="tile-sub" id="home-pending">0건</span></button>
           <button class="tile" onclick="switchScreen('work')"><img src="icons/A_work.png" alt=""><span class="tile-label">오늘 업무</span><span class="tile-sub" id="home-today">0/0</span></button>
           <button class="tile" onclick="switchScreen('ai'); setAiSub('summary')"><img src="icons/A_merge.png" alt=""><span class="tile-label">날짜별 통합</span><span class="tile-sub" id="home-merged">0건</span></button>
-          <button class="tile" onclick="switchScreen('ai'); setAiSub('chat')"><img src="icons/A_ai.png" alt=""><span class="tile-label">AI 대화</span><span class="tile-sub">질문하기</span></button>
+          <button class="tile" onclick="switchScreen('ai'); setAiSub('chat')"><img src="icons/A_ai.png" alt=""><span class="tile-label">AI 비서</span><span class="tile-sub">글·통화</span></button>
           <button class="tile" onclick="switchScreen('archive')"><img src="icons/A_archive.png" alt=""><span class="tile-label">보관함</span><span class="tile-sub" id="home-archive">0건</span></button>
           <button class="tile" onclick="switchScreen('settings')"><img src="icons/A_settings.png" alt=""><span class="tile-label">설정</span><span class="tile-sub" id="home-version">v</span></button>
           <button class="tile" id="home-prod" type="button" onclick="switchScreen('prod')"><img src="icons/A_prod.png" alt=""><span class="tile-label">생산 발주 내역</span><span class="tile-sub">공장별·회사별</span></button>
           <button class="tile" id="home-reqs" type="button" onclick="switchScreen('reqs')"><img src="icons/A_order.png" alt=""><span class="tile-label">출고 발주 문자</span><span class="tile-sub">회사별 원문</span></button>
-          <button class="tile cloud-only" id="home-talk-btn" type="button" onclick="Talk.start(false)"><img src="icons/A_call.png" alt=""><span class="tile-label">비서와 통화</span><span class="tile-sub">말로 묻기</span></button>
         </div>
         <div class="card dg-card" id="home-digest" style="display:none;"></div>
         <div class="card dg-card missed-box" id="home-missed" style="display:none;"></div>
@@ -1489,14 +1500,6 @@
             <div class="card">
               <div class="card-title">날짜별 통합 (최종만)</div>
               <div id="home-merged-list"></div>
-            </div>
-            <div class="card">
-              <div class="card-title">AI 빠른 질문</div>
-              <div class="input-row">
-                <input type="text" id="home-quick" class="input" placeholder="예: 이번 주 거래처A 건 정리해줘" onkeydown="if(event.key==='Enter') homeQuickAsk()" />
-                <button class="btn btn-primary" onclick="homeQuickAsk()">질문</button>
-                <button class="btn voice-btn cloud-only" id="home-mic-btn" onclick="voiceStart(false)" aria-label="말로 하기"><svg class="mic-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-              </div>
             </div>
           </div>
         </div>
@@ -1631,7 +1634,7 @@
       <!-- 2. AI와 대화하기 -->
       <section id="screen-ai" class="screen">
         <div class="section-header">
-          <div class="section-title">AI와 대화하기 <span class="sample-tag ds">예시</span></div>
+          <div class="section-title">AI 비서 <span class="sample-tag ds">예시</span></div>
           <span class="badge badge-type" id="ai-current-badge">현재 AI: Claude</span>
         </div>
 
@@ -1642,7 +1645,6 @@
 
         <!-- 하위 탭 1: 대화 -->
         <div id="ai-sub-chat" class="card">
-          <button class="talk-open" id="chat-talk-btn" onclick="Talk.start(false)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>비서와 통화</button>
           <div class="filter-row cloud-only">
             <button class="chip-btn" onclick="askPreset('오늘 할 일 알려줘')">오늘 할 일</button>
             <button class="chip-btn" onclick="askPreset('이번 주 일정 정리해줘')">이번 주 일정</button>
@@ -1661,7 +1663,7 @@
           <div class="input-row">
             <input type="text" id="chat-input" class="input" placeholder="예: 오늘 할 일 알려줘 / 거래처A 납품일 12/20으로 바꿔" maxlength="500" onkeydown="if(event.key==='Enter' && !event.isComposing) handleChatSend()" />
             <button class="btn btn-primary" id="chat-send-btn" onclick="handleChatSend()">전송</button>
-            <button class="btn voice-btn cloud-only" id="chat-mic-btn" onclick="voiceStart(false)" aria-label="말로 하기"><svg class="mic-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <button class="btn btn-primary cloud-only" id="chat-talk-btn" type="button" onclick="Talk.start(false)">📞 통화</button>
           </div>
         </div>
 
@@ -1837,12 +1839,12 @@
         <div class="card cloud-only block" id="voice-card">
           <div class="card-title">🎤 말로 저장 (운전 중)</div>
           <label class="switch-row" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;"><input type="checkbox" id="voice-speak" checked onchange="saveVoiceSpeak()" /> AI 답을 소리로 읽어 주고, "저장/취소"를 말로 받기</label>
-          <div class="muted" style="font-size:14px;">AI 대화나 홈의 🎤를 누르고 말하면 받아써서 AI에게 보냅니다. 확인 카드는 읽어 준 뒤 "저장"이라고 말하면 등록, "취소"라고 하면 반영하지 않습니다. 못 알아들으면 카드는 화면에 남습니다. 녹음은 듣는 동안만 하고 저장하지 않습니다. 끄면 받아쓰기만 하고 읽기·말로 확인은 하지 않습니다.</div>
+          <div class="muted" style="font-size:14px;">홈 화면 위젯의 [말로 저장]이나 "업무 말로 저장" 바로가기를 누르고 말하면 받아써서 AI에게 보냅니다. 확인 카드는 읽어 준 뒤 "저장"이라고 말하면 등록, "취소"라고 하면 반영하지 않습니다. 못 알아들으면 카드는 화면에 남습니다. 녹음은 듣는 동안만 하고 저장하지 않습니다. 끄면 받아쓰기만 하고 읽기·말로 확인은 하지 않습니다.</div>
         </div>
 
         <div class="card cloud-only block" id="talk-info">
           <div class="card-title">📞 비서와 통화</div>
-          <div class="muted" style="font-size:14px;">홈이나 AI 대화의 [비서와 통화]를 누르면 비서가 오늘 업무를 먼저 보고하고, 이어서 말로 묻고 시킬 수 있습니다. 말하는 중에 끼어들어도 됩니다. 업무 변경은 비서가 읽어 준 내용에 "저장"이라고 답해야 반영됩니다. 한 번에 25분까지, 2분 동안 조용하면 끊습니다. 소리는 앱에 저장하지 않고 대화 글만 AI 대화에 남습니다. 구글 무료 등급을 써서 요금은 없지만, 구글이 대화 내용을 서비스 개선에 쓸 수 있습니다.</div>
+          <div class="muted" style="font-size:14px;">[AI 비서] 화면의 [📞 통화]를 누르면 브리핑을 들을지 먼저 묻고, 이어서 말로 묻고 시킬 수 있습니다. 말하는 중에 끼어들어도 됩니다. 업무 변경은 비서가 읽어 준 내용에 "저장"이라고 답해야 반영됩니다. 한 번에 25분까지, 2분 동안 조용하면 끊습니다. 소리는 앱에 저장하지 않고 대화 글만 AI 대화에 남습니다. 구글 무료 등급을 써서 요금은 없지만, 구글이 대화 내용을 서비스 개선에 쓸 수 있습니다.</div>
         </div>
 
         <div class="card cloud-only block" id="callauto-card">
@@ -2029,7 +2031,7 @@
       </button>
       <button class="nav-btn" data-screen="ai" onclick="switchScreen('ai')">
         <span class="nav-icon"><img class="nav-img" src="icons/A_ai.png" alt=""></span>
-        <span>AI대화</span>
+        <span>AI비서</span>
       </button>
       <button class="nav-btn" data-screen="archive" onclick="switchScreen('archive')">
         <span class="nav-icon"><img class="nav-img" src="icons/A_archive.png" alt=""></span>
@@ -2475,6 +2477,7 @@
       document.querySelectorAll("[data-screen]").forEach(b => {
         b.classList.toggle("active", b.dataset.screen === name);
       });
+      if (typeof Talk !== "undefined") Talk.place();   // 통화 중이면 AI 비서 화면 안 / 다른 화면은 작은 막대
       if (name === "home" || name === "ai") { if (typeof Talk !== "undefined") Talk.warm(); }   // v1.63 통화 미리 연결
     }
 
@@ -3882,8 +3885,8 @@
         callLinkPending = null; showToast("비서 전화 내용을 찾지 못했습니다"); return;
       }
       callLinkPending = null;
-      setTimeout(() => { linkFlash(document.getElementById("cm-" + m.id)); const mb = document.getElementById("chat-mic-btn"); if (mb) { mb.classList.add("mic-call"); setTimeout(() => mb.classList.remove("mic-call"), 15000); } }, 50);
-      showToast("🎤 버튼을 눌러 말로 이어서 시키세요(예: 배차 문자에 기사 번호 넣어 줘)");
+      setTimeout(() => { linkFlash(document.getElementById("cm-" + m.id)); const mb = document.getElementById("chat-talk-btn"); if (mb) { mb.classList.add("mic-call"); setTimeout(() => mb.classList.remove("mic-call"), 15000); } }, 50);
+      showToast("[📞 통화]를 눌러 말로 이어서 시키세요(예: 배차 문자에 기사 번호 넣어 줘)");
     }
     function showPendingTop() {
       pendingCollapsed = false; renderPending();
@@ -4758,6 +4761,7 @@
       document.getElementById("ai-sub-chat").style.display = sub === "chat" ? "block" : "none";
       document.getElementById("ai-sub-summary").style.display = sub === "summary" ? "block" : "none";
       if (sub === "summary") renderIntegratedCards();
+      if (typeof Talk !== "undefined") Talk.place();
     }
 
     function moveIntegratedDate(delta) {
@@ -5470,15 +5474,6 @@
     window.addEventListener("hashchange", () => { if (location.hash !== "#digest") return; if (linkFromPop()) return; dgLink = true; dgAt = 0; if (CLOUD()) loadDigest(true); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden) loadDigest(); });
     setInterval(() => { if (!document.hidden) loadDigest(); }, 300000);
-    function homeQuickAsk() {
-      const q = document.getElementById("home-quick").value.trim();
-      if (!q) return;
-      switchScreen("ai"); setAiSub("chat");
-      document.getElementById("chat-input").value = q;
-      document.getElementById("home-quick").value = "";
-      handleChatSend();
-    }
-
     // === v1.4 AI 대화 (클라우드) ===
     let cloudChat = [], chatBusy = false, chatPendingText = null;
     const ACT = { add: "추가", change: "변경", cancel: "취소" };
@@ -5490,11 +5485,13 @@
       box.dataset.cloud = "1";
       let html = cloudChat.length ? "" : `<div class="msg msg-ai">무엇이든 물어보세요. 예: "오늘 할 일 알려줘", "거래처A 납품일 12/20으로 바꿔". 일정을 바꾸는 지시는 확인 카드에서 [등록]을 눌러야 반영됩니다.</div>`;
       const turns = [];   // v1.22 대화 1개 = 내 질문 + 그 뒤 AI 답(들)
+      const docked = typeof Talk !== "undefined" && Talk.docked();
       cloudChat.forEach(m => { if (m.role === "user" || !turns.length) turns.push([]); turns[turns.length - 1].push(m); });
       const endOf = {};
       turns.forEach(tn => { const last = tn[tn.length - 1]; endOf[last.id] = { ids: tn.map(x => x.id).join(","), pend: tn.some(x => (x.items || []).length && (x.status === "대기" || x.status === "후보")) ? 1 : 0 }; });
       const delBtn = m => endOf[m.id] ? `<div class="chat-del-row"><button class="chat-del" data-ids="${endOf[m.id].ids}" data-pend="${endOf[m.id].pend}" onclick="delChatTurn(this)">🗑 이 대화 삭제</button></div>` : "";
       cloudChat.forEach(m => {
+        if (docked && Talk.fresh(m.id)) return;
         if (m.role === "user") { html += `<div class="msg msg-user">${m.text}</div>` + delBtn(m); return; }
         let card = "";
         if (m.items.length && m.status === "후보") {
@@ -5512,11 +5509,12 @@
         }
         html += `<div class="msg msg-ai" id="cm-${m.id}">${isTalkLog(m.text) ? fmtTalkLog(m) : isCallText(m.text) ? fmtCallText(m.text) + callTalkBtn(m) : fmtAiText(m.text)}${card}${draftsHtml(m)}${m.ai ? `<div class="msg-meta">${m.ai} · ${m.time}</div>` : ""}</div>` + delBtn(m);
       });
-      if (chatPendingText !== null) html += `<div class="msg msg-user">${Store.esc(chatPendingText)}</div><div class="msg msg-ai">답을 만드는 중… (보통 5~20초)</div>`;
+      if (chatPendingText !== null && !docked) html += `<div class="msg msg-user">${Store.esc(chatPendingText)}</div><div class="msg msg-ai">답을 만드는 중… (보통 5~20초)</div>`;
       box.innerHTML = html;
       if (draftEditing && document.getElementById(`dr-${draftEditing.mid}-${draftEditing.i}`)) editDraft(draftEditing.mid, draftEditing.i, draftEditing.v);   // v1.29 동기화로 다시 그려도 고치던 글 유지
       else draftEditing = null;
-      if (atBottom || chatPendingText !== null) box.scrollTop = box.scrollHeight;
+      if (docked) Talk.attach();   // 통화 자막·확인 카드는 대화창 끝에
+      if (atBottom || docked || chatPendingText !== null) box.scrollTop = box.scrollHeight;
     }
     // v1.27 문자 초안: 받는 곳·본문(escape) + [복사] [문자 앱으로](본문만, 받는 사람은 직접 고름). 자동 발송 없음
     function draftsHtml(m) {
@@ -6921,7 +6919,7 @@
     renderExcludes();
     renderHome();
     // v1.32.1 휴대폰 뒤로 가기: 창(배차 문자·고치기·종류·하루 요약 고치기)이 열려 있으면 창만 닫음, 앱은 안 나감
-    const MODAL_CLOSE = { "talk-ov": () => Talk.hangup(), "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "move-modal": () => closeMove(), "cmd-err-modal": () => Cmd.errClose(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal(), "pick-modal": () => BiseoPick.cancel() };
+    const MODAL_CLOSE = { "room-paste-modal": () => closeRoomPaste(), "car-modal": () => closeCarPick(), "lamp-modal": () => closeLamp(), "move-modal": () => closeMove(), "cmd-err-modal": () => Cmd.errClose(), "msg-modal": () => closeMsgModal(), "cat-modal": () => closeCatModal(null), "ds-edit-modal": () => closeDsEdit(), "edit-modal": () => closeEditModal(), "pick-modal": () => BiseoPick.cancel() };
     let modalStack = [], modalPop = false, modalBack = false;
     const modalState = () => !!(history.state && history.state.biseo === "modal");
     function modalPush() {
