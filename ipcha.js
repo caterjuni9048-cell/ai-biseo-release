@@ -43,7 +43,7 @@ window.BiseoIpcha = (() => {
     const txt = S(m.body).replace(/\s+/g, ""), who = S(m.who).replace(/\s+/g, "");
     const near = m.out ? cars : cars.filter(c => Math.abs(Date.parse(c.at) - Date.parse(m.at)) <= 3600000), base = near.length ? near : cars; let hit = false;
     const cut = (l, f) => { const r = l.filter(f); if (r.length) hit = true; return r.length ? r : l; };
-    let l = cut(base, c => txt.includes(S(c.plate).slice(-4)));
+    let l = cut(base, c => seek(c.plate) && txt.includes(S(c.plate).slice(-4)));
     l = cut(l, c => words(c.dest).some(w => txt.includes(w)));
     l = cut(l, c => facNames(c.factory, org).some(n => txt.includes(n.replace(/\s+/g, "")) || (m.out && who.includes(n.replace(/\s+/g, "")))));
     return { l, sure: l.length === 1 && (hit || (!m.out && near.length > 0)) };
@@ -55,19 +55,22 @@ window.BiseoIpcha = (() => {
       if (m.src === "call") { if (tel(car.phone) && tel(m.tel) === tel(car.phone)) fromCall(m.body).forEach((t, i, a) => add(m, t, "", a.length === 1, "통화")); return; }
       const r = fromText(m.body), src = m.src === "kakao" ? "카톡" : "문자";
       if (r) { if (m.out ? /전진물류/.test(m.who) : !m.jj) return; const { l, sure } = whose(m, cars, org); if (l.some(c => c.plate === car.plate)) { r.times.forEach(t => add(m, t, "", sure, (m.out ? "보낸 " : "") + src)); if (r.word) add(m, null, r.word, sure, src); } return; }
-      if (!m.out && S(m.body).replace(/\s+/g, "").includes(car.plate)) { const p = M().parseCars(m.body, m.date, org).find(c => !c.cancel && c.plate === car.plate); if (p && p.time) add(m, { h: p.time.h, mi: p.time.mi }, "", true, "차 " + src); const x = /상차일시\s*[:：]\s*(?:\d{1,2}\s*[-\/.]\s*\d{1,2})?\s*(\d{1,2}:\d{2})/.exec(m.body); if (x) times(x[1]).forEach(t => add(m, t, "", false, "배차표 상차일시")); }
+      if (!m.out && seek(car.plate) && S(m.body).replace(/\s+/g, "").includes(car.plate)) { const p = M().parseCars(m.body, m.date, org).find(c => !c.cancel && c.plate === car.plate); if (p && p.time) add(m, { h: p.time.h, mi: p.time.mi }, "", true, "차 " + src); const x = /상차일시\s*[:：]\s*(?:\d{1,2}\s*[-\/.]\s*\d{1,2})?\s*(\d{1,2}:\d{2})/.exec(m.body); if (x) times(x[1]).forEach(t => add(m, t, "", false, "배차표 상차일시")); }
     });
     return out;
   }
   const blocks = s => S(s).split(/\n\s*\n/);
+  // 2.11.2 손으로 아무렇게 적은 번호(예: "12", "미정")는 다른 글자에 우연히 걸리지 않게: 끝 4자리 숫자일 때만 글에서 찾고, 아니면 차량번호 줄이 똑같을 때만
+  const seek = p => /\d{4}$/.test(S(p));
+  function has(s, p) { return !!p && (S(s).split("\n").some(l => { const x = l.replace(/\s+/g, ""); return x === "■차량번호:" + p || x === "#" + p || x.startsWith("#" + p + "("); }) || (seek(p) && S(s).replace(/\s+/g, "").includes(p))); }
   /** 글에서 그 차의 "■ 입차" 줄만 바꿈 */
-  function put(text, plate, v) { return String(text).split(/(\n[ \t]*\n)/).map(b => b.replace(/\s+/g, "").includes(plate) ? b.replace(/^(\s*■\s*입차\s*:).*$/m, (_, h) => `${h} ${v}`) : b).join(""); }
-  function lineOf(text, plate) { const b = blocks(text).find(x => x.replace(/\s+/g, "").includes(plate) && /■\s*입차\s*:/.test(x)), m = b && /■\s*입차\s*:\s*(.+)/.exec(b); return m ? m[1].trim() : ""; }
+  function put(text, plate, v) { return String(text).split(/(\n[ \t]*\n)/).map(b => has(b, plate) ? b.replace(/^(\s*■\s*입차\s*:).*$/m, (_, h) => `${h} ${v}`) : b).join(""); }
+  function lineOf(text, plate) { const b = blocks(text).find(x => has(x, plate) && /■\s*입차\s*:/.test(x)), m = b && /■\s*입차\s*:\s*(.+)/.exec(b); return m ? m[1].trim() : ""; }
   /** 이 차로 이미 알린 입차 시각(가장 최근). sent = [{body, at}] 입차 안내·변경 안내 글 */
   function told(plate, sent) {
     let best = null;
     (sent || []).forEach(m => {
-      let v = lineOf(m.body, plate); if (!v && S(m.body).replace(/\s+/g, "").includes(plate)) { const x = /(?:→\s*)?([^\n→#]+?)\s*입차\s*예정/.exec(S(m.body).slice(S(m.body).indexOf("\n") + 1)); v = x ? x[1].trim() : ""; }
+      let v = lineOf(m.body, plate); if (!v && has(m.body, plate)) { const x = /(?:→\s*)?([^\n→#]+?)\s*입차\s*예정/.exec(S(m.body).slice(S(m.body).indexOf("\n") + 1)); v = x ? x[1].trim() : ""; }
       if (!v || /확인 필요/.test(v)) return; const at = Date.parse(m.at); if (!best || at > best.ms) best = { ms: at, at: m.at, text: v, t: times(v).slice(-1)[0] || null };
     });
     return best;
