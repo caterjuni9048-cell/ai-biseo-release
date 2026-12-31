@@ -1,4 +1,4 @@
-﻿# 업무비서 일정·메모 창: 업무비서를 작은 창(?pin=1)으로 열고 늘 다른 창보다 앞에 둔다.
+﻿# 업무비서 일정·메모 창: 업무비서를 작은 창(?pin=1)으로 열고, 창의 [맨 앞]/[뒤로] 선택대로 둔다.
 # 설치: powershell -ExecutionPolicy Bypass -File pin_window.ps1 -Install   지우기: -Uninstall
 param([switch]$Install, [switch]$Uninstall, [string]$Url = 'https://caterjuni9048-cell.github.io/ai-biseo-release/?pin=1')
 $ErrorActionPreference = 'Stop'
@@ -24,6 +24,10 @@ if ($Install) {
     $s.Arguments = $run; $s.WindowStyle = 7; $s.WorkingDirectory = $dir
     $s.Save()
   }
+  # 떠 있던 옛 지킴이는 끄고 새 것으로
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*-File*pin_window.ps1*' -and $_.CommandLine -notlike '*-Install*' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Start-Sleep -Milliseconds 500
   Start-Process powershell.exe -ArgumentList $run -WindowStyle Hidden
   Write-Host "설치했습니다. 바탕화면 [$name] 아이콘으로 열고, 컴퓨터를 켜면 저절로 뜹니다."
   return
@@ -45,14 +49,15 @@ public static class PinWin {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  public static string Title(IntPtr h) { var t = new StringBuilder(256); GetWindowText(h, t, 256); return t.ToString(); }
   public static IntPtr Find(string title) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, p) => {
       if (!IsWindowVisible(h)) return true;
       var c = new StringBuilder(64); GetClassName(h, c, 64);
       if (c.ToString() != "Chrome_WidgetWin_1") return true;
-      var t = new StringBuilder(256); GetWindowText(h, t, 256);
-      if (t.ToString() != title) return true;
+      var s = Title(h);
+      if (s != title && !s.StartsWith(title + " · 뒤 ")) return true;
       found = h; return false;
     }, IntPtr.Zero);
     return found;
@@ -103,17 +108,26 @@ if (Test-Path -LiteralPath $posFile) {
   }
 }
 [PinWin]::ShowWindow($h, 9) | Out-Null
-[PinWin]::SetWindowPos($h, $topmost, $x, $y, $w, $ht, 0x40) | Out-Null
+[PinWin]::SetWindowPos($h, [IntPtr]::Zero, $x, $y, $w, $ht, 0x40) | Out-Null
 
-# 창이 닫힐 때까지 1초마다 맨 앞 고정을 다시 걸고 자리를 기억
-$gone = 0; $last = ''
-while ($gone -lt 5) {
-  Start-Sleep -Seconds 1
+# 창이 닫힐 때까지: [맨 앞]이면 1초마다 다시 고정, [뒤로]면 고정을 풀고 누른 때 한 번 뒤로. 자리도 기억
+$gone = 0; $last = ''; $sent = ''
+while ($gone -lt 10) {
+  Start-Sleep -Milliseconds 500
   $h = [PinWin]::Find($name)
   if ($h -eq [IntPtr]::Zero) { $gone++; continue }
   $gone = 0
   if ([PinWin]::IsIconic($h)) { continue }
-  [PinWin]::SetWindowPos($h, $topmost, 0, 0, 0, 0, 0x13) | Out-Null   # 크기·자리 그대로, 초점 안 뺏음
+  # 0x13 = 크기·자리 그대로, 초점 안 뺏음
+  $title = [PinWin]::Title($h)
+  if ($title -eq $name) {
+    [PinWin]::SetWindowPos($h, $topmost, 0, 0, 0, 0, 0x13) | Out-Null
+    $sent = ''
+  } elseif ($title -ne $sent) {
+    [PinWin]::SetWindowPos($h, [IntPtr](-2), 0, 0, 0, 0, 0x13) | Out-Null   # 맨 앞 고정 풀기
+    [PinWin]::SetWindowPos($h, [IntPtr]1, 0, 0, 0, 0, 0x13) | Out-Null      # 다른 창 뒤로
+    $sent = $title
+  }
   $r = New-Object PinWin+RECT
   if (-not [PinWin]::IsZoomed($h) -and [PinWin]::GetWindowRect($h, [ref]$r)) {
     $now = "$($r.L),$($r.T),$($r.R - $r.L),$($r.B - $r.T)"

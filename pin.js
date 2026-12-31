@@ -4,7 +4,13 @@
   "use strict";
   if (!/[?&]pin=1(&|$)/.test(location.search)) return;
   window.BISEO_PIN = true;   // 켜 두기만 하는 창: '앱을 봤다'로 세지 않고 하루 정리도 부르지 않음
-  document.title = "업무비서 일정·메모";
+  // 맨 앞·뒤로: 창 제목으로 pin_window.ps1에 알림. ' · 뒤 n'의 n이 바뀌면 그때 한 번 뒤로 보냄
+  const TITLE = "업무비서 일정·메모", KEY = "biseo_pin_back";
+  let back = false, backN = 0;
+  try { back = localStorage.getItem(KEY) === "1"; } catch (e) {}
+  if (back) backN = 1;
+  const retitle = () => { document.title = back ? `${TITLE} · 뒤 ${backN}` : TITLE; };
+  retitle();
   const css = document.createElement("style");
   css.textContent = "#pin-view{position:fixed;inset:0;z-index:190;overflow-y:auto;background:var(--bg);padding:10px 10px 24px;font-size:14px}"
     + "#pin-view .pin-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}"
@@ -13,6 +19,7 @@
     + "#pin-view .pin-row{background:var(--surface);border-radius:10px;padding:7px 9px;margin-bottom:5px}"
     + "#pin-view .pin-row .pin-tx{white-space:pre-line;overflow-wrap:anywhere}"
     + "#pin-view .pin-done{opacity:.55;text-decoration:line-through}"
+    + "#pin-view .pin-z{display:flex;gap:6px;margin-bottom:8px}#pin-view .pin-z button{flex:1}"
     + "#pin-view #home-memo{margin-top:12px}#toast{z-index:195 !important}";
   document.head.appendChild(css);
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
@@ -20,8 +27,13 @@
   const top = el("div", "pin-top"), date = el("b"), open = el("button", "btn btn-sm btn-primary", "업무비서 열기");
   open.type = "button"; open.addEventListener("click", () => window.open("./", "_blank"));
   top.append(date, open);
+  const z = el("div", "pin-z"), zf = el("button", "", "맨 앞"), zb = el("button", "", "뒤로");
+  zf.type = zb.type = "button"; z.append(zf, zb);
+  const zpaint = () => [[zf, !back], [zb, back]].forEach(([b, on]) => { b.className = "btn btn-sm" + (on ? " btn-primary" : ""); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+  const zset = v => { back = v; if (v) backN++; try { localStorage.setItem(KEY, v ? "1" : "0"); } catch (e) {} retitle(); zpaint(); };
+  zf.addEventListener("click", () => zset(false)); zb.addEventListener("click", () => zset(true)); zpaint();
   const list = el("div"); list.id = "pin-list";
-  box.append(top, list);
+  box.append(top, z, list);
   const memo = document.getElementById("home-memo"); if (memo) box.append(memo);
   document.body.appendChild(box);
 
