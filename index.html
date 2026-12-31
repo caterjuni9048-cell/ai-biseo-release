@@ -978,6 +978,13 @@
     .po-val { font-size:16px; font-weight:700; margin:6px 0 2px; line-height:1.5; } .po-sub { font-size:15px; color:#475569; margin-bottom:8px; line-height:1.5; }
     .po-tl { list-style:none; margin:10px 0 0; padding:0; } .po-tl li { border-left:3px solid #bfdbfe; padding:4px 0 8px 10px; margin-bottom:6px; } .po-when { font-size:14px; color:#475569; } .po-chg { font-size:16px; font-weight:700; line-height:1.5; } .po-note { font-size:15px; line-height:1.5; } .po-quote { font-size:14px; color:#64748b; margin:2px 0 4px; }
     .po-void { opacity:.55; } .po-void > div { text-decoration:line-through; } .po-small { font-size:13px; padding:4px 10px; min-height:32px; } .po-btns { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; } .po-foot { font-size:13px; margin:8px 0 16px; }
+    /* 출고 발주 문자(docs/153) */
+    .tile-pair { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; margin-bottom:14px; }
+    .rq-msg { border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-top:8px; background:var(--surface); } .rq-sub { margin-left:12px; border-left:3px solid #93c5fd; }
+    .rq-when { font-size:14px; color:#475569; display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; } .rq-kind { color:#1d4ed8; }
+    .rq-text { white-space:pre-wrap; overflow-wrap:anywhere; font-size:16px; line-height:1.55; margin-top:6px; } .rq-chg { font-size:16px; font-weight:700; color:#92400e; line-height:1.5; margin:4px 0; }
+    .rq-warn { font-size:15px; font-weight:700; color:#b91c1c; line-height:1.5; margin:4px 0; } .rq-link { display:flex; align-items:center; gap:8px; font-size:15px; margin:4px 0; } .rq-link span { flex:1; line-height:1.5; } .rq-link .btn { flex-shrink:0; }
+    .rq-pick { display:flex; flex-direction:column; gap:6px; margin-top:8px; padding:10px; border-radius:10px; background:#eff6ff; } .rq-opt { text-align:left; white-space:normal; height:auto; line-height:1.45; }
     .tile-label { font-size:15px; font-weight:800; color:var(--text); }
     .tile-sub { font-size:13px; font-weight:700; color:var(--primary); }
     .home-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
@@ -1409,6 +1416,9 @@
         <button class="side-btn" data-screen="prod" onclick="switchScreen('prod')">
           <span class="nav-icon">🏭</span> 생산 발주
         </button>
+        <button class="side-btn" data-screen="reqs" onclick="switchScreen('reqs')">
+          <span class="nav-icon">📨</span> 출고 발주 문자
+        </button>
         <button class="side-btn" data-screen="ai" onclick="switchScreen('ai')">
           <span class="nav-icon"><img class="nav-img" src="icons/A_ai.png" alt=""></span> AI와 대화하기
         </button>
@@ -1434,7 +1444,10 @@
         </div>
         <button class="talk-open" id="home-talk-btn" onclick="Talk.start(false)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>비서와 통화</button>
         <a class="tile tile-wide" id="home-ledger" href="https://caterjuni9048-cell.github.io/srtnc-ledger-release/#pending" target="_blank" rel="noopener"><img src="icons/A_ledger.png" alt=""><span class="tile-label">장부정리</span><span class="tile-sub">앱 열기</span></a>
-        <button class="tile tile-wide" id="home-prod" type="button" onclick="switchScreen('prod')"><span class="po-ico" aria-hidden="true">🏭</span><span class="tile-label">생산 발주 내역</span><span class="tile-sub">공장별·회사별</span></button>
+        <div class="tile-pair">
+          <button class="tile" id="home-prod" type="button" onclick="switchScreen('prod')"><span class="po-ico" aria-hidden="true">🏭</span><span class="tile-label">생산 발주 내역</span><span class="tile-sub">공장별·회사별</span></button>
+          <button class="tile" id="home-reqs" type="button" onclick="switchScreen('reqs')"><span class="po-ico" aria-hidden="true">📨</span><span class="tile-label">출고 발주 문자</span><span class="tile-sub">회사별 원문</span></button>
+        </div>
         <div class="card dg-card" id="home-digest" style="display:none;"></div>
         <div class="card dg-card" id="home-follow" style="display:none;"></div>
         <div class="card dg-card" id="home-stock" style="display:none;"></div>
@@ -1484,6 +1497,12 @@
           <button class="seg-btn" type="button" data-tab="company" onclick="Prod.setTab('company')">회사별</button>
         </div>
         <div id="prod-body"></div>
+      </section>
+
+      <!-- 출고 발주 문자(docs/153) -->
+      <section id="screen-reqs" class="screen">
+        <div class="section-header"><div class="section-title">출고 발주 문자</div></div>
+        <div id="req-body"></div>
       </section>
 
       <!-- 1. 오늘 업무 -->
@@ -2431,6 +2450,7 @@
       if (name === "settings") setTimeout(renderHiddenCard, 0);   // v1.9.5
       if (name === "work") resetWorkView();   // v1.9.6 업무 탭은 들어올 때마다 오늘
       if (name === "prod" && window.Prod) setTimeout(Prod.open, 0);   // v1.91 생산 발주 내역
+      if (name === "reqs" && window.Reqs) setTimeout(Reqs.open, 0);   // 출고 발주 문자(docs/153)
       document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
       document.getElementById("screen-" + name).classList.add("active");
       document.querySelectorAll("[data-screen]").forEach(b => {
@@ -6917,6 +6937,7 @@
   </script>
   <script src="keep.js"></script>
   <script src="orders.js"></script>
+  <script src="reqs.js"></script>
   <script src="talk.js"></script>
   <script src="command.js"></script>
   <script src="ksend.js"></script>

@@ -1512,7 +1512,7 @@
     ["proposals", "tasks", "raw_messages", "settings", "devices", "cases", "chat_messages"].forEach(tb => {
       channel.on("postgres_changes", { event: "*", schema: "public", table: tb, filter: "owner_id=eq." + user.id }, ev => {
         if (tb === "raw_messages" && ev && ev.new && ev.new.id && ev.new.hidden_at) older = older.filter(m => m.id !== ev.new.id);   // v1.43 다른 기기에서 지운 이전 기록
-        scheduleReload();
+        scheduleReload(); if ((tb === "raw_messages" || tb === "tasks") && window.Reqs) Reqs.changed();
       });
     });
     channel.on("postgres_changes", { event: "*", schema: "public", table: "followups", filter: "owner_id=eq." + user.id }, () => { clearTimeout(keepT); keepT = setTimeout(() => window.Keep && Keep.changed(), 800); });   // v1.76
@@ -2182,6 +2182,27 @@
     async prodAct(id, act, note) { if (!needOnline()) throw new Error("오프라인"); const { error } = await sb.rpc("prod_act", { p_item: id, p_act: act, p_note: note || "" }); if (error) throw error; },
     async prodVoid(id, on) { if (!needOnline()) throw new Error("오프라인"); const { error } = await sb.rpc("prod_void", { p_event: id, p_void: !!on }); if (error) throw error; },
     prodSync(force) { return this.talk("prod", { force: !!force }); },
+    // 출고 발주 문자(docs/153): 읽기는 본인 것만(RLS). 회사 방·사람의 카톡·문자 90일 + 출고 업무 + 이어진 승인 카드 + 직접 고친 것
+    async reqData() {
+      if (!sb || !user) throw new Error("로그인 필요");
+      const need = r => { if (r.error) throw new Error(friendly(r.error)); return r.data || []; };
+      const all = async (q, n = 20) => { let out = []; for (let i = 0; i < n; i++) { const d = need(await q().range(i * 1000, i * 1000 + 999)); out = out.concat(d); if (d.length < 1000) break; } return out; };
+      const from = new Date(Date.now() - 90 * 86400000).toISOString(), day = new Date(Date.now() + 9 * 3600000 - 95 * 86400000).toISOString().slice(0, 10);
+      const [st, al] = await Promise.all([sb.from("settings").select("org").maybeSingle(), sb.from("aliases").select("kind,alias,canonical").eq("kind", "거래처").limit(500)]);
+      if (st.error) throw new Error(friendly(st.error));
+      const org = (st.data && st.data.org) || {}, aliases = need(al), cs = org.companies || [];
+      const words = [...new Set(["에스알티엔씨", ...cs.flatMap(c => [String(c.name).length >= 4 ? String(c.name).slice(0, 2) : c.name, ...(c.alias || [])]), ...aliases.filter(a => cs.some(c => c.name === a.canonical)).map(a => a.alias)].map(w => String(w || "").replace(/[^0-9A-Za-z가-힣 ]/g, "").trim()).filter(w => w.length >= 2))];
+      const or = words.flatMap(w => [`room.ilike."%${w}%"`, `sender.ilike."%${w}%"`]).join(",");
+      const [msgs, tasks, over] = await Promise.all([
+        all(() => sb.from("raw_messages").select("id,source,sender,room,body,sent_at,outgoing").in("source", ["kakao", "sms"]).eq("outgoing", false).eq("excluded", false).is("hidden_at", null).gte("sent_at", from).or(or).order("sent_at").order("id")),
+        all(() => sb.from("tasks").select("id,task_date,vendor,content,details,status,done,created_at,proposal_id").in("category", ["출고", "배차"]).is("hidden_at", null).gte("task_date", day).order("task_date").order("id"), 5),
+        all(() => sb.from("ui_state").select("k,v").like("k", "oship|%").not("v", "is", null).order("k"), 3)
+      ]);
+      const ids = msgs.map(m => m.id); let props = [];
+      for (let i = 0; i < ids.length; i += 80) props = props.concat(need(await sb.from("proposals").select("id,vendor,origin_ids,details").overlaps("origin_ids", ids.slice(i, i + 80)).limit(1000)));
+      return { org, aliases, msgs, tasks, props, over: Object.fromEntries(over.map(r => [r.k.slice(6), r.v])) };
+    },
+    async reqOver(key, v) { if (!needOnline()) throw new Error("오프라인"); const { error } = await sb.rpc("ui_state_put", { p_items: [{ k: "oship|" + key, v: v || null, at: Date.now() }] }); if (error) throw error; },
     // 지금 나와 있어야 하는 정리(시각이 지난 것 중 마지막)
     digestDue() {
       const st = mySettings || {}, k = new Date(Date.now() + 9 * 3600000), hm = k.toISOString().slice(11, 16), dow = k.getUTCDay() || 7, days = Array.isArray(st.brief_days) ? st.brief_days : [1, 2, 3, 4, 5, 6], ok = days.includes(dow);
