@@ -1268,6 +1268,9 @@
     .sf-ar { color: #6b7280; font-weight: 800; }
     .sh-info .v a.map-link { white-space: normal; text-decoration: underline; text-underline-offset: 3px; } .map-go { display: inline-block; margin-top: 2px; padding: 2px 7px; border-radius: 999px; background: #dcfce7; color: #15803d; font-size: 13px; font-weight: 800; white-space: nowrap; }
     #home-follow .dg-top b { min-width: 0; }
+    .memo-new { display: flex; gap: 8px; align-items: stretch; margin: 6px 0 10px; } .memo-new textarea { flex: 1; min-width: 0; resize: vertical; font: inherit; font-size: 17px; } .memo-new .btn { flex: none; }
+    .memo-edit { width: 100%; box-sizing: border-box; font: inherit; font-size: 17px; }
+    .memo-text { font-size: 17px; font-weight: 700; line-height: 1.5; color: #0f172a; white-space: pre-wrap; overflow-wrap: anywhere; }
     .todo-row.ship-fold.task-fold { border-left-color: #9ca3af; } .task-fold .done-tag { margin: 0; }
     .task-fold .sf-l2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
     @container (max-width: 430px) { .ship-fold .sf-st { grid-column: 2 / 5; flex-direction: row; flex-wrap: wrap; align-items: center; max-width: none; } .ship-fold .sf-ar { grid-column: 4; grid-row: 1; } }
@@ -1451,6 +1454,7 @@
           <button class="tile" id="home-reqs" type="button" onclick="switchScreen('reqs')"><span class="po-ico" aria-hidden="true">📨</span><span class="tile-label">출고 발주 문자</span><span class="tile-sub">회사별 원문</span></button>
         </div>
         <div class="card dg-card" id="home-digest" style="display:none;"></div>
+        <div class="card dg-card" id="home-memo" style="display:none;"></div>
         <div class="card dg-card" id="home-follow" style="display:none;"></div>
         <div class="card dg-card" id="home-stock" style="display:none;"></div>
         <div class="tile-grid">
@@ -5409,6 +5413,7 @@
         : `<div class="muted">통합된 건 없음</div>`;
       loadDigest(); if (dgRows.length) renderDigest();
       if (window.Keep) Keep.home();   // v1.76 챙길 약속·재고판
+      if (window.Memo) Memo.paint();   // v2.4 빠른 메모
     }
     // ---- v1.67 아침·낮·저녁 정리: 서버가 만들어 둔 것을 보여 줌. 시각이 지났는데 없으면 한 번 만들게 함 ----
     const DG_NAME = { am: "🌅 아침 정리", noon: "☀️ 낮 정리", eve: "🌙 저녁 정리" }, DG_ORD = { am: 0, noon: 1, eve: 2 };
@@ -6754,6 +6759,7 @@
       const wf = document.getElementById("work-filter"); if (wf) wf.open = localStorage.getItem("biseo-wf-open") === "1";
       const lf = document.getElementById("work-late"); if (lf) lf.open = localStorage.getItem("biseo_late_fold") !== "1";
       renderKroom(); renderDtoSetting(); renderFacSender(); renderLearn();
+      if (window.Memo) Memo.paint();
       if (render) { renderWorkList(); renderHome(); if (cloudChat.length) renderCloudChat(); }
     }
     window.uiPulled = uiPulled;
@@ -6941,6 +6947,7 @@
     window.addEventListener("DOMContentLoaded", () => { if (window.Store) Store.init(); });
   </script>
   <script src="keep.js"></script>
+  <script src="memo.js"></script>
   <script src="orders.js"></script>
   <script src="reqs.js"></script>
   <script src="talk.js"></script>
