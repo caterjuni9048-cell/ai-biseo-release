@@ -1477,12 +1477,13 @@
           <button class="tile" onclick="switchScreen('settings')"><img src="icons/A_settings.png" alt=""><span class="tile-label">설정</span><span class="tile-sub" id="home-version">v</span></button>
           <button class="tile" id="home-prod" type="button" onclick="switchScreen('prod')"><img src="icons/A_prod.png" alt=""><span class="tile-label">생산 발주 내역</span><span class="tile-sub">공장별·회사별</span></button>
           <button class="tile" id="home-reqs" type="button" onclick="switchScreen('reqs')"><img src="icons/A_order.png" alt=""><span class="tile-label">출고 발주 문자</span><span class="tile-sub">회사별 원문</span></button>
+          <button class="tile cloud-only" id="home-stock-btn" type="button" onclick="if(window.Keep) Keep.openBoard()"><img src="icons/A_stock.png" alt=""><span class="tile-label">재고</span><span class="tile-sub" id="home-stock-sub">확인 중</span></button>
         </div>
         <div class="card dg-card" id="home-digest" style="display:none;"></div>
         <div class="card dg-card missed-box" id="home-missed" style="display:none;"></div>
         <div class="card dg-card" id="home-memo" style="display:none;"></div>
         <div class="card dg-card" id="home-follow" style="display:none;"></div>
-        <div class="card dg-card" id="home-stock" style="display:none;"></div>
+        <div class="card dg-card" id="home-stock" style="display:none;scroll-margin-top:70px;"></div>
         <div class="card late-box" id="home-late" style="display:none;"><div class="card-title" id="home-late-t"></div><div id="home-late-list"></div></div>
         <div class="home-grid">
           <div>
