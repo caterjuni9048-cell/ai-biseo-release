@@ -1027,6 +1027,7 @@
     .pts-n { font-weight: 800; flex: none; } .relabel-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 2px; }
     .date-fix { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(250, 204, 21, .14); line-height: 1.6; }
     .date-fix .btn { margin-left: 4px; }
+    .delay-row { font-size: 15px; background: rgba(251, 146, 60, .20); } .delay-card { font-size: 14px; } .delay-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; } .delay-btns .btn { margin: 0; }
     .split-row { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(99, 102, 241, .12); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 8px; }
     .split-row .split-txt { flex: 1 1 10em; min-width: 0; word-break: keep-all; }   /* v1.33.3 좁은 화면에서 글이 한 글자씩 세로로 쪼개지지 않게(버튼이 다음 줄로) */
     .split-row .btn { white-space: nowrap; flex-shrink: 0; }
@@ -2235,6 +2236,7 @@
 
   <script src="learn.js"></script>
   <script src="fill.js"></script>
+  <script src="delay.js"></script>
   <script src="ship.js"></script>
   <script src="ipcha.js"></script>
   <script src="picker.js"></script>
@@ -3079,6 +3081,7 @@
           if (sameBody && tm === b.time && rs === rb && head === undefined) { closeEditModal(); showToast("바뀐 내용이 없습니다"); return; }
           try {
             if (!sameBody) await Store.editTaskFull(ctx.id, d, v, s, cat, det);   // v1.12 내용·칸 한 번에
+            if (d !== b.date) BiseoDelay.done(ctx.id, true);   // v2.2 날짜를 고쳤으면 밀림 표시 끝
             if (head !== undefined) await Store.setTaskHead(ctx.id, head, "준");   // v1.68 직접 쓴 머리말
             if (tm !== b.time) await Store.setTaskTime(ctx.id, tm);   // v1.27 알림 시각
             if (tm && rs !== rb) await Store.setTaskRepeat(ctx.id, days(rs));   // 시각을 지우면 반복은 서버가 끔
@@ -4910,7 +4913,7 @@
         + checkCards.map(p => `<div class="chk-item" id="chk-${p.id}">
           <strong class="p-head">${propHead(p)}</strong>
           <div style="font-weight:700;">${fmtSum(p.summary)}</div>
-          ${p.why ? `<span class="chk-why">판단: ${p.why}</span>` : ""}
+          ${p.why ? `<span class="chk-why">판단: ${p.why}</span>` : ""}${BiseoDelay.card(p)}
           <div class="muted">받은 때 ${p.at.date.slice(5).replace("-", "/")} ${p.at.time}${p.date ? " · 날짜 " + p.date : ""}</div>
           <details class="det-orig" data-id="${p.id}"${open.has(String(p.id)) ? " open" : ""}><summary>원문</summary>${foldedOriginHtml(p.origin)}</details>
           <div class="btn-row" style="flex-wrap:wrap;">
@@ -6786,6 +6789,7 @@
       pendingProposals = d.pendingProposals;
       rejectedItems = d.rejectedItems;
       checkCards = d.checkCards || [];   // v1.84
+      BiseoDelay.set(d.delays);   // v2.1
       coPeople = d.coPeople || []; renderCoPeople();   // v1.39
       approvedTasks = d.approvedTasks;
       callPerm = d.callPerm || null;   // v1.27
