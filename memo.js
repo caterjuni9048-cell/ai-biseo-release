@@ -1,4 +1,4 @@
-/* v2.3 홈: 📝 빠른 메모(날짜 없음). 저장 = ui_state 'memo|<id>' {t: 글, c: 적은 시각, d: 완료 시각|0} → 폰·PC 같음. 글은 모두 textContent로 넣음 */
+/* v2.4 홈: 📝 빠른 메모(날짜 없음). 저장 = ui_state 'memo|<id>' {t: 글, c: 적은 시각, d: 완료 시각|0} → 폰·PC 같음. 글은 모두 textContent로 넣음 */
 (function () {
   "use strict";
   const $ = id => document.getElementById(id);

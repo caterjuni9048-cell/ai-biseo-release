@@ -1229,6 +1229,7 @@
     // v1.84 자동으로 연락 정리에 간 연락 중 아직 확인 안 한 것(최근 14일)
     const chkFrom = Date.now() - 14 * 86400000;
     out.checkCards = props.filter(p => p.status === "연락정리" && p.route_by === "ai" && !p.route_seen_at && Date.parse(p.created_at) > chkFrom).map(p => ({ ...toPend(p), why: esc(p.route_why || ""), at: kst(p.created_at) }));
+    if (window.BiseoDelay) { try { const o1 = (d.settings && d.settings.org) || {}; out.delays = BiseoDelay.find(props, d.tasks || [], v => factoryOfName(v, o1)); } catch (e) { console.error("delay", e); } }   // v2.2 일정 밀림 연락
     out.rejectedItems = props.filter(p => p.status === "거절" || p.status === "연락정리").map(p => ({
       id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], vendor: esc(p.vendor || "미확인"), routed: p.status === "연락정리",   // v1.39 연락 정리로 넘김
       summary: esc(ct(p, "summary")) + (p.status === "연락정리" ? (p.route_to === "약속" ? " (챙길 약속으로 이동)" : p.route_to === "메모" ? " (업무 메모로 이동)" : p.route_by === "ai" ? " (연락 정리로 자동 분류)" : " (연락 정리로 넘김)") : " (거절됨)"), date: day(p.target_date) || kst(p.updated_at).date, origin: esc(p.origin_text || "")
@@ -1348,7 +1349,7 @@
   // ---------- v1.43 기기끼리 맞추기: 화면에서 고른 것을 항목 1개 = 1줄(DB ui_state)로 ----------
   // set = 글 목록, rows = [{id, day}], map = {열쇠: 값}, one = 값 하나. 한 줄씩이라 두 기기가 동시에 바꿔도 서로 안 지움
   const UI_DEF = {
-    biseo_dmatch_hide: ["dmatch_hide", "set"], biseo_notdup: ["notdup", "set"], biseo_dtodo_hide: ["dtodo_hide", "rows"],
+    biseo_dmatch_hide: ["dmatch_hide", "set"], biseo_notdup: ["notdup", "set"], biseo_delay_ok: ["delay_ok", "set"], biseo_dtodo_hide: ["dtodo_hide", "rows"],
     biseo_dispatch_mode: ["dispatch_mode", "map"], biseo_draft_edits: ["draft_edits", "map"], biseo_msg_edits: ["msg_edits", "map"], biseo_msg_learn: ["msg_learn", "map"],
     biseo_kakao_room: ["kakao_room", "one"], biseo_dispatch_to: ["dispatch_to", "one"], biseo_fac_sender: ["fac_sender", "one"], "biseo-work-src": ["work_src", "one"], "biseo-work-cat": ["work_cat", "one"],
     "biseo-wf-open": ["wf_open", "one"], biseo_dtodo_fold: ["dtodo_fold", "one"], biseo_late_fold: ["late_fold", "one"], biseo_room_fold: ["room_fold", "one"]
@@ -1396,7 +1397,7 @@
     } catch (e) { console.error("ui sync", e && e.message); }   // 대기 목록에 남아 다음 동기화 때 다시
     finally { uiBusy = false; }
   }
-  // v2.3 빠른 메모: 'memo|<id>' 줄. 이 기기에도 저장해 두고(끊겨도 보임) 올리기는 위 대기 목록을 같이 씀
+  // v2.4 빠른 메모: 'memo|<id>' 줄. 이 기기에도 저장해 두고(끊겨도 보임) 올리기는 위 대기 목록을 같이 씀
   const memoKey = () => "biseo_memos_" + (user ? user.id : "");
   function memos() { return Object.entries(uiJson(memoKey(), {})).map(([id, v]) => ({ id, t: String((v && v.t) || ""), c: Number(v && v.c) || 0, d: Number(v && v.d) || 0 })).filter(m => m.t); }
   function memoPut(id, v) {   // v = null 삭제
