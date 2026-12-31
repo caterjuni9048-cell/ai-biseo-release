@@ -62,7 +62,19 @@
     }
   }
   const T = n => n === null || n === undefined ? "?" : String(Math.round(n * 10) / 10);
-  function paintBoard() {
+  /** 홈 [재고] 버튼: 부족 건수와 재고판 열기(준 12/31). 건수는 재고판의 부족 계산 그대로 */
+  let goBoard = false;
+  function paintTile() {
+    const s = $("home-stock-sub"); if (!s) return; const n = board ? board.rows.filter(r => r.short).length : 0;
+    s.textContent = board ? (n ? `부족 ${n}건` : "부족 없음") : boardErr ? "확인 필요" : "확인 중"; s.style.color = n ? "#b91c1c" : "";
+    if (goBoard && (board || boardErr) && $("screen-home").classList.contains("active")) { goBoard = false; $("home-stock").scrollIntoView({ behavior: "smooth", block: "start" }); }
+  }
+  function openBoard() {
+    open = true; try { localStorage.setItem("biseo_board_open", "1"); } catch (e) {}
+    goBoard = true; paintBoard(); if (!board) { say("재고를 읽는 중입니다"); loadBoard(true); }
+  }
+  function paintBoard() { drawBoard(); paintTile(); }
+  function drawBoard() {
     const box = $("home-stock"); if (!box) return; box.style.display = board || boardErr ? "" : "none"; if (!board && !boardErr) return; box.textContent = "";
     const top = el("div", "dg-top", "", [el("b", "", "🏭 재고와 나갈 것")]); box.append(top);
     if (!board) { box.append(el("div", "muted", boardErr), btn("새로고침", "", () => loadBoard(true))); return; }
@@ -119,5 +131,5 @@
   }
   let stT = 0;
   function stockChanged() { clearTimeout(stT); stT = setTimeout(() => loadBoard(true), 1200); }   // v1.87 장부·공장 글로 재고가 바뀌면 바로(여러 줄이 한꺼번에 와도 한 번만)
-  window.Keep = { stock: stockChanged, home() { loadRows(); loadBoard(); }, changed() { loadRows(true); }, registered, _t: { due, live, set rows(v) { rows = v; rowsAt = 1; paint(); }, set board(v) { board = v; open = true; paint(); } } };
+  window.Keep = { stock: stockChanged, home() { loadRows(); loadBoard(); }, changed() { loadRows(true); }, registered, openBoard, _t: { due, live, set rows(v) { rows = v; rowsAt = 1; paint(); }, set board(v) { board = v; open = true; paint(); } } };
 })();
