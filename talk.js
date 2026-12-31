@@ -241,7 +241,7 @@ const Talk = (() => {
   }
   // ---------- v1.63 미리 연결: 통화 버튼이 있는 화면을 열거나 만지면 연결까지만 해 둠(마이크·소리·인사말 없음). 3분 뒤 닫음 ----------
   let W = null, warmLog = [], warmBlock = 0, warmTm = 0, warmSig = "", touchAt = Date.now();
-  const blank = () => ({ over: false, id: null, lines: [], saved: [], nodes: new Set(), early: [], turn: [], turnSec: 0, turnNew: true, ctxT: -1, stall: 0, stalls: 0, autos: 0, dead: new Set(), playAt: 0, tries: 0, muted: false, ready: false, last: Date.now(), t0: 0, busy: "", card: null, items: new Map(), news: null, tell: [], mine: new Set(), acts: 0, seq: 0, pullAt: Date.now(), dirty: false });
+  const blank = () => ({ over: false, id: null, lines: [], saved: [], use: { in: 0, out: 0 }, nodes: new Set(), early: [], turn: [], turnSec: 0, turnNew: true, ctxT: -1, stall: 0, stalls: 0, autos: 0, dead: new Set(), playAt: 0, tries: 0, muted: false, ready: false, last: Date.now(), t0: 0, busy: "", card: null, items: new Map(), news: null, tell: [], mine: new Set(), acts: 0, seq: 0, pullAt: Date.now(), dirty: false });
   async function micOk() { try { return (await navigator.permissions.query({ name: "microphone" })).state === "granted"; } catch (e) { return false; } }   // 전에 허용한 기기에서만
   const usedHere = () => { const t = +localStorage.getItem(USED_KEY); return t > 0 && Date.now() - t < 14 * 86400000; };   // 마이크를 "이번만 허용"으로 쓰는 기기: 2주 안에 통화했으면 준비
   const seen = n => { const e = $("screen-" + n); return !!e && e.classList.contains("active"); };
@@ -293,6 +293,7 @@ const Talk = (() => {
     s.last = Date.now(); paintLines();
   }
   function onMsg(s, m) {
+    const u = m.usageMetadata; if (u) { const n = x => +x || 0; s.use.in += n(u.promptTokenCount) + n(u.toolUsePromptTokenCount); s.use.out += n(u.responseTokenCount) + n(u.thoughtsTokenCount); }   // v2.7 AI 사용량
     if (m.sessionResumptionUpdate) { if (m.sessionResumptionUpdate.resumable && m.sessionResumptionUpdate.newHandle) s.handle = m.sessionResumptionUpdate.newHandle; }
     if (m.goAway && !s.t0) { if (s === W) dropWarm(); else { try { s.ws.close(); } catch (e) {} } return; }
     if (m.goAway) { const left = parseFloat(m.goAway.timeLeft) || 5; const until = Date.now() + Math.max(0, left - 3) * 1000;   // 말이 끝나길 기다렸다가 다시 연결
@@ -559,14 +560,14 @@ const Talk = (() => {
   function writeQ(a) { try { if (a.length) localStorage.setItem(Q_KEY, JSON.stringify(a.slice(-5))); else localStorage.removeItem(Q_KEY); } catch (e) {} }
   function keep(s, fin) {
     if (!s.id || !s.lines.length) return; const now = Date.now();
-    writeQ([...readQ().filter(x => x.id !== s.id), { id: s.id, uid: Store.user && Store.user.id, sec: secOf(s), at: now, live: fin ? 0 : now, lines: logLines(s.lines), saved: s.saved.slice(0, 30), snd: sndNote(s) }]);
+    writeQ([...readQ().filter(x => x.id !== s.id), { id: s.id, uid: Store.user && Store.user.id, sec: secOf(s), at: now, live: fin ? 0 : now, lines: logLines(s.lines), saved: s.saved.slice(0, 30), snd: sndNote(s), use: { ...s.use } }]);
   }
   function logLines(ls) { const a = ls.map(l => ({ who: l.who, text: koOnly(l).slice(0, 500) })).filter(l => l.text); return a.length > 200 ? [...a.slice(0, 100), ...a.slice(-100)] : a; }
   let flushing = false;
   async function flushLogs() {
     if (flushing || !(window.Store && Store.user) || !navigator.onLine) return; flushing = true;
     try { for (const x of readQ()) { if (x.uid !== Store.user.id || (x.live && Date.now() - x.live < 90000)) continue;   // 아직 통화 중인 다른 창 것은 둠
-      try { await Store.talk("talk-end", { talk_id: x.id, sec: x.sec, lines: x.lines, saved: x.saved || [], snd: x.snd || "" }); writeQ(readQ().filter(y => y.id !== x.id)); Store.reload(); } catch (e) { break; } } }
+      try { await Store.talk("talk-end", { talk_id: x.id, sec: x.sec, lines: x.lines, saved: x.saved || [], snd: x.snd || "", use: x.use }); writeQ(readQ().filter(y => y.id !== x.id)); Store.reload(); } catch (e) { break; } } }
     finally { flushing = false; }
   }
 
