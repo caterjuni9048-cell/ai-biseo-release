@@ -5866,14 +5866,12 @@
       return String(v || "").split(/\n/).map(l => l.trim()).filter(Boolean).map(l => {
         const [head, plate, phone] = l.split("/").map(x => (x || "").trim());
         const [name, al] = head.split("=").map(x => (x || "").trim());
-        return { name, alias: (al || "").split(/[,，]/).map(x => x.trim()).filter(Boolean), plate: plate || "", phone: phone || "" };
+        return { name, alias: (al || "").split(/[,，]/).map(x => x.trim()).filter(Boolean), plate: cleanPlate(plate), phone: phone || "" };
       }).filter(x => x.name);
     }
     async function saveDriversCard() {
       const list = parseDrivers(document.getElementById("drivers-input").value);
       if (list.length > 10) { showToast("10명까지 넣을 수 있습니다"); return; }
-      const bad = list.find(x => x.plate && !/^(?:[가-힣]{2})?\d{2,3}[가-힣]\d{4}$/.test(x.plate.replace(/\s+/g, "")));
-      if (bad) { showToast(`차량번호 모양이 이상합니다: ${bad.plate}`); return; }
       try { const c = await Store.saveDrivers(list); showToast(`단골 기사 ${c.length}명 저장했습니다`); } catch (e) { showToast("저장 실패: " + (e.message || e)); }
     }
     function renderDtoSetting() {
@@ -6080,14 +6078,15 @@
       }
     }
     function closeCarPick() { document.getElementById("car-modal").classList.remove("open"); carPickId = null; carEditIdx = -1; }
+    /** 2.11.2 차량번호는 모양을 검사하지 않음(준 12/31). 띄어쓰기와 화면을 깨는 따옴표·\·<>만 뺌 */
+    function cleanPlate(p) { return String(p || "").replace(/[\s'"`\\<>]/g, "").slice(0, 20); }
     async function saveCarManual() {
       const id = carPickId; if (!id) return;
-      const v = k => document.getElementById(k).value.trim(), re = BiseoMsg.PLATE_RE;
-      re.lastIndex = 0; const m = re.exec(v("car-plate")); re.lastIndex = 0;
-      if (!m || m[0].replace(/\s+/g, "") !== v("car-plate").replace(/\s+/g, "")) { showToast("차량번호를 확인해 주세요 (예: 대전87아1234)"); return; }
+      const v = k => document.getElementById(k).value.trim(), plate = cleanPlate(v("car-plate"));
+      if (!plate) { showToast("차량번호를 적어 주세요"); return; }
       const ph = v("car-phone").replace(/\D/g, ""); if (ph && !/^0\d{8,10}$/.test(ph)) { showToast("전화번호를 확인해 주세요"); return; }
-      if (carEditIdx >= 0) { if (await saveCarEdit(id, carEditIdx, { plate: m[0].replace(/\s+/g, ""), name: v("car-name").slice(0, 20), phone: ph ? BiseoMsg.phoneFmt(ph) : "" })) closeCarPick(); return; }
-      if (await saveCar(id, { plate: m[0].replace(/\s+/g, ""), name: v("car-name").slice(0, 20), phone: ph ? BiseoMsg.phoneFmt(ph) : "", tons: "", msg_id: "", msg_at: new Date().toISOString() }, "")) closeCarPick();
+      if (carEditIdx >= 0) { if (await saveCarEdit(id, carEditIdx, { plate, name: v("car-name").slice(0, 20), phone: ph ? BiseoMsg.phoneFmt(ph) : "" })) closeCarPick(); return; }
+      if (await saveCar(id, { plate, name: v("car-name").slice(0, 20), phone: ph ? BiseoMsg.phoneFmt(ph) : "", tons: "", msg_id: "", msg_at: new Date().toISOString() }, "")) closeCarPick();
     }
     // 알림 링크(#p=)로 차량 정보 카드가 열리면 입차 문자 창을 한 번만 자동으로
     function ipchaAuto(pid) {
