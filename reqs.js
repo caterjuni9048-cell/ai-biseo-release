@@ -138,6 +138,7 @@
 
   // ---------- 묶기 ----------
   const CHANGE = /수정|변경|취소|밀[리린려]|연기|미루|미뤄|앞당|보류|같이\s*보내|추가/, HARD = /취소|밀[리린려]|연기|미루|미뤄|앞당|보류|(?:도착|출고|납품|수량|일정|날짜|시간|주소|장소)[^\n]{0,14}(?:수정|변경)|(?:수정|변경)[^\n]{0,14}(?:도착|출고|납품|수량|일정|날짜|시간|주소|장소)|송장/;
+  const CANCEL = /취소(?!\s*(?:하고|하시고|한\s*뒤|한\s*후|후|뒤|하지|아니|아님|없))/;   // "기존 건 취소하고 아래로"는 새 발주
   const STOP = /^(?:출고건?|도착건?|도착지|도착시간|변경|수정|취소|송장|부탁|합니다|부탁합니다|발주|납품|현장|제품|추가|같이|보내주세요|일정|수량|때문에?|때문|배차시간|지게차|변경됨|오늘|내일|정도|오전|오후|나머지|자재|몰탈|서울시?|수도|예정|요청|드립니다|부탁드립니다|배차|차량|시간)$/;
   function words(s) {
     return [...new Set(clean(s).split(/[\s,.()~!?/]+/).map(w => w.replace(/(?:으로|에서|까지|부터|이요|이네요|은|는|이|가|을|를|로|도|건|오)$/, "")).filter(w => w.length >= 2 && !STOP.test(w) && !/^\d+(?:시|분|일|월|요일)?|^[일월화수목금토]요일/.test(w)))];
@@ -169,7 +170,7 @@
       let co = inFirm(m.room, fs) || inFirm(m.sender, fs); const boss = !co && isBoss(m); if (!co && !boss) continue;
       let found = parse(text, base); if (boss) found = found.filter(o => o.dest);   // 사장님 글은 주소까지 있어야 발주로 봄(원료 입고·생산 이야기와 구분)
       if (found.length) {
-        const made = [];
+        const made = [], stop = CANCEL.test(text);   // 발주 양식을 그대로 붙인 취소 글. 여러 건이면 어느 건인지 몰라 표시만 함
         found.forEach((o, i) => {
           const key = `${m.id}#${i}`, ov = over[key] || {}; let c = ov.co || co;
           if (!c) { const t = tasks.filter(t2 => t2.co && fits(o, t2, "")); c = t.length ? t[0].co : vendorCo(m); }
@@ -185,8 +186,13 @@
               const near = pool.filter(x => x.date >= base && !x.cancel && sameProd(keys(x), keys(o)) && dkey(x.dest) && dkey(x.dest) === dkey(o.dest)); to = near.length === 1 ? near[0] : null;
             }
           }
-          if (to) { const ch = merge(to, o); if (to.cancel && ch.length) to.cancel = false; to.events.push({ ...ev, kind: ch.length ? "변경" : "다시 보냄", changes: ch, auto: !ov.to }); byKey[key] = to; made.push(to); return; }
-          const n = { ...o, items: [...o.items], real: [...o.real], key, co: c, at: m.sent_at, cancel: false, events: [ev], many: found.length }; orders.push(n); byKey[key] = n; made.push(n);
+          if (stop && found.length === 1 && !ov.alone) {
+            if (to) { to.cancel = true; to.events.push({ ...ev, kind: "취소", changes: ["발주 취소"], auto: !ov.to }); byKey[key] = to; made.push(to); }
+            else checks.push({ ...ev, kind: "취소", co: c, live: pool.filter(x => x.date >= base && !x.cancel).map(x => x.key) });
+            return;
+          }
+          if (to) { const ch = merge(to, o); if (to.cancel) { to.cancel = false; ch.unshift("취소 뒤 다시 발주"); } if (stop) to.ask = true; to.events.push({ ...ev, kind: ch.length ? "변경" : "다시 보냄", changes: ch, auto: !ov.to }); byKey[key] = to; made.push(to); return; }
+          const n = { ...o, items: [...o.items], real: [...o.real], key, co: c, at: m.sent_at, cancel: false, ask: stop, events: [ev], many: found.length }; orders.push(n); byKey[key] = n; made.push(n);
         });
         if (made.length) last[room] = { t: Date.parse(m.sent_at), orders: [...new Set(made)] };
         continue;
@@ -251,7 +257,7 @@
     }
     for (const o of orders) {
       const live = o.links.filter(t => t.live), t = tons(o.real.length ? o.real : o.items), sum = live.length && live.every(x => x.tons !== null) ? round(live.reduce((a, x) => a + x.tons, 0)) : null;
-      o.warn = [];
+      o.warn = o.ask && !o.cancel ? ["취소라는 말이 있는 글입니다. 원문을 확인하세요"] : [];
       if (o.moved) o.warn.push(`출고 업무는 ${md(live[0].date)} 도착으로 되어 있음`);
       if (!o.cancel && t !== null && sum !== null && t !== sum) o.warn.push(`수량이 다름: 발주 ${t}톤, 출고 업무 ${sum}톤`);
       if (o.cancel && live.some(x => !x.t.done)) o.warn.push("취소한 발주인데 출고 업무가 남아 있음");
