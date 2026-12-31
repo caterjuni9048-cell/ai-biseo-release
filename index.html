@@ -862,6 +862,15 @@
     .ai-row.off .ai-no, .ai-row.off .ai-nm { opacity: .55; }
     .ai-row .btn { flex: none; min-height: 44px; }
     .ai-row .btn:disabled { opacity: .4; cursor: default; }
+    .us-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .us-chips .chip-btn { min-height: 40px; }
+    .us-days { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+    .us-days .input { flex: 1; min-width: 0; }
+    .us-sum { font-size: 20px; font-weight: 800; line-height: 1.35; }
+    .us-h { font-weight: 800; margin: 14px 0 2px; }
+    .us-row { padding: 8px 0; border-top: 1px solid var(--border); line-height: 1.4; }
+    .us-row .t { display: flex; justify-content: space-between; gap: 10px; } .us-row .t b:last-child { text-align: right; word-break: keep-all; }
+    .us-row small { display: block; font-size: 14px; opacity: .75; word-break: keep-all; }
     .radio-option {
       display: flex;
       align-items: center;
@@ -1714,6 +1723,8 @@
           <div class="muted cloud-only block" style="font-size:14px; margin-top:8px;">1번이 멈추면 다음 AI가 대신하고, 다시 되면 1번으로 돌아갑니다. 바뀔 때마다 폰으로 알려 드립니다. Gemini는 무료 키라 문자·카톡·통화 내용이 구글 서비스 개선에 쓰일 수 있습니다.</div>
         </div>
 
+        <div class="card cloud-only block" id="ai-usage"></div>
+
         <div class="card pc-only" id="pcview-card">
           <div class="card-title">🖥 컴퓨터 화면 모양</div>
           <label class="radio-option"><input type="radio" name="pcView" value="wide" onchange="setPcWide(true)" /> 넓은 화면 (기본, 컴퓨터 화면에 맞게)</label>
@@ -2444,7 +2455,7 @@
     }
     function switchScreen(name, fromPop) {
       if (name === "settings") renderVoiceSpeak();   // v1.20 읽어 주기 설정은 이 폰에만 저장
-      if (name === "settings") { renderBackup(); renderPcView(); renderKroom(); renderDtoSetting(); renderFacSender(); renderLearn(); renderAI(); loadAiReady(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
+      if (name === "settings") { renderBackup(); renderPcView(); renderKroom(); renderDtoSetting(); renderFacSender(); renderLearn(); renderAI(); loadAiReady(); if (window.AiUsage) AiUsage.open(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
       if (!fromPop) {
         const inSub = history.state && history.state.biseo === "sub";
         if (name !== "home" && !inSub) {
@@ -6951,6 +6962,7 @@
   </script>
   <script src="keep.js"></script>
   <script src="memo.js"></script>
+  <script src="usage.js"></script>
   <script src="pin.js"></script>
   <script src="orders.js"></script>
   <script src="reqs.js"></script>
