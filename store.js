@@ -1209,6 +1209,7 @@
       title: typeof p.title === "string" ? esc(p.title.slice(0, 40)) : "",   // v1.18 에이닷식 한 줄 제목
       origin: esc(p.origin_text || "원문 없음"), raw: { vendor: shipV(p), summary: ct(p, "summary"), date: day(p.target_date) },
       unsure: p.status === "미확인",
+      recs: window.Phone ? (Array.isArray(p.origin_ids) ? p.origin_ids : []).map(id => rawById[id]).filter(m => m && m.source === "call").map(m => Phone.rec(m.source, m.sender, m.sent_at)) : [],   // v2.2 녹음 듣기
       carIds: (Array.isArray(p.origin_ids) ? p.origin_ids : []).map(String).filter(id => carIdSet.has(id)),   // v1.30 차량 정보 글(입차 문자)
       isChange: !!(p.case_id && caseHasTask.has(p.case_id)) || !!(p.ref_task_id && taskById[p.ref_task_id]),
       category: catOk(p.category) ? p.category : null,   // v1.7.1: AI가 정한 종류(없으면 null)
@@ -1275,7 +1276,7 @@
       const k = kst(m.sent_at);
       const who = m.outgoing ? "나 → " + (m.source === "kakao" ? (m.room || m.sender || "") : (m.sender || ""))   // v1.8 내가 보낸 것
         : m.source === "kakao" ? (m.room ? m.room + " · " : "") + (m.sender || "") : (m.sender || "");
-      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), points: m.source === "call" ? cleanPts(m.points) : [], source: m.source, outgoing: !!m.outgoing, room: esc(m.room || m.sender || ""), roomKey: normRoom(m.room || "") };   // v1.9 roomKey = 비교용(화면에 안 씀)
+      return { id: m.id, channel: src(m.source)[0], icon: src(m.source)[1], vendor: esc(who || "미확인"), date: k.date, time: k.time, text: esc(m.body), points: m.source === "call" ? cleanPts(m.points) : [], rec: window.Phone ? Phone.rec(m.source, m.sender, m.sent_at) : null, source: m.source, outgoing: !!m.outgoing, room: esc(m.room || m.sender || ""), roomKey: normRoom(m.room || "") };   // v1.9 roomKey = 비교용(화면에 안 씀)
     });
     // v1.29 배차 문자 상차시간 기본값: 준이 보낸 문자 중 "상차지" 있는 것(최근 먼저, 글 그대로 = 화면엔 textarea.value로만)
     out.sentDispatch = (d.raw_messages || []).filter(m => m.outgoing && typeof m.body === "string" && /상차지/.test(m.body)).slice(0, 30).map(m => ({ id: m.id, body: m.body, at: m.sent_at || "" }));   // v1.31 at = 같은 건 찾기 근거 시각
@@ -1530,6 +1531,7 @@
       });
     });
     channel.on("postgres_changes", { event: "*", schema: "public", table: "followups", filter: "owner_id=eq." + user.id }, () => { clearTimeout(keepT); keepT = setTimeout(() => window.Keep && Keep.changed(), 800); });   // v1.76
+    channel.on("postgres_changes", { event: "*", schema: "public", table: "missed_calls", filter: "owner_id=eq." + user.id }, () => window.Phone && Phone.changed());   // v2.2
     channel.on("postgres_changes", { event: "*", schema: "public", table: "prod_events", filter: "owner_id=eq." + user.id }, () => window.Prod && Prod.changed());   // v1.91
     channel.on("postgres_changes", { event: "*", schema: "public", table: "stocks", filter: "owner_id=eq." + user.id }, () => { scheduleReload(); if (window.Keep && Keep.stock) Keep.stock(); });   // v1.87 장부가 바뀌면 재고판·설정 목록
     channel.on("postgres_changes", { event: "*", schema: "public", table: "ui_state", filter: "owner_id=eq." + user.id }, uiPullSoon);   // v1.43 다른 기기에서 고른 것
@@ -2181,6 +2183,14 @@
       if (error) throw new Error(friendly(error));
       return data || [];
     },
+    // v2.2 부재중 전화: 읽기는 본인 것만(RLS), 완료는 함수로
+    async missedCalls(days) {
+      if (!sb || !user) throw new Error("로그인 필요");
+      const { data, error } = await sb.from("missed_calls").select("id,num,at,name,kind,hint,tried_at,back_at,done_at").gte("at", new Date(Date.now() - days * 86400000).toISOString()).is("back_at", null).is("done_at", null).order("at", { ascending: false }).limit(300);
+      if (error) throw new Error(friendly(error));
+      return data || [];
+    },
+    async missedDone(ids, on) { if (!needOnline()) throw new Error("오프라인"); const { error } = await sb.rpc("missed_done", { p_ids: ids, p_done: on }); if (error) throw error; },
     async followSet(id, state) { if (!needOnline()) throw new Error("오프라인"); const { error } = await sb.rpc("followup_set", { p_id: id, p_state: state }); if (error) throw error; },
     followFind() { return this.talk("follow", {}); },
     stockBoard() { return this.talk("stock-board", {}); },
@@ -2314,6 +2324,7 @@
           id: x.id, source: x.source, ch: src(x.source)[0], icon: src(x.source)[1], time: kst(x.sent_at).time, ms: Date.parse(x.sent_at) || 0,
           who: esc(who), conv: x.source + "|" + (x.outgoing ? "o" : "i") + "|" + convId, outgoing: !!x.outgoing, roomKey: x.source === "kakao" ? normRoom(x.room || "") : "",
           pkey: contactKey(x.source, raw, x.room, x.outgoing, x.id), peer: esc(peer),   // v1.37 연락 정리 사람 열쇠(글로만)
+          rec: window.Phone ? Phone.rec(x.source, raw, x.sent_at) : null,   // v2.2 녹음 듣기
           dur: esc(x.dur || ""), line: esc(x.line || ""), lineAi: !!x.line_ai, biz: x.biz === true ? true : x.biz === false ? false : null,
           state: STATES.includes(x.state) ? x.state : "기록", body: esc(x.body || ""),
           points: cleanPts(x.points), hasOrig: x.has_orig === true, timeUnknown: x.time_unknown === true   // v1.17 통화 건별 요약·처음 글 있음
