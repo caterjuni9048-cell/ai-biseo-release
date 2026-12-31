@@ -72,7 +72,13 @@ $first = $false
 $mutex = New-Object System.Threading.Mutex($true, 'Local\biseo-pin-window', [ref]$first)
 $h = [PinWin]::Find($name)
 if (-not $first) {
-  if ($h -ne [IntPtr]::Zero) { [PinWin]::ShowWindow($h, 9) | Out-Null; [PinWin]::SetForegroundWindow($h) | Out-Null }
+  if ($h -ne [IntPtr]::Zero) {
+    [PinWin]::ShowWindow($h, 9) | Out-Null
+    # 잠깐 맨 앞에 고정해야 뒤에 있던 창이 나옴. [뒤로] 상태면 바로 고정만 풂
+    [PinWin]::SetWindowPos($h, $topmost, 0, 0, 0, 0, 0x13) | Out-Null
+    if ([PinWin]::Title($h) -ne $name) { [PinWin]::SetWindowPos($h, [IntPtr](-2), 0, 0, 0, 0, 0x13) | Out-Null }
+    [PinWin]::SetForegroundWindow($h) | Out-Null
+  }
   return
 }
 
