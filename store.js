@@ -1229,6 +1229,7 @@
     // v1.84 자동으로 연락 정리에 간 연락 중 아직 확인 안 한 것(최근 14일)
     const chkFrom = Date.now() - 14 * 86400000;
     out.checkCards = props.filter(p => p.status === "연락정리" && p.route_by === "ai" && !p.route_seen_at && Date.parse(p.created_at) > chkFrom).map(p => ({ ...toPend(p), why: esc(p.route_why || ""), at: kst(p.created_at) }));
+    if (window.BiseoDelay) { try { const o1 = (d.settings && d.settings.org) || {}; out.delays = BiseoDelay.find(props, d.tasks || [], v => factoryOfName(v, o1)); } catch (e) { console.error("delay", e); } }   // v2.2 일정 밀림 연락
     out.rejectedItems = props.filter(p => p.status === "거절" || p.status === "연락정리").map(p => ({
       id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], vendor: esc(p.vendor || "미확인"), routed: p.status === "연락정리",   // v1.39 연락 정리로 넘김
       summary: esc(ct(p, "summary")) + (p.status === "연락정리" ? (p.route_to === "약속" ? " (챙길 약속으로 이동)" : p.route_to === "메모" ? " (업무 메모로 이동)" : p.route_by === "ai" ? " (연락 정리로 자동 분류)" : " (연락 정리로 넘김)") : " (거절됨)"), date: day(p.target_date) || kst(p.updated_at).date, origin: esc(p.origin_text || "")
@@ -1278,6 +1279,7 @@
     });
     // v1.29 배차 문자 상차시간 기본값: 준이 보낸 문자 중 "상차지" 있는 것(최근 먼저, 글 그대로 = 화면엔 textarea.value로만)
     out.sentDispatch = (d.raw_messages || []).filter(m => m.outgoing && typeof m.body === "string" && /상차지/.test(m.body)).slice(0, 30).map(m => ({ id: m.id, body: m.body, at: m.sent_at || "" }));   // v1.31 at = 같은 건 찾기 근거 시각
+    out.outMsgs = (d.raw_messages || []).filter(m => m.outgoing && m.source !== "call" && typeof m.body === "string" && m.body.length >= 20 && Date.now() - Date.parse(m.sent_at || 0) < 3 * 86400000).map(m => ({ id: m.id, body: m.body, at: m.sent_at }));   // v2.1 카톡에서 마저 고친 글 찾기(learn.js)
     out.settings = mySettings = d.settings || null;
     out.callPerm = d.settings && d.settings.call_perm && typeof d.settings.call_perm === "object" ? d.settings.call_perm : null;   // v1.27 폰 권한
     // v1.28 내일 출고 점검 설정·제품 재고·최근 점검(글은 모두 escape)
@@ -1348,8 +1350,8 @@
   // ---------- v1.43 기기끼리 맞추기: 화면에서 고른 것을 항목 1개 = 1줄(DB ui_state)로 ----------
   // set = 글 목록, rows = [{id, day}], map = {열쇠: 값}, one = 값 하나. 한 줄씩이라 두 기기가 동시에 바꿔도 서로 안 지움
   const UI_DEF = {
-    biseo_dmatch_hide: ["dmatch_hide", "set"], biseo_notdup: ["notdup", "set"], biseo_dtodo_hide: ["dtodo_hide", "rows"],
-    biseo_dispatch_mode: ["dispatch_mode", "map"], biseo_draft_edits: ["draft_edits", "map"], biseo_msg_edits: ["msg_edits", "map"], biseo_msg_learn: ["msg_learn", "map"],
+    biseo_dmatch_hide: ["dmatch_hide", "set"], biseo_notdup: ["notdup", "set"], biseo_delay_ok: ["delay_ok", "set"], biseo_dtodo_hide: ["dtodo_hide", "rows"],
+    biseo_dispatch_mode: ["dispatch_mode", "map"], biseo_draft_edits: ["draft_edits", "map"], biseo_msg_edits: ["msg_edits", "map"], biseo_msg_learn: ["msg_learn", "map"], biseo_msg_cmp: ["msg_cmp", "map"],
     biseo_kakao_room: ["kakao_room", "one"], biseo_dispatch_to: ["dispatch_to", "one"], biseo_fac_sender: ["fac_sender", "one"], "biseo-work-src": ["work_src", "one"], "biseo-work-cat": ["work_cat", "one"],
     "biseo-wf-open": ["wf_open", "one"], biseo_dtodo_fold: ["dtodo_fold", "one"], biseo_late_fold: ["late_fold", "one"], biseo_room_fold: ["room_fold", "one"]
   };
@@ -1396,6 +1398,14 @@
     } catch (e) { console.error("ui sync", e && e.message); }   // 대기 목록에 남아 다음 동기화 때 다시
     finally { uiBusy = false; }
   }
+  // v2.4 빠른 메모: 'memo|<id>' 줄. 이 기기에도 저장해 두고(끊겨도 보임) 올리기는 위 대기 목록을 같이 씀
+  const memoKey = () => "biseo_memos_" + (user ? user.id : "");
+  function memos() { return Object.entries(uiJson(memoKey(), {})).map(([id, v]) => ({ id, t: String((v && v.t) || ""), c: Number(v && v.c) || 0, d: Number(v && v.d) || 0 })).filter(m => m.t); }
+  function memoPut(id, v) {   // v = null 삭제
+    const m = uiJson(memoKey(), {}); if (v) m[id] = v; else delete m[id];
+    localStorage.setItem(memoKey(), JSON.stringify(m));
+    uiAdd({ ["memo|" + id]: v || null });
+  }
   /** 서버에서 읽은 줄들을 이 기기에 맞춤. started = 읽기 시작한 시각. 바뀐 것이 있으면 true */
   function uiApply(rows, started) {
     const flag = "biseo_ui_first_" + user.id, first = localStorage.getItem(flag) !== "1";
@@ -1426,6 +1436,10 @@
       if (next === oldStr) return;
       try { if (next == null) localStorage.removeItem(key); else localStorage.setItem(key, next); changed = true; } catch (e) {}
     });
+    const memo = {};
+    Object.keys(srv).filter(k => k.startsWith("memo|") && srv[k] != null).sort().forEach(k => { memo[k.slice(5)] = srv[k]; });
+    const mine = uiJson(memoKey(), {}), sorted = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k].t, o[k].c, o[k].d]));   // DB는 칸 순서를 바꿔 돌려줌
+    if (sorted(mine) !== sorted(memo)) { try { localStorage.setItem(memoKey(), JSON.stringify(memo)); changed = true; } catch (e) {} }
     if (first) { try { localStorage.setItem(flag, "1"); } catch (e) {} }
     if (Object.keys(up).length) uiAdd(up);
     return changed;
@@ -2082,7 +2096,7 @@
       return (data || []).map(e => ({ id: e.id, title: esc(e.title || e.final || "") }));
     },
     // v1.9.5 지우기 = 숨기기(hidden_at). 500건씩 나눠 보냄. 반환 = 바뀐 수
-    uiChanged,
+    uiChanged, memos, memoPut,
     uiPull, uiFresh: async () => { if (!sb || !user || !navigator.onLine || uiOff) return false; await uiPull(true); return !uiOff && !Object.keys(uiQueue()).some(k => k.startsWith("msg_learn|")); },   // v1.60 서버 값을 읽었고 올릴 기억이 남지 않았는지
     get hasOlder() { return olderEnd !== true; },
     async loadOlder() {   // 가장 오래된 것보다 앞의 500건. 같은 시각 경계는 겹쳐 읽고 id로 거름

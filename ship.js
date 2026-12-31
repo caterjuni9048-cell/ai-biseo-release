@@ -59,6 +59,27 @@ function shipWxRow(t) {
   return `<div class="sh-wx" title="출고 점검(기상청)${c.madeAt ? " " + c.madeAt.time : ""}">${one("출고", s.from)}${one("도착", s.to)}</div>`;
 }
 
+// ---- 도착지 → 네이버 지도 ----
+/** 지도에 넣을 검색어: 괄호·(확인 필요)를 빼고, 도로명+번호나 동+번지가 있으면 거기까지만(뒤의 현장 이름이 붙으면 안 찾아짐) */
+function mapQuery(dest) {
+  const s = String(dest || "").replace(/\([^()]*\)/g, " ").replace(/\s+/g, " ").trim();
+  if (!s || /^(미확인|확인 ?필요)$/.test(s)) return "";
+  const m = /^.*?(?:(?:로|길)(?:\s?\d+번?[가-힣]?길)?\s?\d+(?:-\d+)?(?![\d가-힣])|[가-힣]+\d?[동리]\s?(?:산\s?)?\d+(?:-\d+)?(?:번지)?(?![\d가-힣]))/.exec(s);
+  return m ? m[0] : s;
+}
+/** 폰(안드로이드)은 네이버 지도 앱, 앱이 없거나 컴퓨터면 네이버 지도 웹 */
+function mapHref(q) {
+  const k = encodeURIComponent(q), web = "https://map.naver.com/p/search/" + k;
+  if (!/Android/i.test(navigator.userAgent)) return web;
+  return `intent://search?query=${k}&appname=${encodeURIComponent(location.origin)}#Intent;scheme=nmap;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;package=com.nhn.android.nmap;S.browser_fallback_url=${encodeURIComponent(web)};end`;
+}
+/** html = 이스케이프한 도착지 글. 찾을 말이 없으면 글 그대로 */
+function mapLink(raw, html) {
+  const q = mapQuery(raw); if (!q) return html;
+  const h = mapHref(q);
+  return `<a class="map-link" href="${escText(h)}"${h.startsWith("http") ? ` target="_blank" rel="noopener"` : ""} title="네이버 지도에서 보기">${html}<span class="map-go">🗺️ 지도</span></a>`;
+}
+
 // ---- 배차 묶음 ----
 function carTel(v) { const h = telHref(v); return h ? `<a class="dc-phone" href="${h}">${escText(v)}</a>` : escText(v || ""); }
 function carPlateTxt(c) { return c.plate || (c.driver ? `${c.driver} (번호 미확인)` : "번호 미확인"); }
@@ -128,6 +149,7 @@ function shipAlerts(t) {
     if (!fv) out.push("공장 미확인");
     if ((t.details || {}).product && BiseoMsg.useMiss(stepUse(t))) out.push("벽체·바닥 확인");
     if (BiseoMsg.carLamp(stepTask(t)).re) out.push("배차 다시 확인");
+    if (BiseoDelay.of(t).length) out.push("일정 밀림 연락");   // v2.2
     if (taskDupRow(t) || taskCoRow(t) || taskDateRow(t) || taskSplitRow(t) || taskJobRow(t)) out.push("확인할 것 있음");
     const c = t.date >= TODAY && latestCheck(), s = c && c.spots && c.spots[t.id];
     const wet = s ? [s.from, s.to].find(x => x && x.st === "비") : null;
@@ -163,12 +185,12 @@ function shipCard(t) {
   const h = telHref(d.phone), who = `${d.receiver || ""}${d.phone ? ` ${h ? `<a href="${h}">${d.phone}</a>` : d.phone}` : ""}`.trim();
   const car = shipCars(t), det = hasDetails(taskDetNoFac(t));
   const co = d.company && !sameCo(d.company, t.vendor) && !BiseoMsg.factoryOfName(d.company, orgSet()) ? d.company : "";
-  const lines = [["출고공장", fac + (rec ? `<button class="fac-rec" type="button" onclick="setTaskFac(${id}, ${escText(JSON.stringify(rec.name))})">추천 ${escText(rec.label)} · ${escText(rec.why)}</button>` : "")], ["회사", co], ["제품", d.product ? detItems(noBr(d.product)) + (!t.done && BiseoMsg.useMiss(stepUse(t)) ? `<div class="use-miss">벽체·바닥 확인 필요</div>` : "") : ""], ["도착일시", noBr(d.arrive)], ["도착지", noBr(d.dest)], ["인수자", who], ["참조사항", noBr(d.note)], [det ? "" : "내용", det ? "" : fmtSum(t.summary)], ["배차", car.inline]].filter(x => x[1]);
+  const lines = [["출고공장", fac + (rec ? `<button class="fac-rec" type="button" onclick="setTaskFac(${id}, ${escText(JSON.stringify(rec.name))})">추천 ${escText(rec.label)} · ${escText(rec.why)}</button>` : "")], ["회사", co], ["제품", d.product ? detItems(noBr(d.product)) + (!t.done && BiseoMsg.useMiss(stepUse(t)) ? `<div class="use-miss">벽체·바닥 확인 필요</div>` : "") : ""], ["도착일시", noBr(d.arrive)], ["도착지", d.dest ? mapLink((t.rawDetails || t.details).dest, noBr(d.dest)) : ""], ["인수자", who], ["참조사항", noBr(d.note)], [det ? "" : "내용", det ? "" : fmtSum(t.summary)], ["배차", car.inline]].filter(x => x[1]);
   const vendor = !t.vendor || t.vendor === "미확인" ? "회사 미확인" : t.vendor;
   const ch = String(t.summary).split("\n").filter(x => x.startsWith("🔄 변경:")).map(x => `<div class="det-change">${x}</div>`).join("");
   return `<div class="todo-row ship ${facCls((t.rawDetails || t.details || {}).factory)}${t.done ? " ship-done" : ""}" id="trow-${t.id}">
     <div class="sh-head"><input type="checkbox" class="todo-check" aria-label="출고완료" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${id})" /><span class="sh-co">🏢 ${vendor}${coHd(t)}${t.tag === "배차" ? ` <span class="dispatch-badge">🚚 배차</span>` : ""}</span><span class="sh-date">${mdw(t.date)} · ${SRC_NAME[t.source] || "직접 입력"}</span>${taskTimeChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${catSelect(t)}<button type="button" class="btn btn-sm sh-fold" aria-expanded="true" onclick="shipFold(${id}, false)">▲ 접기</button></div>
-    ${shipWxRow(t)}${taskDupRow(t)}${taskCoRow(t)}${taskDateRow(t)}${taskSplitRow(t)}${taskJobRow(t)}
+    ${BiseoDelay.row(t)}${shipWxRow(t)}${taskDupRow(t)}${taskCoRow(t)}${taskDateRow(t)}${taskSplitRow(t)}${taskJobRow(t)}
     <div class="sh-body"><div class="sh-info">${lines.map(([k, v]) => `<span class="k${k === "배차" ? " k-car" : ""}">${k}</span><div class="v${k === "배차" ? " v-car" : k === "출고공장" && !fv ? " fac-unk" : ""}"${k === "출고공장" ? ` id="tfac-${t.id}"` : ""}>${v}</div>`).join("")}</div>${lampHtml(t)}</div>
     ${car.wide || ""}${iptCard(t)}${ch}
     <div class="sh-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${id})">✏️ 수정</button>${canShipCancel(t) ? `<button class="btn btn-sm btn-ship-cx" onclick="shipCancel(${id})">🚫 출고 취소</button>` : ""}<button class="btn btn-sm" onclick="cancelTask(${id})">등록 취소</button></div>
@@ -281,7 +303,7 @@ function msgAgainRow() {
   const box = document.getElementById("msg-again"), inp = document.getElementById("msg-to-in"), c = msgCur;
   box.style.display = c && c.toEdit ? "" : "none"; if (!c || !c.toEdit) return;
   const bs = document.getElementById("msg-from"); bs.textContent = "";
-  const use = last => { const p = last ? c.pick : c.fresh; c.log.tasks = p.tasks.slice(); inp.value = p.to || ""; document.getElementById("msg-text").value = last ? p.body : c.make(); if (last) c.used = []; learnBase(); [...bs.querySelectorAll("button")].forEach((b, i) => b.classList.toggle("btn-primary", (i === 0) === !!last)); };
+  const use = last => { const p = last ? c.pick : c.fresh; c.log.tasks = p.tasks.slice(); inp.value = p.to || ""; document.getElementById("msg-text").value = last ? p.body : c.make(); if (last) c.used = BiseoLearn.usedIn(p.body, learnFor(learnInfo(c).k, learnInfo(c).w)); learnBase(); [...bs.querySelectorAll("button")].forEach((b, i) => b.classList.toggle("btn-primary", (i === 0) === !!last)); };
   if (c.pick && c.log.kind !== "i") { bs.appendChild(mkBtn(`${c.pick.n}차 글`, () => use(true), "btn btn-sm btn-primary")); bs.appendChild(mkBtn("업무 칸으로 새로", () => use(false), "btn btn-sm")); c.log.tasks = c.pick.tasks.slice(); }
   bs.parentElement.style.display = bs.children.length ? "" : "none";
   inp.value = (c.pick && c.log.kind !== "i" ? c.pick.to : c.log.to) || "";

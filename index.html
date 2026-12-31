@@ -1027,6 +1027,7 @@
     .pts-n { font-weight: 800; flex: none; } .relabel-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 2px; }
     .date-fix { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(250, 204, 21, .14); line-height: 1.6; }
     .date-fix .btn { margin-left: 4px; }
+    .delay-row { font-size: 15px; background: rgba(251, 146, 60, .20); } .delay-card { font-size: 14px; } .delay-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; } .delay-btns .btn { margin: 0; }
     .split-row { font-size: 13px; margin: 6px 0; padding: 6px 10px; border-radius: 12px; background: rgba(99, 102, 241, .12); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 8px; }
     .split-row .split-txt { flex: 1 1 10em; min-width: 0; word-break: keep-all; }   /* v1.33.3 좁은 화면에서 글이 한 글자씩 세로로 쪼개지지 않게(버튼이 다음 줄로) */
     .split-row .btn { white-space: nowrap; flex-shrink: 0; }
@@ -1265,7 +1266,11 @@
     .sf-dots { display: flex; gap: 5px; } .sf-dots i { width: 13px; height: 13px; box-sizing: border-box; border-radius: 50%; border: 2px solid #9ca3af; }
     .sf-dots i.on { background: #22c55e; border-color: #22c55e; } .sf-dots i.wait { background: #eab308; border-color: #eab308; } .sf-dots i.go { border-color: #60a5fa; }
     .sf-ar { color: #6b7280; font-weight: 800; }
+    .sh-info .v a.map-link { white-space: normal; text-decoration: underline; text-underline-offset: 3px; } .map-go { display: inline-block; margin-top: 2px; padding: 2px 7px; border-radius: 999px; background: #dcfce7; color: #15803d; font-size: 13px; font-weight: 800; white-space: nowrap; }
     #home-follow .dg-top b { min-width: 0; }
+    .memo-new { display: flex; gap: 8px; align-items: stretch; margin: 6px 0 10px; } .memo-new textarea { flex: 1; min-width: 0; resize: vertical; font: inherit; font-size: 17px; } .memo-new .btn { flex: none; }
+    .memo-edit { width: 100%; box-sizing: border-box; font: inherit; font-size: 17px; }
+    .memo-text { font-size: 17px; font-weight: 700; line-height: 1.5; color: #0f172a; white-space: pre-wrap; overflow-wrap: anywhere; }
     .todo-row.ship-fold.task-fold { border-left-color: #9ca3af; } .task-fold .done-tag { margin: 0; }
     .task-fold .sf-l2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
     @container (max-width: 430px) { .ship-fold .sf-st { grid-column: 2 / 5; flex-direction: row; flex-wrap: wrap; align-items: center; max-width: none; } .ship-fold .sf-ar { grid-column: 4; grid-row: 1; } }
@@ -1449,6 +1454,7 @@
           <button class="tile" id="home-reqs" type="button" onclick="switchScreen('reqs')"><span class="po-ico" aria-hidden="true">📨</span><span class="tile-label">출고 발주 문자</span><span class="tile-sub">회사별 원문</span></button>
         </div>
         <div class="card dg-card" id="home-digest" style="display:none;"></div>
+        <div class="card dg-card" id="home-memo" style="display:none;"></div>
         <div class="card dg-card" id="home-follow" style="display:none;"></div>
         <div class="card dg-card" id="home-stock" style="display:none;"></div>
         <div class="tile-grid">
@@ -2233,7 +2239,9 @@
   </div>
 
   <script src="learn.js"></script>
+  <script src="form.js"></script>
   <script src="fill.js"></script>
+  <script src="delay.js"></script>
   <script src="ship.js"></script>
   <script src="ipcha.js"></script>
   <script src="picker.js"></script>
@@ -3078,6 +3086,7 @@
           if (sameBody && tm === b.time && rs === rb && head === undefined) { closeEditModal(); showToast("바뀐 내용이 없습니다"); return; }
           try {
             if (!sameBody) await Store.editTaskFull(ctx.id, d, v, s, cat, det);   // v1.12 내용·칸 한 번에
+            if (d !== b.date) BiseoDelay.done(ctx.id, true);   // v2.2 날짜를 고쳤으면 밀림 표시 끝
             if (head !== undefined) await Store.setTaskHead(ctx.id, head, "준");   // v1.68 직접 쓴 머리말
             if (tm !== b.time) await Store.setTaskTime(ctx.id, tm);   // v1.27 알림 시각
             if (tm && rs !== rb) await Store.setTaskRepeat(ctx.id, days(rs));   // 시각을 지우면 반복은 서버가 끔
@@ -4339,7 +4348,7 @@
     // 본 것 = 앱을 열거나 다시 볼 때, 또는 켜 둔 동안 2분 안에 누르기·스크롤이 있을 때(PC에 켜만 두고 자리 비운 건 안 셈)
     let seenAt = 0, inputAt = 0, seenBoot = false;
     function appSeenTick(open) {
-      if (document.visibilityState !== "visible" || !cloudReady) return;
+      if (window.BISEO_PIN || document.visibilityState !== "visible" || !cloudReady) return;   // 일정 창은 켜 두기만 해도 '봤다'가 되면 놓친 업무 전화가 안 옴
       const now = Date.now();
       if (!open && now - inputAt > 120000) return;
       if (now - seenAt < (open ? 30000 : 110000)) return;
@@ -4909,7 +4918,7 @@
         + checkCards.map(p => `<div class="chk-item" id="chk-${p.id}">
           <strong class="p-head">${propHead(p)}</strong>
           <div style="font-weight:700;">${fmtSum(p.summary)}</div>
-          ${p.why ? `<span class="chk-why">판단: ${p.why}</span>` : ""}
+          ${p.why ? `<span class="chk-why">판단: ${p.why}</span>` : ""}${BiseoDelay.card(p)}
           <div class="muted">받은 때 ${p.at.date.slice(5).replace("-", "/")} ${p.at.time}${p.date ? " · 날짜 " + p.date : ""}</div>
           <details class="det-orig" data-id="${p.id}"${open.has(String(p.id)) ? " open" : ""}><summary>원문</summary>${foldedOriginHtml(p.origin)}</details>
           <div class="btn-row" style="flex-wrap:wrap;">
@@ -5405,12 +5414,14 @@
         : `<div class="muted">통합된 건 없음</div>`;
       loadDigest(); if (dgRows.length) renderDigest();
       if (window.Keep) Keep.home();   // v1.76 챙길 약속·재고판
+      if (window.Memo) Memo.paint();   // v2.4 빠른 메모
+      if (window.Pin) Pin.paint();   // v2.6 PC 일정·메모 창
     }
     // ---- v1.67 아침·낮·저녁 정리: 서버가 만들어 둔 것을 보여 줌. 시각이 지났는데 없으면 한 번 만들게 함 ----
     const DG_NAME = { am: "🌅 아침 정리", noon: "☀️ 낮 정리", eve: "🌙 저녁 정리" }, DG_ORD = { am: 0, noon: 1, eve: 2 };
     let dgRows = [], dgPick = "", dgOpen = false, dgBusy = false, dgRead = false, dgAt = 0, dgTry = 0, dgLink = location.hash === "#digest";
     async function loadDigest(again) {
-      if (!CLOUD() || !Store.user || dgBusy) return;
+      if (window.BISEO_PIN || !CLOUD() || !Store.user || dgBusy) return;
       if (!again && Date.now() - dgAt < 60000) { if (dgRead) dgDue(); return; }
       dgAt = Date.now();
       try { dgRows = await Store.digests(); } catch (e) { return; }
@@ -5639,7 +5650,7 @@
     function openMsgModal(title, to, warn, text, cur) {
       msgCur = cur || null; if (msgCur) { msgCur.sid = newSid(); msgCur.sent = false; }   // v1.56 창 하나 = 발송 기록 하나
       const saved = msgCur && msgCur.keys.map(msgEditGet).find(Boolean);
-      text = learnOpen(msgCur, text, !!saved);   // v1.60 기억한 고침 입히기
+      text = learnOpen(msgCur, text, saved ? saved.t : false);   // v1.60 기억한 고침 입히기
       if (saved) text = saved.t;
       document.getElementById("msg-title").textContent = title;
       document.getElementById("msg-to").textContent = to ? "받는 곳: " + to : "";
@@ -6750,6 +6761,7 @@
       const wf = document.getElementById("work-filter"); if (wf) wf.open = localStorage.getItem("biseo-wf-open") === "1";
       const lf = document.getElementById("work-late"); if (lf) lf.open = localStorage.getItem("biseo_late_fold") !== "1";
       renderKroom(); renderDtoSetting(); renderFacSender(); renderLearn();
+      if (window.Memo) Memo.paint();
       if (render) { renderWorkList(); renderHome(); if (cloudChat.length) renderCloudChat(); }
     }
     window.uiPulled = uiPulled;
@@ -6785,6 +6797,7 @@
       pendingProposals = d.pendingProposals;
       rejectedItems = d.rejectedItems;
       checkCards = d.checkCards || [];   // v1.84
+      BiseoDelay.set(d.delays);   // v2.1
       coPeople = d.coPeople || []; renderCoPeople();   // v1.39
       approvedTasks = d.approvedTasks;
       callPerm = d.callPerm || null;   // v1.27
@@ -6792,7 +6805,7 @@
       missCall = d.missCall || null;   // v1.35
       ttsVoice = d.ttsVoice || "phone"; renderTtsVoice();   // v1.38
       archiveLogs = d.archiveLogs;
-      sentDispatch = d.sentDispatch || [];   // v1.29
+      sentDispatch = d.sentDispatch || []; outMsgs = d.outMsgs || [];   // v1.29 · v2.1
       shipMsgs = d.shipMsgs || {};   // v1.56 보낸 문자 기록
       timeMsgs = d.timeMsgs || []; carMsgs = d.carMsgs || []; contacts = d.contacts || []; propCars = d.propCars || {}; carMatch = null;   // v1.30
       propOrigins = d.propOrigins || [];   // v1.37
@@ -6808,10 +6821,11 @@
       if (dsLinkPending) { dsLinkPending = false; setTimeout(openDaySumFromLink, 0); }   // v1.16 저녁 알림에서 열림
       renderVoiceSpeak(); renderCallPerm(); renderMissCall(); renderDayCheck(); renderStocks(); renderDrivers(d.drivers);
       finJust.clear();   // v1.58 새로 불러온 완료 값을 씀
-      setTimeout(autoBoxDirect, 1500);   // v1.32.1 직접 등록 업무 칸 정리
-      setTimeout(async () => { await pendFlush(); await autoStepChecks(); try { if (await Store.uiFresh()) learnKeep(); } catch (e) {} }, 2000);   // v1.56 못 남긴 발송 기록 마저 저장 → 앱 밖에서 보낸 배차 문자 찾기(ship.js)
+      if (!window.BISEO_PIN) setTimeout(autoBoxDirect, 1500);   // v1.32.1 직접 등록 업무 칸 정리
+      if (!window.BISEO_PIN) setTimeout(async () => { await pendFlush(); await autoStepChecks(); try { if (await Store.uiFresh()) { learnKeep(); learnKakao(); } } catch (e) {} }, 2000);   // v1.56 못 남긴 발송 기록 마저 저장 → 앱 밖에서 보낸 배차 문자 찾기(ship.js)
       if (kmaKey === null) Store.health().then(h => { if (h) { kmaKey = h.kma_key === true; renderKmaKey(); } });
       cloudReady = true;
+      if (window.Pin) Pin.ready();
       if (!seenBoot) { seenBoot = true; appSeenTick(true); }   // v1.35 앱 연 것 = 새 업무 본 것(동기화 때마다는 아님: 켜만 둔 PC가 새 카드를 '본 것'으로 만들지 않게)
       if (callLinkPending) setTimeout(handleCallLink, 0);   // v1.27 비서 전화 [대화 이어 하기]
       if (linkPending) setTimeout(handleLink, 0);   // v1.21 알림에서 열림
@@ -6936,6 +6950,8 @@
     window.addEventListener("DOMContentLoaded", () => { if (window.Store) Store.init(); });
   </script>
   <script src="keep.js"></script>
+  <script src="memo.js"></script>
+  <script src="pin.js"></script>
   <script src="orders.js"></script>
   <script src="reqs.js"></script>
   <script src="talk.js"></script>
