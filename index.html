@@ -5595,12 +5595,15 @@
       b.addEventListener("click", () => { msgCur.keys.forEach(k => msgEditSet(k, null)); document.getElementById("msg-text").value = msgCur.make(); msgSavedLine(); msgModeRow(); learnBase(); showToast("칸 값으로 다시 만들었습니다"); });
       el.appendChild(b); el.style.display = "";
     }
-    function msgSave() {
-      if (!msgCur) return;
+    // v2.11.1 저장이 되면 창을 닫음(업무 칸 저장까지 끝난 뒤). 저장 못 하면 고친 글이 남게 창을 그대로 둠
+    async function msgSave() {
+      const c = msgCur; if (!c || c.saving) return;
       const v = document.getElementById("msg-text").value.replace(/\r/g, "");
       if (!v.trim()) { showToast("빈 글은 저장할 수 없습니다"); return; }
       if (!msgEditSet(msgCur.key, v)) { showToast("이 기기에 저장하지 못했습니다"); return; }
-      msgSavedLine(); showToast("저장했습니다"); msgUse(false);
+      msgSavedLine(); showToast("저장했습니다");
+      c.saving = true; try { await msgUse(false); } finally { c.saving = false; }
+      if (msgCur === c) closeMsgModal();
     }
     async function shareKakao(text) {
       if (navigator.share) {
