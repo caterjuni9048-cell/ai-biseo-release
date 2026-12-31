@@ -1397,6 +1397,14 @@
     } catch (e) { console.error("ui sync", e && e.message); }   // 대기 목록에 남아 다음 동기화 때 다시
     finally { uiBusy = false; }
   }
+  // v2.4 빠른 메모: 'memo|<id>' 줄. 이 기기에도 저장해 두고(끊겨도 보임) 올리기는 위 대기 목록을 같이 씀
+  const memoKey = () => "biseo_memos_" + (user ? user.id : "");
+  function memos() { return Object.entries(uiJson(memoKey(), {})).map(([id, v]) => ({ id, t: String((v && v.t) || ""), c: Number(v && v.c) || 0, d: Number(v && v.d) || 0 })).filter(m => m.t); }
+  function memoPut(id, v) {   // v = null 삭제
+    const m = uiJson(memoKey(), {}); if (v) m[id] = v; else delete m[id];
+    localStorage.setItem(memoKey(), JSON.stringify(m));
+    uiAdd({ ["memo|" + id]: v || null });
+  }
   /** 서버에서 읽은 줄들을 이 기기에 맞춤. started = 읽기 시작한 시각. 바뀐 것이 있으면 true */
   function uiApply(rows, started) {
     const flag = "biseo_ui_first_" + user.id, first = localStorage.getItem(flag) !== "1";
@@ -1427,6 +1435,10 @@
       if (next === oldStr) return;
       try { if (next == null) localStorage.removeItem(key); else localStorage.setItem(key, next); changed = true; } catch (e) {}
     });
+    const memo = {};
+    Object.keys(srv).filter(k => k.startsWith("memo|") && srv[k] != null).sort().forEach(k => { memo[k.slice(5)] = srv[k]; });
+    const mine = uiJson(memoKey(), {}), sorted = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k].t, o[k].c, o[k].d]));   // DB는 칸 순서를 바꿔 돌려줌
+    if (sorted(mine) !== sorted(memo)) { try { localStorage.setItem(memoKey(), JSON.stringify(memo)); changed = true; } catch (e) {} }
     if (first) { try { localStorage.setItem(flag, "1"); } catch (e) {} }
     if (Object.keys(up).length) uiAdd(up);
     return changed;
@@ -2083,7 +2095,7 @@
       return (data || []).map(e => ({ id: e.id, title: esc(e.title || e.final || "") }));
     },
     // v1.9.5 지우기 = 숨기기(hidden_at). 500건씩 나눠 보냄. 반환 = 바뀐 수
-    uiChanged,
+    uiChanged, memos, memoPut,
     uiPull, uiFresh: async () => { if (!sb || !user || !navigator.onLine || uiOff) return false; await uiPull(true); return !uiOff && !Object.keys(uiQueue()).some(k => k.startsWith("msg_learn|")); },   // v1.60 서버 값을 읽었고 올릴 기억이 남지 않았는지
     get hasOlder() { return olderEnd !== true; },
     async loadOlder() {   // 가장 오래된 것보다 앞의 500건. 같은 시각 경계는 겹쳐 읽고 id로 거름
