@@ -4348,7 +4348,7 @@
     // 본 것 = 앱을 열거나 다시 볼 때, 또는 켜 둔 동안 2분 안에 누르기·스크롤이 있을 때(PC에 켜만 두고 자리 비운 건 안 셈)
     let seenAt = 0, inputAt = 0, seenBoot = false;
     function appSeenTick(open) {
-      if (document.visibilityState !== "visible" || !cloudReady) return;
+      if (window.BISEO_PIN || document.visibilityState !== "visible" || !cloudReady) return;   // 일정 창은 켜 두기만 해도 '봤다'가 되면 놓친 업무 전화가 안 옴
       const now = Date.now();
       if (!open && now - inputAt > 120000) return;
       if (now - seenAt < (open ? 30000 : 110000)) return;
@@ -5415,12 +5415,13 @@
       loadDigest(); if (dgRows.length) renderDigest();
       if (window.Keep) Keep.home();   // v1.76 챙길 약속·재고판
       if (window.Memo) Memo.paint();   // v2.4 빠른 메모
+      if (window.Pin) Pin.paint();   // v2.6 PC 일정·메모 창
     }
     // ---- v1.67 아침·낮·저녁 정리: 서버가 만들어 둔 것을 보여 줌. 시각이 지났는데 없으면 한 번 만들게 함 ----
     const DG_NAME = { am: "🌅 아침 정리", noon: "☀️ 낮 정리", eve: "🌙 저녁 정리" }, DG_ORD = { am: 0, noon: 1, eve: 2 };
     let dgRows = [], dgPick = "", dgOpen = false, dgBusy = false, dgRead = false, dgAt = 0, dgTry = 0, dgLink = location.hash === "#digest";
     async function loadDigest(again) {
-      if (!CLOUD() || !Store.user || dgBusy) return;
+      if (window.BISEO_PIN || !CLOUD() || !Store.user || dgBusy) return;
       if (!again && Date.now() - dgAt < 60000) { if (dgRead) dgDue(); return; }
       dgAt = Date.now();
       try { dgRows = await Store.digests(); } catch (e) { return; }
@@ -6820,10 +6821,11 @@
       if (dsLinkPending) { dsLinkPending = false; setTimeout(openDaySumFromLink, 0); }   // v1.16 저녁 알림에서 열림
       renderVoiceSpeak(); renderCallPerm(); renderMissCall(); renderDayCheck(); renderStocks(); renderDrivers(d.drivers);
       finJust.clear();   // v1.58 새로 불러온 완료 값을 씀
-      setTimeout(autoBoxDirect, 1500);   // v1.32.1 직접 등록 업무 칸 정리
-      setTimeout(async () => { await pendFlush(); await autoStepChecks(); try { if (await Store.uiFresh()) { learnKeep(); learnKakao(); } } catch (e) {} }, 2000);   // v1.56 못 남긴 발송 기록 마저 저장 → 앱 밖에서 보낸 배차 문자 찾기(ship.js)
+      if (!window.BISEO_PIN) setTimeout(autoBoxDirect, 1500);   // v1.32.1 직접 등록 업무 칸 정리
+      if (!window.BISEO_PIN) setTimeout(async () => { await pendFlush(); await autoStepChecks(); try { if (await Store.uiFresh()) { learnKeep(); learnKakao(); } } catch (e) {} }, 2000);   // v1.56 못 남긴 발송 기록 마저 저장 → 앱 밖에서 보낸 배차 문자 찾기(ship.js)
       if (kmaKey === null) Store.health().then(h => { if (h) { kmaKey = h.kma_key === true; renderKmaKey(); } });
       cloudReady = true;
+      if (window.Pin) Pin.ready();
       if (!seenBoot) { seenBoot = true; appSeenTick(true); }   // v1.35 앱 연 것 = 새 업무 본 것(동기화 때마다는 아님: 켜만 둔 PC가 새 카드를 '본 것'으로 만들지 않게)
       if (callLinkPending) setTimeout(handleCallLink, 0);   // v1.27 비서 전화 [대화 이어 하기]
       if (linkPending) setTimeout(handleLink, 0);   // v1.21 알림에서 열림
@@ -6949,6 +6951,7 @@
   </script>
   <script src="keep.js"></script>
   <script src="memo.js"></script>
+  <script src="pin.js"></script>
   <script src="orders.js"></script>
   <script src="reqs.js"></script>
   <script src="talk.js"></script>
