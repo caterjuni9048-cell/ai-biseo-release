@@ -14,12 +14,12 @@
   css.textContent = "#pin-view{position:fixed;inset:0;z-index:190;overflow-y:auto;background:var(--surface);padding:8px 12px 16px;font-size:13.5px}"
     + "#pin-view .pin-top{display:flex;align-items:center;gap:8px;padding-bottom:7px;border-bottom:1px solid #8884}"
     + "#pin-view .pin-top b{font-size:16px}#pin-view .pin-sp{flex:1}"
-    + "#pin-view .pin-badge{font-size:11px;font-weight:700;color:#b45309;background:#fef3c7;border-radius:9px;padding:2px 8px}"
+    + "#pin-view .pin-badge{font-size:11px;font-weight:700;color:#b45309;background:#fef3c7;border-radius:9px;padding:2px 8px}#pin-view button.pin-badge{border:0;cursor:pointer;font-family:inherit}#pin-view .pin-more{margin-left:auto;padding:0 4px;align-self:center}"
     + "#pin-view .pin-ic{border:0;background:none;padding:4px;cursor:pointer;color:#9ca3af;display:flex;border-radius:6px}"
     + "#pin-view .pin-ic:hover{background:#8882}#pin-view .pin-ic[aria-pressed=true]{color:#1d4ed8}#pin-view .pin-ic[aria-pressed=true] svg{fill:currentColor}"
     + "#pin-view .pin-row{display:flex;gap:9px;align-items:baseline;padding:8px 0;border-bottom:1px solid #8882;cursor:pointer}"
     + "#pin-view .pin-row i{width:7px;height:7px;border-radius:4px;flex:none;align-self:center}"
-    + "#pin-view .pin-tx{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#pin-view .pin-tx span{opacity:.65}"
+    + "#pin-view .pin-tx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#pin-view .pin-tx span{opacity:.65}"
     + "#pin-view .pin-row.open .pin-tx{white-space:pre-line;overflow-wrap:anywhere}"
     + "#pin-view .pin-done{opacity:.45;text-decoration:line-through}"
     + "#pin-view .pin-sec{font-size:12px;opacity:.55;padding:10px 0 2px}"
@@ -34,10 +34,12 @@
     b.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;   // 고정 글만
     b.addEventListener("click", fn); return b;
   };
+  // 업무비서 열기: 이 창이 연 창 하나를 다시 씀. #p=<업무 id> = 그 건, #pending = 승인 대기(폰 알림과 같은 길)
+  function goApp(hash) { const w = window.open("./" + (hash || ""), "biseo-main"); if (w) try { w.focus(); } catch (e) {} }
   const box = el("div"); box.id = "pin-view";
   const top = el("div", "pin-top"), date = el("b"), badges = el("span");
   const pin = icon("맨 앞에 두기", "M9 3h6l-1 6 4 4v2H6v-2l4-4zM12 15v6", () => { back = !back; try { localStorage.setItem(KEY, back ? "1" : "0"); } catch (e) {} retitle(); pinPaint(); });
-  const open = icon("업무비서 열기", "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6", () => window.open("./", "_blank"));
+  const open = icon("업무비서 열기", "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6", () => goApp(""));
   const pinPaint = () => { pin.setAttribute("aria-pressed", back ? "false" : "true"); pin.title = back ? "뒤로 보낸 상태. 누르면 맨 앞" : "맨 앞 상태. 누르면 뒤로"; };
   pinPaint();
   top.append(date, badges, el("span", "pin-sp"), pin, open);
@@ -84,8 +86,10 @@
     const r = el("div", "pin-row" + (t.done ? " pin-done" : "") + (opened.has(t.id) ? " open" : ""));
     const dot = el("i"); dot.style.background = COLOR[group]; dot.title = group;
     const tx = el("div", "pin-tx"); tx.append(el("b", "", name), el("span", "", " " + sub));
-    r.append(dot, tx); r.title = sub;
-    r.addEventListener("click", () => { opened.has(t.id) ? opened.delete(t.id) : opened.add(t.id); r.classList.toggle("open"); });
+    const more = el("button", "pin-ic pin-more", "▾"); more.type = "button"; more.title = "글 펼치기"; more.setAttribute("aria-label", "글 펼치기");
+    more.addEventListener("click", e => { e.stopPropagation(); opened.has(t.id) ? opened.delete(t.id) : opened.add(t.id); r.classList.toggle("open"); });
+    r.append(dot, tx, more); r.title = "업무비서에서 열기";
+    r.addEventListener("click", () => goApp("#p=" + t.id));
     return r;
   }
   function day(ds, label) {
@@ -102,7 +106,10 @@
     list.textContent = ""; badges.textContent = "";
     memos();
     if (!ready) { list.append(el("div", "pin-sec", "일정을 읽는 중입니다.")); return; }
-    if (pendingProposals.length) badges.append(el("span", "pin-badge", `승인 ${pendingProposals.length}`));
+    if (pendingProposals.length) {
+      const b = el("button", "pin-badge", `승인 ${pendingProposals.length}`); b.type = "button"; b.title = "승인 대기 열기";
+      b.addEventListener("click", () => goApp("#pending")); badges.append(b);
+    }
     const late = lateTasks().length; if (late) badges.append(el("span", "pin-badge", `지난 ${late}`));
     day(today);
     day(addDays(today, 1), "내일");
