@@ -2239,6 +2239,7 @@
   </div>
 
   <script src="learn.js"></script>
+  <script src="form.js"></script>
   <script src="fill.js"></script>
   <script src="delay.js"></script>
   <script src="ship.js"></script>
@@ -5648,7 +5649,7 @@
     function openMsgModal(title, to, warn, text, cur) {
       msgCur = cur || null; if (msgCur) { msgCur.sid = newSid(); msgCur.sent = false; }   // v1.56 창 하나 = 발송 기록 하나
       const saved = msgCur && msgCur.keys.map(msgEditGet).find(Boolean);
-      text = learnOpen(msgCur, text, !!saved);   // v1.60 기억한 고침 입히기
+      text = learnOpen(msgCur, text, saved ? saved.t : false);   // v1.60 기억한 고침 입히기
       if (saved) text = saved.t;
       document.getElementById("msg-title").textContent = title;
       document.getElementById("msg-to").textContent = to ? "받는 곳: " + to : "";
@@ -6803,7 +6804,7 @@
       missCall = d.missCall || null;   // v1.35
       ttsVoice = d.ttsVoice || "phone"; renderTtsVoice();   // v1.38
       archiveLogs = d.archiveLogs;
-      sentDispatch = d.sentDispatch || [];   // v1.29
+      sentDispatch = d.sentDispatch || []; outMsgs = d.outMsgs || [];   // v1.29 · v2.1
       shipMsgs = d.shipMsgs || {};   // v1.56 보낸 문자 기록
       timeMsgs = d.timeMsgs || []; carMsgs = d.carMsgs || []; contacts = d.contacts || []; propCars = d.propCars || {}; carMatch = null;   // v1.30
       propOrigins = d.propOrigins || [];   // v1.37
@@ -6820,7 +6821,7 @@
       renderVoiceSpeak(); renderCallPerm(); renderMissCall(); renderDayCheck(); renderStocks(); renderDrivers(d.drivers);
       finJust.clear();   // v1.58 새로 불러온 완료 값을 씀
       setTimeout(autoBoxDirect, 1500);   // v1.32.1 직접 등록 업무 칸 정리
-      setTimeout(async () => { await pendFlush(); await autoStepChecks(); try { if (await Store.uiFresh()) learnKeep(); } catch (e) {} }, 2000);   // v1.56 못 남긴 발송 기록 마저 저장 → 앱 밖에서 보낸 배차 문자 찾기(ship.js)
+      setTimeout(async () => { await pendFlush(); await autoStepChecks(); try { if (await Store.uiFresh()) { learnKeep(); learnKakao(); } } catch (e) {} }, 2000);   // v1.56 못 남긴 발송 기록 마저 저장 → 앱 밖에서 보낸 배차 문자 찾기(ship.js)
       if (kmaKey === null) Store.health().then(h => { if (h) { kmaKey = h.kma_key === true; renderKmaKey(); } });
       cloudReady = true;
       if (!seenBoot) { seenBoot = true; appSeenTick(true); }   // v1.35 앱 연 것 = 새 업무 본 것(동기화 때마다는 아님: 켜만 둔 PC가 새 카드를 '본 것'으로 만들지 않게)

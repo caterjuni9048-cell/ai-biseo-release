@@ -303,7 +303,7 @@ function msgAgainRow() {
   const box = document.getElementById("msg-again"), inp = document.getElementById("msg-to-in"), c = msgCur;
   box.style.display = c && c.toEdit ? "" : "none"; if (!c || !c.toEdit) return;
   const bs = document.getElementById("msg-from"); bs.textContent = "";
-  const use = last => { const p = last ? c.pick : c.fresh; c.log.tasks = p.tasks.slice(); inp.value = p.to || ""; document.getElementById("msg-text").value = last ? p.body : c.make(); if (last) c.used = []; learnBase(); [...bs.querySelectorAll("button")].forEach((b, i) => b.classList.toggle("btn-primary", (i === 0) === !!last)); };
+  const use = last => { const p = last ? c.pick : c.fresh; c.log.tasks = p.tasks.slice(); inp.value = p.to || ""; document.getElementById("msg-text").value = last ? p.body : c.make(); if (last) c.used = BiseoLearn.usedIn(p.body, learnFor(learnInfo(c).k, learnInfo(c).w)); learnBase(); [...bs.querySelectorAll("button")].forEach((b, i) => b.classList.toggle("btn-primary", (i === 0) === !!last)); };
   if (c.pick && c.log.kind !== "i") { bs.appendChild(mkBtn(`${c.pick.n}차 글`, () => use(true), "btn btn-sm btn-primary")); bs.appendChild(mkBtn("업무 칸으로 새로", () => use(false), "btn btn-sm")); c.log.tasks = c.pick.tasks.slice(); }
   bs.parentElement.style.display = bs.children.length ? "" : "none";
   inp.value = (c.pick && c.log.kind !== "i" ? c.pick.to : c.log.to) || "";
