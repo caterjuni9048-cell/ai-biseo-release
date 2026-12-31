@@ -2066,6 +2066,13 @@
       const { error } = await sb.rpc("ui_state_put", { p_items: [{ k: "arrive_ok|" + id, v: due ? { due, at: new Date().toISOString() } : null, at: Date.now() }] });
       if (error) throw error;
     },
+    // v2.7 AI 사용량(기간 합계). from·to = "2026-12-31"
+    async aiUsage(from, to) {
+      if (!needOnline()) throw new Error("인터넷 연결이 필요합니다");
+      const { data, error } = await sb.rpc("ai_usage_report", { p_from: from, p_to: to });
+      if (error) throw new Error(friendly(error));
+      return data || { since: null, rows: [], days: [] };
+    },
     dismissChat(id) { return rpc("dismiss_chat", { p_chat_id: id }); },
     // ---- v1.1 수집 앱 ----
     createPairCode() { return rpc("create_pair_code", {}); },
