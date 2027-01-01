@@ -2374,6 +2374,10 @@
       if (!user || !navigator.onLine) return;
       await sb.from("settings").upsert(Object.assign({ owner_id: user.id, updated_at: new Date().toISOString() }, patch));
     },
+    async slipStates(ids) {   // v3.5 장부앱 출고증을 보냈는지(읽기만). 실패는 부른 쪽에서 조용히
+      if (!user || !navigator.onLine) throw new Error("오프라인");
+      const { data, error } = await sb.rpc("slip_task_states", { p_tasks: ids }); if (error) throw error; return data || [];
+    },
     async markAppSeen() {   // v1.35 앱이 보임 = 새 업무 본 것(놓친 업무 전화 안 울림). 실패는 조용히
       if (!user || !navigator.onLine) return false;
       try { const { error } = await sb.rpc("mark_app_seen"); return !error; } catch (e) { return false; }
