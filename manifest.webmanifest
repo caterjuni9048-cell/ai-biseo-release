@@ -8,10 +8,11 @@
   "theme_color": "#edf2f5",
   "lang": "ko",
   "shortcuts": [
-    { "name": "비서와 통화", "short_name": "비서와 통화", "url": "./index.html#talk", "icons": [{ "src": "icons/app-192.png", "sizes": "192x192", "type": "image/png" }] }
+    { "name": "비서와 통화", "short_name": "비서와 통화", "url": "./index.html#talk", "icons": [{ "src": "icons/note-192.png", "sizes": "192x192", "type": "image/png" }] }
   ],
   "icons": [
-    { "src": "icons/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "icons/note-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/note-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/note-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
