@@ -465,7 +465,7 @@ const Cmd = (() => {
       goTask(p.id); const sum = `${p.rawVendor || (p.raw && p.raw.vendor) || ""} ${String(p.rawSummary || "").replace(/\s+/g, " ")}`.trim().slice(0, 160);
       if (p.target || splitRows(p) || (p.carIds && p.carIds.length) || (facNeeded(p) && !propFacValue(p))) return bad(st, "고를 것이 있는 카드라 열어 두었습니다. 화면에서 확인해 주세요");
       if ((await ask(`${sum}. ${p.date ? mdSay(p.date) + ". " : ""}등록할까요?`, [{ label: "등록" }])).i !== 0) return bad(st, "승인 카드는 등록하지 않았습니다");
-      await approveProposal(p.id, "new"); await Store.reload();
+      await approveProposal(p.id, "new", true); await Store.reload();   // v3.18 말로 확인했으니 연달아 눌림 검사 안 함
       return pendingProposals.some(x => x.id === p.id) ? bad(st, "등록하지 못했습니다. 카드를 확인해 주세요") : good(st, "승인 카드 1건을 등록했습니다");
     },
     async done(st) {
