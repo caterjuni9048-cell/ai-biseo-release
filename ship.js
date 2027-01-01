@@ -378,8 +378,8 @@ const finJust = new Set();   // 방금 완료를 눌러 아직 다시 불러오�
 function finTask(t) { return { ...msgTaskF(t), checks: t.checks || {}, vendor: t.rawVendor || t.vendor || "" }; }
 function openFinMsg(id) {
   const x = shipTaskById(id); if (!x) return;
-  const me = finTask(x), kind = BiseoMsg.finKind(me), day = BiseoMsg.loadKey(me).day, org = orgData.factories || [];
-  const items = approvedTasks.filter(y => y.id === id || (kind && useShipCard(y) && (() => { const z = finTask(y); return BiseoMsg.finKind(z) === kind && BiseoMsg.loadKey(z).day === day; })()))
+  const me = finTask(x), kind = BiseoMsg.finKind(me), day = BiseoMsg.finDay(me), org = orgData.factories || [];
+  const items = approvedTasks.filter(y => y.id === id || (kind && useShipCard(y) && (() => { const z = finTask(y); return BiseoMsg.finKind(z) === kind && BiseoMsg.finDay(z) === day; })()))
     .map(y => { const t = finTask(y), done = y.id === id || y.done || finJust.has(y.id); return { id: y.id, t, done, sent: msgLog(y, "c").n > 0, on: y.id === id || (kind === "han" && done), name: `${BiseoMsg.finProd(t.details.product)} - ${BiseoMsg.finPlace(t.details.dest)}` }; });
   const cur = { fin: { id, kind, items }, log: { kind: "c", tasks: [id], to: kroomName() } }, on = () => items.filter(i => i.on);
   cur.make = () => BiseoMsg.finText(on().map(i => i.t), kind, org).text;

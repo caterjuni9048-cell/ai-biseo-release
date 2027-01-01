@@ -1734,6 +1734,19 @@
           <button class="btn" type="button" id="bk-open" onclick="BiseoBucket.openSaved()">통 사진 만들기</button>
         </div>
 
+        <div class="card cloud-only block" id="keep-card">
+          <div class="card-title">기억한 규칙</div>
+          <div class="muted" style="font-size:14px;margin-bottom:8px;">비서가 앞으로 계속 지킬 규칙입니다. 비서와 통화에서 "앞으로 이렇게 기억해"라고 말해도 저장됩니다.</div>
+          <div id="keep-list"></div>
+          <div class="input-row" style="margin-top:8px;">
+            <input type="text" id="keep-input" class="input" maxlength="120" placeholder="예: 세트는 철근방청제만" />
+            <button class="btn btn-primary" type="button" id="keep-add" onclick="keepAdd()">추가</button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:14px;"><span>단위 바꾸기(선택)</span>
+            <select id="keep-from" class="input" style="width:auto;" aria-label="지금 단위"></select><span>→</span><select id="keep-to" class="input" style="width:auto;" aria-label="바꿀 단위"></select></div>
+          <div class="muted" id="keep-msg" role="status" style="font-size:14px;margin-top:6px;"></div>
+        </div>
+
         <div class="card" id="theme-card">
           <div class="card-title">화면 색</div>
           <div class="seg-tabs th-tabs"><button class="seg-btn" data-theme-v="auto" onclick="BiseoTheme.set('auto')">폰 설정대로</button><button class="seg-btn" data-theme-v="light" onclick="BiseoTheme.set('light')">밝게</button><button class="seg-btn" data-theme-v="dark" onclick="BiseoTheme.set('dark')">어둡게</button></div>
@@ -2482,7 +2495,7 @@
     function switchScreen(name, fromPop) {
       if (!fromPop && currentScreen() === "work" && !ctLeaveOk()) return;   // v3.3.1 아래 메뉴로 나갈 때도
       if (name === "settings") renderVoiceSpeak();   // v1.20 읽어 주기 설정은 이 폰에만 저장
-      if (name === "settings") { renderBackup(); renderPcView(); renderKroom(); renderDtoSetting(); renderFacSender(); renderLearn(); renderAI(); loadAiReady(); if (window.AiUsage) AiUsage.open(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
+      if (name === "settings") { renderBackup(); renderPcView(); renderKroom(); renderDtoSetting(); renderFacSender(); renderLearn(); renderAI(); loadAiReady(); if (window.AiUsage) AiUsage.open(); keepLoad(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
       if (!fromPop) {
         const inSub = history.state && history.state.biseo === "sub";
         if (name !== "home" && !inSub) {
@@ -5427,6 +5440,32 @@
     function toggleAI(k) { const off = aiSet.off.includes(k) ? aiSet.off.filter(x => x !== k) : aiSet.off.concat(k); return saveAI(aiSet.order.slice(), off); }
     async function loadAiReady() { if (aiReady || !CLOUD()) return; const h = await Store.health(); if (h && h.ai_ready) { aiReady = h.ai_ready; renderAI(); } }
 
+    // ---- v3.15 기억한 규칙(준이 통화에서 "앞으로 기억해"라고 한 것). 저장은 서버 /talk-keep ----
+    let keepAt = 0;
+    function keepDraw(list) {
+      const box = document.getElementById("keep-list"); if (!box) return; box.textContent = "";
+      const sel = ["from", "to"].map(k => document.getElementById("keep-" + k));
+      sel.forEach(x => { if (!x.options.length) ["", "통", "말", "개", "포", "포대", "박스", "세트", "캔"].forEach(u => x.add(new Option(u || "없음", u))); });
+      if (!list.length) { const d = document.createElement("div"); d.className = "muted"; d.textContent = "아직 없습니다."; box.appendChild(d); }
+      list.forEach(r => { const row = document.createElement("div"), t = document.createElement("span"), b = document.createElement("button");
+        row.style.cssText = "display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;"; t.style.cssText = "min-width:0;overflow-wrap:anywhere;";
+        t.textContent = r.t + (r.from && r.to ? ` (${r.from} → ${r.to})` : ""); b.type = "button"; b.className = "btn btn-sm"; b.textContent = "삭제"; b.style.flex = "none"; b.setAttribute("aria-label", "규칙 삭제: " + r.t);
+        b.addEventListener("click", () => { if (confirm("이 규칙을 삭제할까요?\n" + r.t)) keepCall({ op: "del", id: r.id }, "삭제했습니다"); }); row.append(t, b); box.appendChild(row); });
+    }
+    async function keepCall(body, done) {
+      const msg = document.getElementById("keep-msg"), add = document.getElementById("keep-add"); add.disabled = true;
+      try { const r = await Store.talk("talk-keep", body); keepDraw(r.list || []); keepAt = Date.now(); msg.textContent = done || ""; return true; }
+      catch (e) { msg.textContent = body.op === "list" ? "규칙을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요." : (e && e.message) || "저장하지 못했습니다"; return false; }
+      finally { add.disabled = false; }
+    }
+    async function keepAdd() {
+      const i = document.getElementById("keep-input"), f = document.getElementById("keep-from"), t = document.getElementById("keep-to"), msg = document.getElementById("keep-msg"); let text = i.value.trim();
+      if (!!f.value !== !!t.value || (f.value && f.value === t.value)) { msg.textContent = "단위는 바꿀 단위와 바뀔 단위를 모두 다르게 골라 주세요."; return; }
+      if (!text && f.value) text = `제품 수량 단위는 "${f.value}" 대신 "${t.value}"${/통|캔/.test(t.value) ? "으로" : "로"} 적는다`; if (!text) { msg.textContent = "규칙을 적어 주세요."; return; }
+      if (await keepCall({ op: "add", text, from: f.value, to: t.value }, "저장했습니다")) { i.value = ""; f.value = t.value = ""; }
+    }
+    function keepLoad() { if (CLOUD() && Date.now() - keepAt > 30000) keepCall({ op: "list" }); }
+    window.onKeepRules = list => { keepDraw(list || []); keepAt = Date.now(); };
     function renderExcludes() {
       const box = document.getElementById("exclude-list");
       box.innerHTML = excludes.map((item, idx) => `
@@ -6225,6 +6264,7 @@
     const ccFlat = x => String(x || "").replace(/\s+/g, " ").trim(), ccVen = t => ccFlat(String(t.rawVendor || "").replace(/\([^)]*\)/g, "")), ccProd = t => ccFlat((t.rawDetails || {}).product || t.rawContent);
     function callGo(kind, ref, line, sec, no, used) {   // line·sec = 이스케이프된 글
       const ids = (ref && ref.ids) || [], has = x => x && line.includes(Store.esc(x)), take = id => { used.add(id); return id; };
+      if (kind === "완료확인" && /^🔁/.test(sec)) { const n = +(sec.match(/(\d+)건/) || [])[1] || 0; return n && ids.length >= n ? ids[ids.length - n + no - 1] || "" : ""; }   // v3.15 장부앱 승인 대기 = 번호 목록의 뒤쪽
       if (kind === "완료확인") {   // 전화 줄은 '완료 미체크'와 '단계 미체크'로 나뉘어 번호가 다시 1부터라 글로 맞춤
         if (ids.length === 1) return ids[0];
         const late = !/단계 미체크/.test(sec); let best = null, top = 0;
@@ -6253,7 +6293,7 @@
       const plain = (head, k, v) => `<div class="cc-ship"${goAttr(go)}><div class="cc-head"><span class="cc-no">${no}</span>${telLinks(head)}</div>${v ? `<div class="cc-row"><span class="cc-k">${k}</span><span class="cc-v">${telLinks(v)}</span></div>` : ""}</div>`;
       if (kind === "완료확인" || kind === "미배차") { const i = line.lastIndexOf(" · "); return i < 0 ? plain(line) : plain(line.slice(0, i), kind === "미배차" ? "🚛 배차" : "⏰ 미체크", line.slice(i + 3).replace(/·/g, ", ")); }
       if (kind === "놓침") { const x = line.match(/^\[([^\]]+)\]\s*(.+)$/); return x ? plain(x[2], "📥 상태", x[1]) : plain(line); }
-      if (kind === "지남") return plain(line);
+      if (kind === "지남" || kind === "장부") return plain(line);
       let t = line, dup = "", steps = null;
       const dm = t.match(/\s*⚠\s*(\d+)건 등록됨[^\n]*$/); if (dm) { dup = dm[0].trim(); t = t.slice(0, dm.index); }
       const sm = t.match(/\s*·\s*①([✓–-])②([✓–-])③([✓–-])(?:④([✓–-])⑤([✓–-]))?\s*$/); if (sm) { steps = sm.slice(1).filter(Boolean).map(x => x === "✓"); t = t.slice(0, sm.index); }
@@ -6279,10 +6319,10 @@
         const l = raw.trim(); if (!l) return;
         if (first) { first = false; kind = callKind(ref, l); sec = l; out += `<div class="cc-title"${kind === "업무" ? goAttr(ref.ids[0]) : ""}>${telLinks(l.replace(/—\s*⏰\s*/, "— "))}</div>`; return; }
         let m = l.match(/^(\d{1,2})\)\s+(.*)$/);
-        if (m) { out += callShipCard(m[1], m[2], kind, callGo(kind, ref || { ids: [], day: date }, m[2], sec, +m[1], used)); return; }
+        if (m) { out += callShipCard(m[1], m[2], /^🔁/.test(sec) ? "장부" : kind, callGo(kind, ref || { ids: [], day: date }, m[2], sec, +m[1], used)); return; }
         m = l.match(/^(날씨|생산|확인 필요|주의|[가-힣]{1,6})\s(\d{1,2})\)\s+(.*)$/);
         if (m) { const ids = ref ? (m[1] === "날씨" ? ref.weather : m[1] === "생산" ? ref.shorts : [])[m[2] - 1] || [] : []; out += `<div class="cc-item"${ids.length === 1 ? goAttr(ids[0]) : ""}><span class="cc-no">${m[1]} ${m[2]}</span>${telLinks(m[3])}${callGos(ids)}</div>`; return; }
-        if (/^(🚚|☔|🏭|📞|📅|⏰|🚨)/.test(l)) {
+        if (/^(🚚|☔|🏭|📞|📅|⏰|🚨|🔁)/.test(l)) {
           if (!/^🏭/.test(l)) sec = l;
           const cls = /^🏭/.test(l) && !/생산/.test(l) && !/:/.test(l) ? "cc-sub" : "cc-sec";
           out += `<div class="${cls}">${telLinks(l)}</div>`; return;
