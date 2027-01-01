@@ -1001,7 +1001,7 @@
       /* v1.5 */
     .done-group-title { margin: 14px 0 4px; font-weight: 800; color: var(--muted, #6b7280); font-size: 14px; }
     .work-chips { margin-bottom: 8px; }
-    /* v1.43 날짜 지난 안 끝난 업무 */
+    /* v3.13 완료 확인 */
     .late-box { border: 1px solid #fca5a5; background: #fff7f7; }
     details.late-box { border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; }
     .late-box > summary, #home-late-t { color: #b91c1c; font-weight: 800; }
@@ -1010,7 +1010,7 @@
     .late-row:last-child { border-bottom: none; }
     .late-tx { font-size: 15px; word-break: keep-all; overflow-wrap: anywhere; }
     .late-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-    .late-more { margin-top: 6px; }
+    .late-more { margin-top: 6px; } .late-why { display: inline-block; margin-left: 6px; color: #b91c1c; font-weight: 700; }
     /* v1.43.1 컴퓨터 넓은 화면: 큰 모니터에서 본문을 넓게, 지난 업무 단추는 글 오른쪽에 */
     @media (min-width: 1280px) {
       html.pc-dev:not(.pc) .main-content { max-width: 1640px; }
@@ -1476,6 +1476,7 @@
           <div style="display:flex; gap:6px; flex-shrink:0;"><span class="sample-tag ds">예시</span><span class="badge badge-type" id="top-ai-badge">Claude</span></div>
         </div>
         <div class="nc-bar" id="nocar-home" style="display:none;" role="status"></div>
+        <div class="card late-box" id="home-late" style="display:none;"><div class="card-title" id="home-late-t"></div><div id="home-late-list"></div></div>
         <section class="hm-hero"><img src="icons/note-art.png" alt="" width="170">
           <b id="hm-hero-t">승인할 업무 <span id="home-pending">0건</span></b><p id="hm-hero-s"></p>
           <button type="button" class="hm-go" id="hm-hero-b" onclick="homeHero()">승인 대기 보기</button>
@@ -1500,7 +1501,6 @@
         <div class="card dg-card" id="home-memo" style="display:none;"></div>
         <div class="card dg-card" id="home-follow" style="display:none;"></div>
         <div class="card dg-card" id="home-stock" style="display:none;scroll-margin-top:70px;"></div>
-        <div class="card late-box" id="home-late" style="display:none;"><div class="card-title" id="home-late-t"></div><div id="home-late-list"></div></div>
       </section>
 
       <!-- v1.91 생산 발주 내역 -->
@@ -1538,6 +1538,7 @@
           <button class="seg-btn" data-period="contacts" onclick="setWorkPeriod('contacts')">👥 연락 정리</button>
         </div>
         <div class="nc-bar" id="nocar-work" style="display:none;" role="status"></div>
+        <details class="late-box" id="work-late" style="display:none;"><summary id="work-late-sum"></summary><div id="work-late-list"></div></details>
 
         <!-- v1.14 하루 타임라인: 문자·카톡·통화 시간순 한 줄씩 -->
         <div class="card" id="timeline-box" style="display:none;">
@@ -1625,7 +1626,6 @@
             </div>
             </div>
             </div>
-            <details class="late-box" id="work-late" style="display:none;"><summary id="work-late-sum"></summary><div id="work-late-list"></div></details>
             <div id="approved-work-list"></div>
           </div>
         </div>
@@ -2415,27 +2415,36 @@
     setInterval(dayTick, 30000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) dayTick(); });
     window.addEventListener("focus", () => dayTick());
-    // v1.43 날짜 지난 안 끝난 업무(최근 60일, 최근 날짜 먼저). 자동으로 완료·이동하지 않음
-    function lateTasks() {
-      if (!CLOUD()) return [];
-      const t = todayStr(), from = addDays(t, -60);
-      return approvedTasks.filter(x => x.status === "정상" && !x.done && x.date && x.date < t && x.date >= from).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+    // v3.13 완료 확인(v1.43 "날짜 지난 안 끝난 업무"를 넓힘): 완료를 안 누른 업무 + 출고완료만 누르고 확인이 빠진 출고. 규칙은 store.js missDone. 자동으로 완료·이동하지 않음
+    function missOf(t) { return CLOUD() ? BiseoMsg.missDone({ ...stepTask(t), date: t.date, content: t.rawContent || "", time: t.time, createdAt: t.createdAt }, Date.now(), t.done ? BiseoSlip.state(t) : "", t.done && stepOks().includes(t.id)) : ""; }
+    function stepOks() { try { const a = JSON.parse(localStorage.getItem("biseo_step_ok") || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+    function stepOk(id, on = true) {   // [확인 완료]: 빠진 확인을 그대로 둬도 되는 출고. 비서 전화에서도 빠짐
+      const a = stepOks().filter(x => x !== id); if (on) a.push(id);
+      prefSet("biseo_step_ok", JSON.stringify(a.slice(-300))); renderHome(); renderWorkList();
+      if (on) showToast("확인 완료로 표시했습니다", { label: "되돌리기", ms: 5000, run: () => stepOk(id, false) });
     }
+    function lateTasks() { return approvedTasks.filter(missOf).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0); }
+    function lateTitle(n) { return `⏰ 완료 확인 ${n}건`; }
     function lateRow(t) {
-      return `<div class="late-row"><div class="late-tx"><b>${mdw(t.date)}</b> ${WG_ICON[taskGK(t).group]} <b>${t.vendor}${coHd(t)}</b> ${noBr(escText(unesc(t.summary).replace(/\s+/g, " ").slice(0, 70)))}</div>`
-        + `<div class="late-btns"><button class="btn btn-sm btn-primary" type="button" onclick="toggleTaskDone(${idArg(t.id)})">완료</button><button class="btn btn-sm" type="button" onclick="lateToToday(${idArg(t.id)})">오늘로 변경</button><button class="btn btn-sm" type="button" onclick="goTask(${idArg(t.id)})">업무 보기</button></div></div>`;
+      const w = missOf(t), id = idArg(t.id), to = t.date === todayStr(), b = (nm, fn, c = "") => `<button class="btn btn-sm${c}" type="button" onclick="${fn}(${id})">${nm}</button>`;
+      return `<div class="late-row"><div class="late-tx"><b>${to ? "오늘" : mdw(t.date)}</b> ${WG_ICON[taskGK(t).group]} <b>${t.vendor}${coHd(t)}</b> ${noBr(escText(unesc(t.summary).replace(/\s+/g, " ").slice(0, 70)))}<span class="late-why">${w === "완료" ? "완료 미체크" : `출고완료 · ${w} 미체크`}</span></div>`
+        + `<div class="late-btns">${w === "완료" ? b("완료", "toggleTaskDone", " btn-primary") + (to ? b("내일로 변경", "lateToNext") : b("오늘로 변경", "lateToToday")) : b("확인 완료", "stepOk", " btn-primary")}${b("업무 보기", "goTask")}</div></div>`;
     }
-    let lateAll = false;
+    let lateAll = false, lateKey = "";
     function lateHtml(list) {
-      const n = lateAll ? list.length : 5;
+      const n = lateAll ? list.length : 5; lateKey = list.map(t => t.id + missOf(t)).join();
       return list.slice(0, n).map(lateRow).join("") + (list.length > 5 ? `<button class="btn btn-sm late-more" type="button" onclick="lateAll=!lateAll;renderHome();renderWorkList()">${lateAll ? "5건만 보기" : `나머지 ${list.length - 5}건 더 보기`}</button>` : "");
     }
-    async function lateToToday(id) {
+    function lateTick() { if (!document.hidden && lateTasks().map(t => t.id + missOf(t)).join() !== lateKey) { renderHome(); renderWorkList(); } }   // 앱을 켜 둔 채 18:00가 지나면 나옴
+    setInterval(lateTick, 30000); document.addEventListener("visibilitychange", lateTick);
+    function lateToToday(id) { return lateMove(id, todayStr(), "오늘"); }
+    function lateToNext(id) { return lateMove(id, addDays(todayStr(), 1), "내일"); }
+    async function lateMove(id, to, nm) {
       const t = approvedTasks.find(x => x.id === id); if (!t) return;
-      const from = t.date, to = todayStr();
+      const from = t.date;
       let r; try { r = await Store.moveTaskDate(id, from, to); } catch (e) { showToast("옮기지 못했습니다: " + (e.message || e)); return; }
       if (r === "skip") { showToast("그사이 날짜가 바뀌어 옮기지 않았습니다"); return; }
-      showToast(`${mdw(from)} 업무를 오늘로 옮겼습니다`, { label: "되돌리기", ms: 6000, run: async () => { try { const u = await Store.moveTaskDate(id, to, from); showToast(u === "skip" ? "그사이 날짜가 바뀌어 되돌리지 않았습니다" : "되돌렸습니다"); } catch (e) { showToast("되돌리지 못했습니다"); } } });
+      showToast(`${mdw(from)} 업무를 ${nm}로 옮겼습니다`, { label: "되돌리기", ms: 6000, run: async () => { try { const u = await Store.moveTaskDate(id, to, from); showToast(u === "skip" ? "그사이 날짜가 바뀌어 되돌리지 않았습니다" : "되돌렸습니다"); } catch (e) { showToast("되돌리지 못했습니다"); } } });
     }
     function goTask(id) { linkPending = "#p=" + id; handleLink(); }
     let pendingCollapsed = false;
@@ -4450,9 +4459,9 @@
     }
     function renderLate() {
       const list = lateTasks(), box = document.getElementById("work-late");
-      const on = list.length > 0 && workPeriod === "today" && selectedDate === TODAY;
-      box.style.display = on ? "" : "none"; if (!on) return;
-      document.getElementById("work-late-sum").textContent = `⏰ 날짜 지난 안 끝난 업무 ${list.length}건`;
+      const on = list.length > 0;   // v3.13 다른 날짜·주간·월간을 보고 있어도 나옴
+      box.style.display = on ? "" : "none"; if (!on) { lateKey = ""; return; }
+      document.getElementById("work-late-sum").textContent = lateTitle(list.length);
       document.getElementById("work-late-list").innerHTML = lateHtml(list);
     }
     (function lateInit() {   // 펼침이 기본, 접으면 기억(다른 기기에도)
@@ -5500,10 +5509,10 @@
       document.getElementById("home-merged").textContent = merged.length + "건";
       document.getElementById("home-archive").textContent = archiveLogs.length + (CLOUD() && Store.hasOlder ? "건+" : "건");
       document.getElementById("home-version").textContent = "v" + APP_VERSION;
-      {   // v1.43 날짜 지난 안 끝난 업무
+      {   // v3.13 완료 확인
         const late = lateTasks(), lb = document.getElementById("home-late");
         lb.style.display = late.length ? "" : "none";
-        if (late.length) { document.getElementById("home-late-t").textContent = `⏰ 날짜 지난 안 끝난 업무 ${late.length}건`; document.getElementById("home-late-list").innerHTML = lateHtml(late); }
+        if (late.length) { document.getElementById("home-late-t").textContent = lateTitle(late.length); document.getElementById("home-late-list").innerHTML = lateHtml(late); }
       }
       homeTop(todays, today);
       noCarPaint();   // v3.7 미배차 비상등
