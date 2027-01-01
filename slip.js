@@ -3,7 +3,7 @@
    보냈는지는 장부앱 기록을 읽음(slip_task_states). 못 읽으면 아무 표시도 안 함. 언제까지 보낼지는 업무비서 출고일 기준 */
 const BiseoSlip = (() => {
   const T = { base: LED_APP, wait: 25000 }, $ = id => document.getElementById(id);
-  let ST = {}, ok = false, want = "", seq = 0, cur = null, frame = null, timer = 0;   // ST 업무 id → {s, at} · cur {c, ids, open}
+  let ST = {}, PH = {}, ok = false, want = "", view = "", seq = 0, cur = null, frame = null, timer = 0;   // ST 업무 id → {s, at} · cur {c, ids, open}
   const WORD = { "안 보냄": "출고증 미발송", "받아 둠": "출고증 미발송 (파일만 받음)", "바뀜": "출고증 내용 바뀜 · 다시 보내기", "업무 바뀜": "출고증 확인 필요 · 업무 내용 바뀜" };
   const of = t => (ST[t.id] || {}).s || "", need = t => !t.done && !!WORD[of(t)];
   function word(t) {
@@ -17,21 +17,25 @@ const BiseoSlip = (() => {
     let rows; try { rows = await Store.slipStates(ids); } catch (e) { return; }
     if (n !== seq || !Array.isArray(rows)) return;
     const now = {}; rows.forEach(r => { now[r.task_id] = { s: String(r.state || ""), at: r.sent_at || "" }; });
-    if (!ok || JSON.stringify(now) !== JSON.stringify(ST)) { ok = true; ST = now; redraw(); }
+    let ph = PH; try { const r = await Store.photoStates(ids); ph = {}; r.forEach(x => { (ph[x.task_id] = ph[x.task_id] || []).push(x.key); }); } catch (e) {}
+    if (n !== seq) return;
+    if (!ok || JSON.stringify(now) !== JSON.stringify(ST) || JSON.stringify(ph) !== JSON.stringify(PH)) { ok = true; ST = now; PH = ph; redraw(); }
   }
   function redraw() { try { renderWorkList(); } catch (e) {} if (cur) rows(); }
   /** 확인 불 줄의 [출고증] 칸: [상태, 작은 글]. 보낸 뒤에도 늘 눌러서 다시 보낼 수 있음 */
   function lamp(t) {
-    const s = of(t); if (s === "보냄") { const p = kstParts(ST[t.id].at); return ["on", p ? `${p.day === TODAY ? p.hm : p.md} 발송` : "발송"]; }
+    const s = of(t); if (s === "보냄" && !t.done && photoLeft(t)) return ["wait", "사진 남음"]; if (s === "보냄") { const p = kstParts(ST[t.id].at); return ["on", p ? `${p.day === TODAY ? p.hm : p.md} 발송` : "발송"]; }
     if (!WORD[s]) return ["off", s === "전부터" ? "기록 없음" : ok ? "장부앱 확인" : "확인 전"];
     return t.done ? ["off", "미발송"] : s === "바뀜" ? ["wait", "다시 발송 필요"] : s === "업무 바뀜" ? ["wait", "확인 필요"] : ["go", "미발송"];
   }
+  const photoLeft = t => BiseoBucket.itemsOf([t.id]).some(it => !(PH[t.id] || []).includes(BiseoBucket.sendKey(it)));
+  function photoDone(id, keys) { PH[id] = [...new Set([...(PH[id] || []), ...keys])]; seq++; redraw(); }
   /** 접힌 카드: 출고일이 됐는데 안 보낸 것만 */
   const alert = t => need(t) && t.date <= TODAY ? (of(t) === "안 보냄" || of(t) === "받아 둠" ? "출고증 미발송" : "출고증 확인") : "";
-  function go(id) { const t = shipTaskById(id); if (!t) return; want = id; try { openKindMsg(id, "f", msgLog(t, "f").n > 0); } finally { want = ""; } if (cur && cur.ids.includes(id)) open(id); }   // want: 완료해서 공장 글 묶음에서 빠진 건도 출고증은 열림
+  function go(id) { const t = shipTaskById(id); if (!t) return; want = id; view = "slip"; try { openKindMsg(id, "f", msgLog(t, "f").n > 0); } finally { want = ""; view = ""; } if (cur && cur.ids.includes(id)) open(id); }   // want: 완료해서 공장 글 묶음에서 빠진 건도 출고증은 열림
   // ---- 문자 창 위 칸 ----
   function show(c) {
-    const el = $("msg-slip"), ids = c && c.lk === "f" && CLOUD() ? [...new Set([...(want ? [want] : []), ...(c.lt || [])])].filter(id => shipTaskById(id)) : [];
+    const el = $("msg-slip"), ids = c && c.lk === "f" && CLOUD() ? [...new Set(view === "slip" ? [want] : [...(want ? [want] : []), ...(c.lt || [])])].filter(id => shipTaskById(id)) : [];
     if (!ids.length) { drop(); el.style.display = "none"; return; }
     if (!cur || cur.ids.join() !== ids.join()) { drop(); cur = { ids, open: "", last: "" }; }   // 야상·당착을 고쳐 글만 다시 만들 때는 그대로
     el.style.display = ""; rows();
@@ -65,5 +69,5 @@ const BiseoSlip = (() => {
     if (Number.isFinite(d.h)) { clearTimeout(timer); const p = $("msg-slip-note"); if (p) p.remove(); frame.style.height = Math.min(Math.max(d.h, 80), 6000) + "px"; }
     if (typeof d.state === "string" && d.state !== of({ id: cur.open })) { seq++; ST[cur.open] = { s: d.state, at: d.state === "보냄" ? new Date().toISOString() : "" }; redraw(); }
   });
-  return { load, lamp, alert, go, show, drop, _t: T, _st: o => { ST = o; } };
+  return { photoDone, wanted: () => want, view: () => view || "fac", load, lamp, alert, go, show, drop, _t: T, _st: o => { ST = o; } };
 })();

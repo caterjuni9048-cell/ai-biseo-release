@@ -28,7 +28,7 @@ function lampView(t) {   // [상태(on|wait|go|off), 작은 글] × 5
 /** 화면에 보이는 확인 불 6개(v3.6, 준 1/1 "출고증 보내기 칸도 12345 안에"): 공장출고문자 앞에 출고증. 저장하는 체크 번호(lampView·shipSteps)는 그대로 */
 function lampList(t) {
   const out = lampView(t).map(([st, sub], i) => ({ k: LAMPS[i][0], nm: LAMPS[i][1], st, sub, tap: `lampTap(${idArg(t.id)}, ${i})` })), [st, sub] = BiseoSlip.lamp(t);
-  out.splice(2, 0, { k: "slip", nm: "출고증", st, sub, tap: `BiseoSlip.go(${idArg(t.id)})` }); return out;
+  out.splice(2, 0, { k: "slip", nm: BiseoBucket.itemsOf([t.id]).length ? "출고증·액상그림" : "출고증", st, sub, tap: `BiseoSlip.go(${idArg(t.id)})` }); return out;
 }
 function lampHtml(t) {
   return `<div class="sh-lamps">${lampList(t).map(x => `<button type="button" class="lamp ${x.st}" data-lamp="${x.k}" onclick="${x.tap}" aria-label="${x.nm} ${x.sub}"><i></i><span>${x.nm.replace(/(문자|확인|완료)$/, "<wbr>$1")}<small>${x.sub}</small></span></button>`).join("")}</div>`;

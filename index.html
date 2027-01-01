@@ -1209,7 +1209,7 @@
     .modal-box.slip-open > .btn-row { position:static; }   /* 출고증을 보는 동안 공장 글 단추가 화면 아래를 가리지 않게 */
     .slip-hd { font-weight:800; font-size:16px; margin:12px 0 6px; } .slip-one { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 0; } .slip-one + .slip-one { border-top:1px solid var(--border); }
     .slip-one span { min-width:0; overflow-wrap:anywhere; } .slip-one small { display:block; font-size:13px; color:#b45309; font-weight:700; } .slip-one.ok small { color:#15803d; } .slip-one .btn { flex:none; }
-    :is(#msg-bucket, #bk-saved) .bk-one { margin:6px 0; } :is(#msg-bucket, #bk-saved) .bk-thumbs { display:flex; gap:8px; flex-wrap:wrap; } :is(#msg-bucket, #bk-saved) .bk-th { width:84px; padding:4px; border:2px solid transparent; border-radius:10px; background:none; color:inherit; font:inherit; } :is(#msg-bucket, #bk-saved) .bk-th[aria-pressed=true] { border-color:#E11D24; } :is(#msg-bucket, #bk-saved) .bk-th img { display:block; width:100%; height:80px; object-fit:cover; border-radius:6px; } :is(#msg-bucket, #bk-saved) .bk-chips { display:flex; gap:6px; flex-wrap:wrap; } :is(#msg-bucket, #bk-saved) .bk-chips [aria-pressed=true] { outline:2px solid #E11D24; } :is(#msg-bucket, #bk-saved) .bk-head { display:flex; justify-content:space-between; align-items:center; gap:8px; } :is(#msg-bucket, #bk-saved) .bk-body > * { margin-top:8px; }
+    .modal-box.v-slip > :not(#msg-title):not(#msg-slip):not(#msg-bucket):not(.msg-acts), .v-slip .msg-acts > :not(.msg-row), .v-slip .msg-acts .msg-row > :not([onclick="closeMsgModal()"]), .v-slip #msg-mark-row, .v-fac > #msg-slip, .v-fac > #msg-bucket { display:none !important; } :is(#msg-bucket, #bk-saved) .bk-one { margin:6px 0; } :is(#msg-bucket, #bk-saved) .bk-thumbs { display:flex; gap:8px; flex-wrap:wrap; } :is(#msg-bucket, #bk-saved) .bk-th { width:84px; padding:4px; border:2px solid transparent; border-radius:10px; background:none; color:inherit; font:inherit; } :is(#msg-bucket, #bk-saved) .bk-th[aria-pressed=true] { border-color:#E11D24; } :is(#msg-bucket, #bk-saved) .bk-th img { display:block; width:100%; height:80px; object-fit:cover; border-radius:6px; } :is(#msg-bucket, #bk-saved) .bk-chips { display:flex; gap:6px; flex-wrap:wrap; } :is(#msg-bucket, #bk-saved) .bk-chips [aria-pressed=true] { outline:2px solid #E11D24; } :is(#msg-bucket, #bk-saved) .bk-head { display:flex; justify-content:space-between; align-items:center; gap:8px; } :is(#msg-bucket, #bk-saved) .bk-body > * { margin-top:8px; }
     :is(#msg-bucket, #bk-saved) .bk-pics, :is(#msg-bucket, #bk-saved) .bk-acts { display:flex; gap:8px; flex-wrap:wrap; } :is(#msg-bucket, #bk-saved) .bk-pick { flex:1 1 130px; text-align:center; border:2px dashed #a1a1aa; border-radius:12px; padding:8px; cursor:pointer; min-height:56px; }
     :is(#msg-bucket, #bk-saved) .bk-pick img { display:block; width:100%; height:110px; object-fit:contain; } :is(#msg-bucket, #bk-saved) textarea { width:100%; box-sizing:border-box; font:inherit; padding:8px; border-radius:10px; } :is(#msg-bucket, #bk-saved) .bk-no { font-weight:700; margin-top:14px; } :is(#msg-bucket, #bk-saved) .bk-pics:has(.bk-shelf) { display:block; } :is(#msg-bucket, #bk-saved) .bk-pics:has(.bk-shelf) > * { margin-top:8px; } :is(#msg-bucket, #bk-saved) .bk-shelf { display:block; width:100%; border-radius:12px; cursor:crosshair; } :is(#msg-bucket, #bk-saved) input[type=text] { width:100%; box-sizing:border-box; font:inherit; padding:8px; border-radius:10px; } :is(#msg-bucket, #bk-saved) .bk-out { display:block; width:100%; border-radius:12px; }
     #msg-slip-view iframe { display:block; width:100%; border:0; border-radius:14px; background:#18181b; } #msg-slip-view .slip-out { display:inline-block; color:inherit; font-size:13px; padding:8px 0; }
@@ -2194,7 +2194,7 @@
   <div id="msg-modal" class="modal-backdrop">
     <div class="modal-box">
       <div class="card-title" id="msg-title">✉️ 문자</div>
-      <div id="msg-slip" style="display:none;"><div class="slip-hd">① 출고증</div><div id="msg-slip-rows"></div><div id="msg-slip-view" style="display:none;"></div><div class="slip-hd">② 공장 문자</div></div>
+      <div id="msg-slip" style="display:none;"><div class="slip-hd">출고증</div><div id="msg-slip-rows"></div><div id="msg-slip-view" style="display:none;"></div></div>
       <div id="msg-bucket" style="display:none;"></div>
       <div class="muted" id="msg-to" style="font-size:14px;"></div>
       <div class="msg-warn" id="msg-warn"></div>
@@ -5758,7 +5758,10 @@
       document.getElementById("msg-parts").style.display = document.getElementById("msg-intake").style.display = "none"; ipchaRow(); iptRow();
       document.getElementById("msg-mark-row").style.display = msgCur && msgCur.log ? "" : "none";
       if (msgCur && msgCur.toEdit && !msgCur.ip) msgCur.base = msgCur.pick && !saved ? document.getElementById("msg-text").value : msgCur.base;
-      learnRow(); BiseoSlip.show(msgCur); BiseoBucket.show(msgCur);
+      learnRow(); BiseoSlip.show(msgCur);
+      const box = document.querySelector("#msg-modal .modal-box"), view = msgCur && msgCur.lk === "f" && CLOUD() ? BiseoSlip.view() : "";   // 3번 = 출고증·액상그림만, 4번 = 공장 글만(준 1/1 "가")
+      box.classList.toggle("v-slip", view === "slip"); box.classList.toggle("v-fac", view === "fac");
+      if (view === "slip") { document.getElementById("msg-title").textContent = BiseoBucket.itemsOf([BiseoSlip.wanted()]).length ? "출고증·액상그림" : "출고증"; BiseoBucket.show({ lk: "f", lt: [BiseoSlip.wanted()] }); } else BiseoBucket.drop();
       document.getElementById("msg-modal").classList.add("open");
     }
     // v1.30.1 배차 문자: 도착 시각·'야상/당착' 말이 없으면 준이 고름 → 그 업무들에 기억, 글 다시 만듦

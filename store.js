@@ -2403,6 +2403,11 @@
       if (!user || !navigator.onLine) throw new Error("오프라인");
       const { data, error } = await sb.from("bucket_photos").select("bucket,label,pos,mark,title").eq("owner_id", user.id).eq("key", key).maybeSingle(); if (error) throw error; return data;
     },
+    async photoStates(ids) { const { data, error } = await client.rpc("photo_task_states", { p_tasks: ids }); if (error) throw error; return data || []; },
+    async photoMark(rows) { const { error } = await client.from("photo_sent").upsert(rows.map(r => ({ ...r, owner_id: api.user.id })), { onConflict: "owner_id,task_id,key" }); if (error) throw error; },
+    async jobOfTask(id) { const { data, error } = await client.from("ship_jobs").select("id").eq("task_id", id).is("hidden_at", null).limit(1); if (error) throw error; return data && data[0] ? data[0].id : ""; },
+    async talkAdd(o) { const { data, error } = await client.rpc("ship_talk_add", o); if (error) throw error; return data || {}; },
+    async talkView(job) { const { data, error } = await client.rpc("ship_talk_view", { p_job: job }); if (error) throw error; return data || {}; },
     async bucketList() {   // 설정 > 통 사진: 저장해 둔 제품
       if (!user || !navigator.onLine) throw new Error("오프라인");
       const { data, error } = await sb.from("bucket_photos").select("key,title").eq("owner_id", user.id).neq("key", "_shelf").order("updated_at", { ascending: false }).limit(100); if (error) throw error; return data || [];
