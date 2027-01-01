@@ -995,8 +995,6 @@
     .rq-pick { display:flex; flex-direction:column; gap:6px; margin-top:8px; padding:10px; border-radius:10px; background:#eaf2f8; } .rq-opt { text-align:left; white-space:normal; height:auto; line-height:1.45; }
     .tile-label { font-size:15px; font-weight:800; color:var(--text); }
     .tile-sub { font-size:13px; font-weight:700; color:var(--primary); }
-    .home-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
-    @media (min-width:700px){ :where(html:not(.pc)) .home-grid{ grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; } }
     .home-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--border); }
     .home-row:last-child { border-bottom:none; }
     .ub-btn { flex-shrink:0; }
@@ -1474,6 +1472,7 @@
           <b id="hm-hero-t">승인할 업무 <span id="home-pending">0건</span></b><p id="hm-hero-s"></p>
           <button type="button" class="hm-go" id="hm-hero-b" onclick="homeHero()">승인 대기 보기</button>
         </section>
+        <button class="btn btn-sm chk-link" id="home-chk-link" style="display:none;" onclick="goCheck()"></button>
         <section class="card hm-today">
           <div class="hm-th"><h2>오늘 업무<small>완료 <span id="home-today">0/0</span></small></h2><div class="hm-cnt" id="hm-cnt"></div></div>
           <div id="home-today-list"></div>
@@ -1494,21 +1493,6 @@
         <div class="card dg-card" id="home-follow" style="display:none;"></div>
         <div class="card dg-card" id="home-stock" style="display:none;scroll-margin-top:70px;"></div>
         <div class="card late-box" id="home-late" style="display:none;"><div class="card-title" id="home-late-t"></div><div id="home-late-list"></div></div>
-        <div class="home-grid">
-          <div>
-            <div class="card">
-              <div class="card-title">승인 대기 <a href="#" class="muted" onclick="switchScreen('work');return false;" style="float:right">전체 보기 ▶</a></div>
-              <button class="btn btn-sm chk-link" id="home-chk-link" style="display:none;" onclick="goCheck()"></button>
-              <div id="home-pending-list"></div>
-            </div>
-          </div>
-          <div>
-            <div class="card">
-              <div class="card-title">날짜별 통합 (최종만)</div>
-              <div id="home-merged-list"></div>
-            </div>
-          </div>
-        </div>
       </section>
 
       <!-- v1.91 생산 발주 내역 -->
@@ -2467,6 +2451,7 @@
       return false;
     }
     function switchScreen(name, fromPop) {
+      if (!fromPop && currentScreen() === "work" && !ctLeaveOk()) return;   // v3.3.1 아래 메뉴로 나갈 때도
       if (name === "settings") renderVoiceSpeak();   // v1.20 읽어 주기 설정은 이 폰에만 저장
       if (name === "settings") { renderBackup(); renderPcView(); renderKroom(); renderDtoSetting(); renderFacSender(); renderLearn(); renderAI(); loadAiReady(); if (window.AiUsage) AiUsage.open(); }   // v1.29.1 카톡방 이름·v1.30 배차 번호(이 기기)
       if (!fromPop) {
@@ -3253,9 +3238,8 @@
     }
 
     function setWorkPeriod(period) {   // v1.9.6 누르면 실제 오늘 기준: 오늘 / 이번 주 / 이번 달 (v1.14 타임라인)
+      if (!ctLeaveOk()) return;   // v3.3.1 기간을 바꾸기 전에 물음(전에는 바꾼 뒤라 안 물어봄)
       workPeriod = period;
-      if (workPeriod === "contacts" && period !== "contacts" && ctDirty.size && !confirm("저장 안 한 '내 정리' 글이 있습니다. 버리고 나갈까요?")) return;   // v1.37.1
-      if (workPeriod === "contacts" && period !== "contacts") ctDirty.clear();
       const tl = period === "timeline", ct = period === "contacts";   // v1.37 연락 정리
       document.getElementById("timeline-box").style.display = tl ? "" : "none";
       document.getElementById("contacts-box").style.display = ct ? "" : "none";
@@ -3270,6 +3254,12 @@
       document.querySelectorAll("[data-period]").forEach(b => b.classList.toggle("active", b.dataset.period === period));
       renderCalendar();
       renderWorkList();
+    }
+    /** 연락 정리에 저장 안 한 '내 정리' 글이 있으면 먼저 물음. 나가도 되면 true */
+    function ctLeaveOk() {
+      if (workPeriod !== "contacts" || !ctDirty.size) return true;
+      if (!confirm("저장 안 한 '내 정리' 글이 있습니다. 저장하지 않고 나갈까요?\n[취소]를 누르면 돌아가서 저장할 수 있습니다.")) return false;
+      ctDirty.clear(); return true;
     }
     function resetWorkView() { setWorkPeriod("today"); }
 
@@ -5415,7 +5405,6 @@
     }
 
     // === 홈 대시보드 ===
-    function homeRow(left, right) { return `<div class="home-row"><div>${left}</div><div>${right || ""}</div></div>`; }
     // A안 홈(준 1/1): 맨 위 로봇 칸(승인 대기·다음 출고)과 오늘 업무 줄. 줄을 누르면 그 업무로
     let homeAll = false;
     function homeHero() { if (pendingProposals.length) { linkPending = "#pending"; handleLink(); } else switchScreen("work"); }
@@ -5460,14 +5449,7 @@
         lb.style.display = late.length ? "" : "none";
         if (late.length) { document.getElementById("home-late-t").textContent = `⏰ 날짜 지난 안 끝난 업무 ${late.length}건`; document.getElementById("home-late-list").innerHTML = lateHtml(late); }
       }
-      document.getElementById("home-pending-list").innerHTML = pendingProposals.length
-        ? sortWork(pendingProposals, propGK).slice(0, 3).map(p => `<div class="home-row" style="flex-wrap:wrap"><div style="flex:1;min-width:180px"><strong class="p-head">${propHead(p)}</strong>${p.title ? `<div class="p-title">📌 ${p.title}</div>` : ""}<div>${fmtSum(p.summary)}</div><div class="muted">${p.date}</div></div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">${approveButtons(p, true)}<button class="btn btn-sm btn-danger" onclick="rejectProposal(${idArg(p.id)})">거절</button></div></div>`).join("")
-        : `<div class="muted">승인 대기 없음</div>`;
       homeTop(todays, today);
-      document.getElementById("home-merged-list").innerHTML = merged.length
-        ? merged.slice(0, 2).map(m => homeRow(`<div class="muted">${m.title}</div><strong>${m.finalText}</strong>`)).join("")
-        : `<div class="muted">통합된 건 없음</div>`;
       loadDigest(); if (dgRows.length) renderDigest();
       if (window.Keep) Keep.home();   // v1.76 챙길 약속·재고판
       if (window.Phone) Phone.load();   // v2.2 부재중 전화
