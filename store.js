@@ -237,6 +237,22 @@
     const y = /야상/.test(s), c = /당착|당일\s*(?:도착|하차|착)|바로\s*하차/.test(s);
     return y && !c ? "야상" : c && !y ? "당착" : "";
   }
+  // v3.15 쉬는 날: 토·일 + 공휴일(음력은 폰의 달력 계산) + 대체공휴일. 임시공휴일·선거일은 모름
+  const SUN_OFF = { "01-01": 0, "03-01": 1, "05-01": 1, "05-05": 1, "06-06": 0, "07-17": 1, "08-15": 1, "10-03": 1, "10-09": 1, "12-25": 1 };   // 1 = 토·일과 겹치면 대체공휴일
+  let lunFmt; const offMemo = new Map();
+  function lunar(s) { try { lunFmt = lunFmt || new Intl.DateTimeFormat("en-u-ca-dangi", { month: "numeric", day: "numeric", timeZone: "UTC" }); const m = /(\d+)\/(\d+)/.exec(lunFmt.format(dateObj(s))); return m ? `${+m[1]}/${+m[2]}` : ""; } catch (e) { return ""; } }
+  /** 공휴일이면 0(대체 없음)·1(토·일이면 대체)·2(일요일이면 대체), 아니면 null */
+  function holiday(s) {
+    const a = SUN_OFF[s.slice(5)], l = lunar(s);
+    if (["1/1", "1/2", "8/14", "8/15", "8/16"].includes(l) || lunar(addDays(s, 1)) === "1/1") return 2;
+    return l === "4/8" ? 1 : a === undefined ? null : a;
+  }
+  function isOff(s) {
+    if (!dateObj(s)) return false; if (/[토일]/.test(dowOf(s))) return true; if (offMemo.has(s)) return offMemo.get(s);
+    let v = holiday(s) !== null;
+    for (let x = addDays(s, -1), i = 0; !v && i < 9; i++, x = addDays(x, -1)) { const w = dowOf(x), h = holiday(x); if (h === null && !/[토일]/.test(w)) break; if (h && (w === "일" || (h === 1 && w === "토"))) v = true; }
+    offMemo.set(s, v); return v;
+  }
   /** 배차 묶음 키: 상차일·공장·야상/당착. force = 시각·말이 없을 때 준이 고른 "야상"|"당착" */
   function loadKey(t, force) {
     const d = t.details || {};
@@ -252,9 +268,9 @@
     const hasDate = !!d.arrive && /(\d{1,2})\s*\/\s*(\d{1,2})|\d{1,2}\s*월\s*\d{1,2}\s*일/.test(String(d.arrive));
     let day = base, arr = base;
     if (night) { if (how === "time" || hasDate) day = addDays(base, -1); else arr = addDays(base, 1); }
-    // v1.54 월요일 아침 도착인데 업무(출고) 날짜가 금·토면 그날 상차(사이가 주말뿐일 때만)
-    if (night && hasDate && t.date && t.date < day && t.date >= addDays(arr, -3)) {
-      let gap = true; for (let x = addDays(t.date, 1); x < arr; x = addDays(x, 1)) if (!/[토일]/.test(dowOf(x))) gap = false;
+    // v1.54 월요일 아침 도착인데 업무(출고) 날짜가 금·토면 그날 상차. v3.15 사이가 모두 쉬는 날(공휴일 낀 연휴 포함)이면 7일까지
+    if (night && hasDate && t.date && t.date < day && t.date >= addDays(arr, -7)) {
+      let gap = true; for (let x = addDays(t.date, 1); x < arr; x = addDays(x, 1)) if (!isOff(x)) gap = false;
       if (gap) day = t.date;
     }
     return { day, factory: String(d.factory || "").trim(), night, mode, how, arr, a };
@@ -603,8 +619,8 @@
     const withCar = group.filter(t => listOf(t).length).sort((a, b) => (loadKey(a).arr || "").localeCompare(loadKey(b).arr || "") || mins(a) - mins(b)).flatMap(t => listOf(t).map(car => ({ t, car })));
     const left = leftN === undefined ? group.filter(t => !listOf(t).length).length : leftN;
     // v1.89 의뢰한 상차시간은 입차 시각이 아님 → 근거가 없으면 (확인 필요), 후보는 창의 버튼으로(ipcha.js)
-    // 라벨: 차량 글 날짜(≒상차일) 다음 날 도착 = 야상, 그보다 뒤 = 요일도착(주말 등), 글 날짜 모르면 업무 기준
-    const labels = withCar.map(({ t, car: c }) => { const k = loadKey(t); const gap = c && c.date && k.arr ? Math.round((dateObj(k.arr) - dateObj(c.date)) / 86400000) : null;
+    // 라벨: 차량 글 날짜(≒상차일) 다음 날 도착 = 야상, 그보다 뒤 = 요일도착(주말 등), 글 날짜 모르면 상차일(loadKey) 기준(v3.15)
+    const labels = withCar.map(({ t, car: c }) => { const k = loadKey(t), from = (c && c.date) || k.day; const gap = from && k.arr ? Math.round((dateObj(k.arr) - dateObj(from)) / 86400000) : null;
       if (c && c.dowMark) return `${dowOf(k.arr)}도착`;   // "일착·월착" 이라고 온 차 = 준도 [일도착]
       return gap !== null ? (gap >= 2 ? `${dowOf(k.arr)}도착` : k.night ? "야상" : `${dowOf(k.arr)}도착`) : k.night ? "야상" : `${dowOf(k.arr)}도착`; });
     const cnt = {}; labels.forEach(l => { cnt[l] = (cnt[l] || 0) + 1; });
@@ -1077,6 +1093,8 @@
     return [...new Set(String(dest || "").split(/\s+\/\s+/).map(x => one(x.trim())).filter(Boolean))].join("·") || NEED;
   }
   /** 업무들 → { text, need }. kind "han" = 상차일·공장별 묶음, 그 밖 = 제품 + 차량정보. 넣을 업무는 부르는 쪽이 고름 */
+  /** v3.15 완료 글에 적는 날 = 상차일. 업무 날짜가 계산보다 앞이면 업무 날짜(도착 날짜로 등록된 건만 그 전날) */
+  function finDay(t) { const k = loadKey(t); return t.date && k.day && t.date < k.day ? t.date : k.day || t.date || ""; }
   function finText(ts, kind, org) {
     const need = new Set(), chk = (v, n) => { if (v.includes(NEED)) need.add(n); return v; };
     if (!ts.length) return { text: "", need: [] };
@@ -1085,7 +1103,7 @@
       const g = new Map(), order = (org || []).map(o => o.rawName);
       ts.forEach(t => { const f = loadKey(t).factory; if (!f) need.add("출고 공장"); g.set(f, [...(g.get(f) || []), t]); });
       const at = f => { const i = order.indexOf(f); return i >= 0 ? i : f ? 98 : 99; };
-      const out = [`* ${md(loadKey(ts[0]).day) || NEED} 출고 완료 ${ts.length}건`];
+      const out = [`* ${md(finDay(ts[0])) || NEED} 출고 완료 ${ts.length}건`];
       [...g.keys()].sort((a, b) => at(a) - at(b)).forEach(f => { out.push("", `● ${f || "공장 " + NEED} 출고 ${g.get(f).length}건 완료`); g.get(f).forEach((t, i) => out.push(`${i + 1}) ${row(t)}`)); });
       return { text: out.join("\n"), need: [...need] };
     }
@@ -1120,7 +1138,7 @@
     if (x.head_by) return String(x.head || "");
     return String(x.head || "") || autoHead(x.category, x.tag, text);
   }
-  window.BiseoMsg = { missDone, setFacts, prodKey, noteLoadTime, isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, noCar, noCarDay, noCarWhy, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, dayFits, dongClash, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser, useSet, useMiss, contentSync, realSent, areaText, loadTimeFor };
+  window.BiseoMsg = { missDone, isOff, finDay, setFacts, prodKey, noteLoadTime, isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, noCar, noCarDay, noCarWhy, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, dayFits, dongClash, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser, useSet, useMiss, contentSync, realSent, areaText, loadTimeFor };
   // v1.35 출고 확인 칸(모양 검사). v1.56 'o' 출고확인문자 · '1' 배차문자 · 'f' 공장출고문자 · '2' 배차확인(이 대수로 끝)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;

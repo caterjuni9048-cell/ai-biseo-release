@@ -252,7 +252,7 @@ const Talk = (() => {
     const w = W; W = null; if (!w) return; w.over = true; clearTimeout(w.warmEnd); clearTimeout(w.keep);
     if (w.ws) { w.ws.onclose = w.ws.onmessage = null; try { w.ws.close(); } catch (e) {} }
   }
-  async function load(s, body) { s.cfg = await Store.talk("talk-start", { ...body, edit: 1 }); s.cfgAt = Date.now(); if (s.over) return; s.id = s.cfg.talk_id; takeItems(s, s.cfg.items); takeNews(s, s.cfg.news, true); await dial(s, null); }
+  async function load(s, body) { s.cfg = await Store.talk("talk-start", { ...body, edit: 1, keep: 1 }); s.cfgAt = Date.now(); if (s.over) return; s.id = s.cfg.talk_id; takeItems(s, s.cfg.items); takeNews(s, s.cfg.news, true); await dial(s, null); }
   async function warm() {
     const now = Date.now(); warmLog = warmLog.filter(t => now - t < 3600000);
     if (W || now < warmBlock || (S && now - (S.t1 || 0) < 10000) || warmLog.length >= WARM_HOUR || !canWarm()) return;
@@ -279,7 +279,7 @@ const Talk = (() => {
       while (!s.over && s.handle && s.tries < MAX_TRY) {
         s.tries++;
         try {
-          if (fresh) { s.cfg = await Store.talk("talk-start", { talk_id: s.id, resume: true, edit: 1 }); takeItems(s, s.cfg.items); }
+          if (fresh) { s.cfg = await Store.talk("talk-start", { talk_id: s.id, resume: true, edit: 1, keep: 1 }); takeItems(s, s.cfg.items); }
           await dial(s, s.handle); s.redialing = false; paint(); return;
         } catch (e) { if (e.code === "quota" || e.quota) { s.redialing = false; end("quota"); return; } fresh = true; await sleep(700); }
       }
@@ -329,6 +329,18 @@ const Talk = (() => {
 
   // ---------- 도구 ----------
   function reply(s, call, response) { if (s.over || s.dead.has(call.id)) return false; return send(s, { toolResponse: { functionResponses: [{ id: call.id, name: call.name, scheduling: "WHEN_IDLE", response }] } }); }
+  // v3.15 기억할 규칙: 준이 이 통화에서 실제로 "앞으로·항상·기억" 같은 말을 했을 때만 저장(받아쓰기가 늦으면 잠깐 기다림). 저장이 끝나야 "저장됨"
+  const KEEP_SAID = /기억|앞으로|항상|언제나|다음부터|이제부터|무조건|(^|\s)늘\s/;
+  async function toolKeep(s, call, a) {
+    const text = String(a.text || "").trim(), heardIt = () => s.lines.filter(l => l.who === "me").slice(-8).some(l => KEEP_SAID.test(l.text + " "));
+    for (let i = 0; i < 10 && !heardIt(); i++) await sleep(150);
+    if (!heardIt()) return reply(s, call, { status: "거절", why: "준이 앞으로 지키라고 한 말이 없습니다. 규칙으로 기억할지 먼저 물어보세요" });
+    s.busy = "규칙 저장 중"; paint();
+    const r = await Store.talk("talk-keep", { op: "add", text, from: a.from || "", to: a.to || "" });
+    if (!r || !r.rule) return reply(s, call, { status: "실패", why: "저장하지 못했습니다" });
+    s.saved.push("기억한 규칙: " + r.rule.t); if (window.onKeepRules) window.onKeepRules(r.list);
+    return reply(s, call, { status: "저장됨", rule: r.rule.t });
+  }
   async function onTool(s, call) {
     s.last = Date.now(); const a = call.args || {};
     try {
@@ -339,6 +351,7 @@ const Talk = (() => {
       if (call.name === "confirm_card") return await toolConfirm(s, call, a);
       if (call.name === "work_now") { s.busy = "새 자료 읽는 중"; paint(); const r = await Store.talk("talk-now", {}); takeItems(s, r.items); takeNews(s, r.news, true); return reply(s, call, { status: "새 자료", data: r.text }); }
       if (call.name === "look_up") { s.busy = "지난 기록 찾는 중"; paint(); const r = await Store.talk("talk-find", { text: String(a.text || "").slice(0, 200) }); return reply(s, call, { status: "찾음", data: r.text }); }   // v1.76
+      if (call.name === "keep_rule") return await toolKeep(s, call, a);   // v3.15
       if (call.name === "end_call") { reply(s, call, { status: "끊는 중" }); const t0 = Date.now(); await sleep(600); while (!s.over && (playing(s) || s.aiTurn) && Date.now() - t0 < 8000) await sleep(150); if (S === s && !s.over) end("bye"); return; }
       reply(s, call, { status: "거절", why: "없는 도구" });
     } catch (e) { reply(s, call, { status: "실패", why: String((e && e.message) || "오류").slice(0, 120) }); }
