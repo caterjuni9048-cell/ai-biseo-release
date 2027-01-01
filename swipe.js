@@ -10,7 +10,7 @@
     ["#contacts-box", e => two(e, ".tl-nav button")],
     ["#work-main", e => two(e, "#cal-prev, #cal-next")],
     ["#ai-sub-summary", e => two(e, ".cal-header button")],
-    ["#archive-grouped-list", e => two(e, '[onclick^="moveSentDay"]')],
+    ["#archive-grouped-list", e => two(e, '[onclick^="moveSentDay"]') || two(e, ".ops-nav button")],
   ];
   const sideways = (n, top) => { for (; n && n !== top; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; return false; };   // 이미 옆으로 밀어 보는 줄
   let s = null;

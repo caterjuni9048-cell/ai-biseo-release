@@ -1694,6 +1694,7 @@
 
         <div class="filter-row" id="archive-chips">
           <button class="chip-btn active" data-arch="all" onclick="setArchiveFilter('all')">전체</button>
+          <button class="chip-btn" data-arch="조작" onclick="Ops.reset();setArchiveFilter('조작')">🕘 조작</button>
           <button class="chip-btn" data-arch="문자" onclick="setArchiveFilter('문자')">💬 문자</button>
           <button class="chip-btn" data-arch="카톡" onclick="setArchiveFilter('카톡')">💛 카톡</button>
           <button class="chip-btn" data-arch="통화" onclick="setArchiveFilter('통화')">📞 통화</button>
@@ -2288,6 +2289,7 @@
   <script src="ipcha.js"></script>
   <script src="picker.js"></script>
   <script src="swipe.js"></script>
+  <script src="ops.js"></script>
   <script src="intake.js"></script>
   <script>
     // 가상 예시 데이터
@@ -5241,6 +5243,9 @@
       document.getElementById("sent-sub").style.display = sentView ? "flex" : "none";
       if (sentView && sentSub === "ai") { renderArchiveTools(); renderSentSummary(document.getElementById("archive-grouped-list")); return; }
       const q = document.getElementById("archive-search").value.trim().toLowerCase();
+      const opsBox = document.getElementById("archive-grouped-list");
+      if (archiveFilter === "조작" && CLOUD()) { archiveVisible = []; document.getElementById("archive-tools").innerHTML = ""; Ops.show(opsBox, q); return; }   // v3.17 내가 누른 기록
+      Ops.hide(opsBox);
       const combined = [];
 
       archiveLogs.forEach(m => {
