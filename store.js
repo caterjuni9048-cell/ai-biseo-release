@@ -2253,6 +2253,33 @@
       if (error) throw new Error(friendly(error));
       return data || [];
     },
+    // v3.17 보관함 [조작]: 그날(KST) 남은 조작 기록을 읽기만 함(RLS: 본인 것만). 화면은 ops.js
+    async opsDay(day) {
+      if (!sb || !user) throw new Error("로그인 필요");
+      const need = r => { if (r.error) throw new Error(friendly(r.error)); return r.data || []; };
+      const from = new Date(day + "T00:00:00+09:00").toISOString(), to = new Date(Date.parse(day + "T00:00:00+09:00") + 86400000).toISOString();
+      const within = (q, col) => q.gte(col, from).lt(col, to).order(col, { ascending: false }).limit(1000);
+      const [audit, follows, missed, ht, hm, hp] = (await Promise.all([
+        within(sb.from("audit_log").select("action,target,before,after,created_at").in("action", Object.keys(Ops.ACT)), "created_at"),
+        within(sb.from("followups").select("who,what,closed_at").eq("closed_how", "me"), "closed_at"),
+        within(sb.from("missed_calls").select("name,num,done_at"), "done_at"),
+        within(sb.from("tasks").select("vendor,content,hidden_at"), "hidden_at"),
+        within(sb.from("raw_messages").select("sender,room,body,hidden_at"), "hidden_at"),
+        within(sb.from("proposals").select("vendor,summary,hidden_at"), "hidden_at")
+      ])).map(need);
+      const ids = new Set(), msgIds = [];
+      audit.forEach(a => { if (/^문자/.test(a.action) && !a.action.includes("옛 표시")) msgIds.push(a.target); else ids.add(a.target); ((a.after && a.after.tasks) || []).forEach(x => ids.add(x)); ((a.after && a.after.ids) || []).forEach(x => ids.add(x)); });
+      const uuid = l => [...l].filter(x => /^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(x));
+      const by = async (table, cols, list) => { let out = []; for (let i = 0; i < list.length; i += 60) out = out.concat(need(await sb.from(table).select(cols).in("id", list.slice(i, i + 60)))); return out; };
+      const names = {}, msgs = {}, all = uuid(ids);
+      const [ts, ps, pi, ms] = await Promise.all([by("tasks", "id,vendor,content", all), by("proposals", "id,vendor,summary", all), by("prod_items", "id,party,product", all), by("task_msgs", "id,to_name,body", uuid(msgIds))]);
+      ts.forEach(x => { names[x.id] = { who: x.vendor, text: x.content }; });
+      ps.forEach(x => { names[x.id] = { who: x.vendor, text: x.summary }; });
+      pi.forEach(x => { names[x.id] = { who: x.party, text: x.product }; });
+      ms.forEach(x => { msgs[x.id] = { who: x.to_name, text: x.body }; });
+      const hidden = [...ht.map(x => ({ at: x.hidden_at, who: x.vendor, text: x.content })), ...hm.map(x => ({ at: x.hidden_at, who: x.room || x.sender, text: x.body })), ...hp.map(x => ({ at: x.hidden_at, who: x.vendor, text: x.summary }))];
+      return { audit, names, msgs, follows, missed, hidden };
+    },
     // v2.2 부재중 전화: 읽기는 본인 것만(RLS), 완료는 함수로
     async missedCalls(days) {
       if (!sb || !user) throw new Error("로그인 필요");
