@@ -2391,6 +2391,18 @@
       if (!user || !navigator.onLine) throw new Error("오프라인");
       const { data, error } = await sb.rpc("slip_task_states", { p_tasks: ids }); if (error) throw error; return data || [];
     },
+    async bucketGet(key) {   // v3.8 통 사진(제품+뚜껑색마다 한 번 저장)
+      if (!user || !navigator.onLine) throw new Error("오프라인");
+      const { data, error } = await sb.from("bucket_photos").select("bucket,label,pos,mark,title").eq("owner_id", user.id).eq("key", key).maybeSingle(); if (error) throw error; return data;
+    },
+    async bucketList() {   // 설정 > 통 사진: 저장해 둔 제품
+      if (!user || !navigator.onLine) throw new Error("오프라인");
+      const { data, error } = await sb.from("bucket_photos").select("key,title").eq("owner_id", user.id).neq("key", "_shelf").order("updated_at", { ascending: false }).limit(100); if (error) throw error; return data || [];
+    },
+    async bucketPut(key, patch) {
+      if (!user || !navigator.onLine) throw new Error("오프라인");
+      const { error } = await sb.from("bucket_photos").upsert(Object.assign({ owner_id: user.id, key, updated_at: new Date().toISOString() }, patch)); if (error) throw error;
+    },
     async markAppSeen() {   // v1.35 앱이 보임 = 새 업무 본 것(놓친 업무 전화 안 울림). 실패는 조용히
       if (!user || !navigator.onLine) return false;
       try { const { error } = await sb.rpc("mark_app_seen"); return !error; } catch (e) { return false; }
