@@ -57,24 +57,40 @@ const BiseoBucket = (() => {
     return a;
   }
   /** 선반 사진에서 누른 자리에 빨간 동그라미와 제품명(준 예시 모양) */
-  async function markUp(src, mark) {
+  async function markUp(src, marks) {
     await fontReady();
     const img = await load(src), W = img.naturalWidth, H = img.naturalHeight, c = canvas(W, H), g = c.getContext("2d"); g.drawImage(img, 0, 0);
-    if (mark) {
+    (marks || []).forEach(mark => {
       const r = W * .095, x = mark.x * W, y = mark.y * H, t = String(mark.t || "").trim();
       g.strokeStyle = "#E11D24"; g.lineWidth = W * .01; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
-      if (t) {
-        let s = Math.round(W * .085); const set = () => { g.font = `${s}px BucketBlack, sans-serif`; };
-        for (set(); g.measureText(t).width > W - 40 && s > 20; set()) s -= 4;
-        const w = g.measureText(t).width, tx = Math.min(Math.max(x - w / 2, 20), W - 20 - w), ty = y + r + s * 1.1 < H ? y + r + s : y - r - s * .3;
-        g.textBaseline = "alphabetic"; g.lineJoin = "round"; g.lineWidth = s * .16; g.strokeStyle = "#fff"; g.strokeText(t, tx, ty); g.fillStyle = "#E11D24"; g.fillText(t, tx, ty);
-      }
-    }
+      if (!t) return;
+      let s = Math.round(W * .075); const set = () => { g.font = `${s}px BucketBlack, sans-serif`; };
+      for (set(); g.measureText(t).width > W - 40 && s > 20; set()) s -= 4;
+      const w = g.measureText(t).width, tx = Math.min(Math.max(x - w / 2, 20), W - 20 - w), ty = y + r + s * 1.1 < H ? y + r + s : y - r - s * .3;
+      g.textBaseline = "alphabetic"; g.lineJoin = "round"; g.lineWidth = s * .16; g.strokeStyle = "#fff"; g.strokeText(t, tx, ty); g.fillStyle = "#E11D24"; g.fillText(t, tx, ty);
+    });
     return c;
   }
-  const SHELF = "_shelf";   // 마지막에 고른 선반 사진. 다른 제품은 이 사진에서 상자를 누르기만 하면 됨
+  const SHELVES = ["_shelf", "_shelf2", "_shelf3", "_shelf4", "_shelf5", "_shelf6"];   // 저장한 선반 사진들. 제품마다 골라서 상자를 누름
+  const shelfList = () => SHELVES.filter(k => (mem[k] || {}).pos);
+  // 당진 라벨 선반 2곳의 상자 이름과 자리(준 1/1 "각 원표기로 이름을"). 사진 지문으로 어느 선반인지 알아봄
+  const BOXES = [
+    { nm: "선반 라벨지 밖", fp: "1111111011110000111111001111100011111000001110000001001001110000", spots: [["AM", 0.188, 0.135], ["SR", 0.441, 0.122], ["V-쉴드", 0.319, 0.378], ["메디콘", 0.525, 0.375], ["콘쉴드", 0.741, 0.346], ["ARON(아론)", 0.284, 0.571], ["W", 0.473, 0.561], ["SHUV<슈브>", 0.587, 0.538], ["ILK", 0.755, 0.535], ["세이브콘", 0.323, 0.702], ["RHEA(레아)", 0.477, 0.679], ["철근방청제", 0.597, 0.641], ["코트 프라이머<공통>", 0.793, 0.635], ["레비나", 0.365, 0.779], ["구체강화 프라이머", 0.485, 0.833], ["구체강화제", 0.619, 0.827]] },
+    { nm: "선반 라벨지 안", fp: "0111110000011000011011010010110000101101000001010111110011111111", spots: [["FD 프라이머", 0.222, 0.092], ["SP 상도", 0.491, 0.080], ["SP 하도", 0.698, 0.075], ["SP Putty", 0.679, 0.320], ["회색뚜껑 코팅제(코트)", 0.906, 0.310], ["NED·HSD·SI·리파인·세라핀·하이퍼세라", 0.397, 0.608], ["JJCON·HI-DURA·WJ-M30·RS100", 0.679, 0.545], ["GM-100·SAL-100·PS-100", 0.679, 0.635], ["리파인", 0.424, 0.675], ["DH<HAVE>", 0.414, 0.835], ["UHC", 0.732, 0.810]] }];
+  async function fingerprint(src) {
+    let c = await load(src), w = c.naturalWidth, h = c.naturalHeight;
+    while (w > 256 || h > 256) { w = Math.max(8, w >> 1); h = Math.max(8, h >> 1); const n = canvas(w, h); n.getContext("2d").drawImage(c, 0, 0, w, h); c = n; }
+    const g = canvas(w, h).getContext("2d", { willReadFrequently: true }); g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, w, h).data, v = new Array(64).fill(0), cnt = new Array(64).fill(0);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, k = (y * 8 / h | 0) * 8 + (x * 8 / w | 0); v[k] += d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114; cnt[k]++; }
+    const m = v.map((t, i) => t / cnt[i]), avg = m.reduce((a, b) => a + b, 0) / 64; return m.map(t => t > avg ? "1" : "0").join("");
+  }
+  async function spotsFor(src) {
+    const f = await fingerprint(src), far = a => [...a].reduce((n, ch, i) => n + (ch !== f[i]), 0), hit = BOXES.find(b => far(b.fp) <= 8);
+    return hit || null;
+  }
   const nameOf = it => it.raw.replace(/\s*\d+(\.\d+)?\s*(말|포).*$/, "").trim() || it.raw;
-  const markOf = p => { try { const m = JSON.parse(p.mark || "null"); return m && m.x >= 0 ? m : null; } catch (e) { return null; } };
+  const MARK_MAX = 3;   // 한 번에 2~3개까지(준 1/1)
+  const marksOf = p => { try { const m = JSON.parse(p.mark || "null"); return Array.isArray(m) ? m.filter(x => x && x.x >= 0) : []; } catch (e) { return []; } };
   function show(c) {
     const el = $("msg-bucket"), ids = c && c.lk === "f" && Store.enabled && Store.user ? (c.lt || []) : [], list = itemsOf(ids), sig = list.map(i => i.id + i.raw).join();
     if (!list.length) { drop(); return; }
@@ -97,8 +113,8 @@ const BiseoBucket = (() => {
     ta.rows = 3; ta.value = saved(it) ?? (it.title || lineOf(it)); ta.setAttribute("aria-label", "사진에 쓸 문구"); out.alt = "완성 사진"; out.style.display = "none";
     const pics2 = mk("div", "bk-pics"), h = t => mk("div", "bk-no", t);
     body.append(h("보낼 사진 1 · 통 + 라벨 합친 사진"), pics, mk("div", "muted", "사진에 쓸 문구 (줄마다 한 줄)"), ta, out, h("보낼 사진 2 · 라벨지가 있는 위치 사진"), pics2, note, acts);
-    let file = null, posFile = null, posData = "", n = 0, timer = 0;
-    const files = () => posFile ? [file, posFile] : [file];   // 위치 사진은 합치지 않고 두 번째 장으로 같이 보냄
+    let file = null, posFiles = [], posData = [], n = 0, timer = 0;
+    const files = () => [file, ...posFiles];   // 위치 사진은 합치지 않고 두 번째 장으로 같이 보냄
     const slot = (field, title) => {
       const l = mk("label", "bk-pick"), img = mk("img"), cap = mk("span"), inp = mk("input"); inp.type = "file";  inp.accept = "image/*"; inp.hidden = true; l.dataset.f = field;
       const paint = () => { const v = (mem[it.key] || {})[field]; img.style.display = v ? "" : "none"; if (v) img.src = v; cap.textContent = v ? title + " · 바꾸기" : "＋ " + title + " 고르기"; };
@@ -114,30 +130,54 @@ const BiseoBucket = (() => {
     const paintA = slot("bucket", "통 사진"), paintB = slot("label", "라벨 사진");
     // 라벨지 위치 사진: 누르면 표시. 이 제품 사진이 없으면 마지막 선반 사진을 보여 주되, 눌러서 표시하기 전에는 안 보냄(다른 제품 자리가 나가지 않게)
     const shelf = mk("img", "bk-shelf"), hint = mk("div", "muted"), name = mk("input"), tools = mk("div", "bk-acts"), pick = mk("label", "btn btn-sm"), pickText = mk("span"), pin = mk("input"), unmark = mk("button", "btn btn-sm", "표시 지우기");
-    shelf.alt = "라벨지 위치 사진"; name.type = "text"; name.maxLength = 30; name.setAttribute("aria-label", "표시할 이름"); pin.type = "file"; pin.accept = "image/*"; pin.hidden = true; unmark.type = "button"; pick.dataset.f = "pos";
-    pick.append(pickText, pin); tools.append(pick, unmark); pics2.append(hint, shelf, name, tools);
-    const source = () => { const p = mem[it.key] || {}; return { own: !!p.pos, src: p.pos || (mem[SHELF] || {}).pos || "", mark: markOf(p) }; };
+    shelf.alt = "라벨지 위치 사진"; name.type = "text"; name.maxLength = 30; name.placeholder = "직접 누를 때 쓸 이름 (비우면 제품 이름)"; name.setAttribute("aria-label", "표시할 이름"); pin.type = "file"; pin.accept = "image/*"; pin.hidden = true; unmark.type = "button"; pick.dataset.f = "pos";
+    pick.append(pickText, pin); tools.append(pick, unmark); const thumbs = mk("div", "bk-thumbs"), addL = mk("label", "btn btn-sm", "＋ 선반 추가"), addIn = mk("input"); addIn.type = "file"; addIn.accept = "image/*"; addIn.hidden = true; addL.dataset.f = "shelf"; addL.append(addIn); tools.append(addL);
+    const chips = mk("div", "bk-chips");
+    pics2.append(thumbs, hint, shelf, chips, name, tools);
+    // 표시 = [{s: 선반, x, y, t}]. 표시가 있는 선반 사진만 보냄(안·밖에 나뉘면 2장)
+    const marks = () => marksOf(mem[it.key] || {}).filter(m => (mem[m.s] || {}).pos);
+    let view = "";
+    const viewKey = () => view && (mem[view] || {}).pos ? view : (marks()[0] || {}).s || shelfList()[0] || "";
+    const marked = () => shelfList().map(k => ({ src: mem[k].pos, list: marks().filter(m => m.s === k) })).filter(g => g.list.length);
     const put = async (key, patch) => { mem[key] = { ...mem[key], ...patch }; try { await Store.bucketPut(key, patch); } catch (e) { showToast("저장하지 못했습니다. 이번에만 씁니다"); } };
+    const saveMarks = async list => { const saving = put(it.key, { mark: list.length ? JSON.stringify(list) : null }); paintC(); draw(); await saving; };
+    const addMark = async m => { const list = marks(); if (list.length >= MARK_MAX) { showToast(`표시는 ${MARK_MAX}개까지입니다. 하나를 지워 주세요`); return; } await saveMarks([...list, m]); };
     let shelfN = 0;
     async function paintC() {
-      const my = ++shelfN, v = source(); name.value = v.mark ? v.mark.t : nameOf(it);
-      shelf.style.display = v.src ? "" : "none"; name.style.display = v.src ? "" : "none"; unmark.style.display = v.mark ? "" : "none";
-      pickText.textContent = v.src ? "선반 사진 바꾸기" : "＋ 선반 사진 고르기";
-      hint.textContent = !v.src ? "라벨지가 있는 선반 사진을 고르세요" : v.mark ? "다른 상자를 누르면 표시가 옮겨집니다" : v.own ? "라벨 상자를 누르면 표시합니다. 이미 표시한 사진이면 그대로 보냅니다" : "라벨 상자를 눌러야 이 사진을 보냅니다";
-      if (!v.src) return;
-      try { const out2 = v.mark ? (await markUp(v.src, v.mark)).toDataURL("image/jpeg", .9) : v.src; if (my === shelfN) shelf.src = out2; } catch (e) { if (my === shelfN) shelf.src = v.src; }
+      const my = ++shelfN, k = viewKey(), src = k ? mem[k].pos : "", list = marks(), here = list.filter(m => m.s === k);
+      shelf.style.display = src ? "" : "none"; name.style.display = src ? "" : "none"; unmark.style.display = list.length ? "" : "none";
+      pickText.textContent = src ? "이 선반 사진 바꾸기" : "＋ 선반 사진 고르기";
+      addL.style.display = shelfList().length && shelfList().length < SHELVES.length ? "" : "none";
+      hint.textContent = !src ? "라벨지가 있는 선반 사진을 고르세요" : list.length ? `표시 ${list.length}개: ${list.map(m => m.t).join(", ")}` : "상자 이름을 누르거나 사진에서 상자를 눌러 표시하세요";
+      thumbs.textContent = ""; chips.textContent = ""; chips.style.display = "none";
+      if (!src) return;
+      const info = await Promise.all(shelfList().map(k2 => spotsFor(mem[k2].pos).catch(() => null)));
+      if (my !== shelfN) return;
+      thumbs.textContent = ""; thumbs.style.display = shelfList().length > 1 ? "" : "none";
+      shelfList().forEach((k2, i) => { const b = mk("button", "bk-th"), im = mk("img"); b.type = "button"; im.src = mem[k2].pos; b.append(im, mk("span", "", info[i] ? info[i].nm : "선반 " + (i + 1))); b.setAttribute("aria-pressed", String(k2 === k)); b.onclick = () => { view = k2; paintC(); }; thumbs.append(b); });
+      const hit = info[shelfList().indexOf(k)];
+      if (hit) { chips.style.display = ""; hit.spots.forEach(([t, x, y]) => {
+        const b = mk("button", "btn btn-sm", t), on = here.some(m => m.t === t); b.type = "button"; b.setAttribute("aria-pressed", String(on));
+        b.onclick = () => on ? saveMarks(marks().filter(m => !(m.s === k && m.t === t))) : addMark({ s: k, x, y, t }); chips.append(b); }); }
+      try { const out2 = here.length ? (await markUp(src, here)).toDataURL("image/jpeg", .9) : src; if (my === shelfN) shelf.src = out2; } catch (e) { if (my === shelfN) shelf.src = src; }
     }
+    // 사진에서 누름: 있던 동그라미를 누르면 지우고, 빈 곳을 누르면 더함(이름 칸이 비면 제품 이름)
     shelf.onclick = async e => {
-      const v = source(); if (!v.src) return; const r = shelf.getBoundingClientRect(), mark = JSON.stringify({ x: +((e.clientX - r.left) / r.width).toFixed(4), y: +((e.clientY - r.top) / r.height).toFixed(4), t: name.value.trim() });
-      const saving = put(it.key, v.own ? { mark } : { pos: v.src, mark }); paintC(); draw(); await saving;
+      const k = viewKey(); if (!k) return; view = k; const r = shelf.getBoundingClientRect(), x = +((e.clientX - r.left) / r.width).toFixed(3), y = +((e.clientY - r.top) / r.height).toFixed(3);
+      const list = marks(), near = list.find(m => m.s === k && Math.hypot((m.x - x) * r.width, (m.y - y) * r.height) < r.width * .095);
+      if (near) await saveMarks(list.filter(m => m !== near && !(m.s === near.s && m.x === near.x && m.y === near.y))); else await addMark({ s: k, x, y, t: name.value.trim() || nameOf(it) });
+      name.value = "";
     };
-    name.onchange = async () => { const m = markOf(mem[it.key] || {}); if (!m) return; const saving = put(it.key, { mark: JSON.stringify({ ...m, t: name.value.trim() }) }); paintC(); draw(); await saving; };
-    unmark.onclick = async () => { const saving = put(it.key, { mark: null }); paintC(); draw(); await saving; };
-    pin.onchange = async () => {
-      const f = pin.files[0]; pin.value = ""; if (!f) return;
-      try { const v = await shrink(f, 1250), a = put(it.key, { pos: v, mark: null }), b = put(SHELF, { pos: v }); paintC(); draw(); await a; await b; }
-      catch (e) { showToast("사진을 열지 못했습니다"); }
+    unmark.onclick = () => saveMarks([]);
+    // add = 새 선반으로 더함, 아니면 지금 보는 선반 사진을 바꿈(그 선반에 한 이 제품 표시는 지움)
+    const pickShelf = (input, add) => async () => {
+      const f = input.files[0]; input.value = ""; if (!f) return;
+      try {
+        const v = await shrink(f, 1250), key = (!add && viewKey()) || SHELVES.find(k => !(mem[k] || {}).pos) || SHELVES[0];
+        const left = marks().filter(m => m.s !== key); view = key; const a = put(key, { pos: v }); await saveMarks(left); await a;
+      } catch (e) { showToast("사진을 열지 못했습니다"); }
     };
+    pin.onchange = pickShelf(pin, false); addIn.onchange = pickShelf(addIn, true);
     const btn = (text, fn, primary) => { const b = mk("button", "btn btn-sm" + (primary ? " btn-primary" : ""), text); b.type = "button"; b.disabled = true; b.onclick = fn; acts.append(b); return b; };
     const bShare = btn("카톡으로 보내기", async () => {
       if (!file) return;
@@ -150,24 +190,24 @@ const BiseoBucket = (() => {
         await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]); showToast("그림을 복사했습니다. 카톡에 붙여 넣으세요");
       } catch (e) { showToast("복사하지 못했습니다. [사진 저장]을 써 주세요"); }
     };
-    const bCopy = btn("그림 복사", () => copy(out.src)), bCopy2 = btn("위치 사진 복사", () => copy(posData));
+    const bCopy = btn("그림 복사", () => copy(out.src)), bCopy2 = btn("위치 사진 복사", () => { const i = copyN++ % posData.length; copy(posData[i]); });
+    let copyN = 0;
     const save = () => { if (!file) return; files().forEach(f => { const a = mk("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }); };
     const bSave = btn("사진 저장", save);
     async function draw() {
       const my = ++n, p = mem[it.key] || {}, lines = ta.value.split("\n").map(s => s.trim()).filter(Boolean);
-      file = null; posFile = null; const has = source(); bCopy2.style.display = has.src && (has.own || has.mark) ? "" : "none"; [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = true);
+      file = null; posFiles = []; posData = []; bCopy2.style.display = marked().length ? "" : "none"; [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = true);
       if (!p.bucket || !lines.length) { out.style.display = "none"; note.textContent = p.bucket ? "문구를 적어 주세요" : "통 사진을 고르면 완성 사진이 나옵니다. 한 번 고르면 같은 제품·색은 다시 안 고릅니다"; return; }
       try {
-        const v = source(), pos = v.own || v.mark ? v.src : "", pb = pos ? await new Promise(async ok => (await markUp(pos, v.mark)).toBlob(ok, "image/jpeg", .9)) : null, c = await compose(p.bucket, p.label, lines), blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", .92));
+        shots = await Promise.all(marked().map(async g => (await markUp(g.src, g.list)).toDataURL("image/jpeg", .9))), pbs = await Promise.all(shots.map(async u => (await fetch(u)).blob())), c = await compose(p.bucket, p.label, lines), blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", .92));
         if (my !== n) return;
-        posData = pos ? (await markUp(pos, v.mark)).toDataURL("image/jpeg", .9) : ""; if (my !== n) return;
-        file = new File([blob], fileName(lines[0]), { type: "image/jpeg" }); posFile = pb && new File([pb], fileName(lines[0]).replace(/\.jpg$/, "_라벨지위치.jpg"), { type: "image/jpeg" }); out.src = c.toDataURL("image/jpeg", .92); out.style.display = "";
-        note.textContent = [p.label ? "" : "라벨 사진 없이 만들었습니다. 라벨이 있으면 골라 주세요", pos ? "사진 2장을 함께 보냅니다" : "라벨지 위치 사진이 없어 1장만 보냅니다"].filter(Boolean).join(" · "); [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = false);
+        file = new File([blob], fileName(lines[0]), { type: "image/jpeg" }); posData = shots; posFiles = pbs.map((b, i) => new File([b], fileName(lines[0]).replace(/\.jpg$/, `_라벨지위치${pbs.length > 1 ? i + 1 : ""}.jpg`), { type: "image/jpeg" })); out.src = c.toDataURL("image/jpeg", .92); out.style.display = "";
+        note.textContent = [p.label ? "" : "라벨 사진 없이 만들었습니다. 라벨이 있으면 골라 주세요", posFiles.length ? `사진 ${posFiles.length + 1}장을 함께 보냅니다` : "표시한 선반이 없어 1장만 보냅니다"].filter(Boolean).join(" · "); [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = false);
       } catch (e) { if (my === n) { out.style.display = "none"; note.textContent = "사진을 만들지 못했습니다. 인터넷을 확인하고 다시 열어 주세요"; } }
     }
     ta.oninput = () => { try { localStorage.setItem(textKey(it), ta.value); } catch (e) {} clearTimeout(timer); file = null; [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = true); timer = setTimeout(draw, 400); };
     paintA(); paintB(); paintC(); note.textContent = "저장한 사진을 찾는 중입니다…";
-    if (!mem[SHELF]) { try { const r = await Store.bucketGet(SHELF); mem[SHELF] = { pos: r && r.pos }; } catch (e) {} }
+    await Promise.all(SHELVES.filter(k => !mem[k]).map(async k => { try { const r = await Store.bucketGet(k); mem[k] = { pos: r && r.pos }; } catch (e) {} }));
     if (!mem[it.key]) { try { const r = await Store.bucketGet(it.key); mem[it.key] = { ...(r ? { bucket: r.bucket, label: r.label, pos: r.pos, mark: r.mark } : {}), ...mem[it.key] }; } catch (e) { showToast("저장한 사진을 불러오지 못했습니다"); } }
     if (!alive()) return; paintA(); paintB(); paintC(); draw();
   }
@@ -181,9 +221,9 @@ const BiseoBucket = (() => {
       add.append(inp, go); box.append(mk("div", "card-title", "통 사진"), add, list, x); m.append(box); document.body.append(m);
     }
     const list = $("bk-saved"), my = ++seq; cur = ""; list.textContent = "불러오는 중입니다…"; m.classList.add("open");
-    let rows; try { rows = await Store.bucketList(); } catch (e) { list.textContent = "불러오지 못했습니다. 로그인과 인터넷을 확인해 주세요"; return; }
+    let rows; try { rows = (await Store.bucketList()).filter(r => !r.key.startsWith("_shelf")); } catch (e) { list.textContent = "불러오지 못했습니다. 로그인과 인터넷을 확인해 주세요"; return; }
     list.textContent = rows.length ? "" : "저장한 사진이 아직 없습니다. 위에 제품을 적고 [새로 만들기]를 누르세요";
     rows.forEach(r => { const title = r.title || r.key.replace(/\|$/, "").replace("|", " · "), raw = title.split("\n")[0]; const it = { id: "free", raw, key: r.key, title: r.title || "", color: "" }; list.append(row(it, seq)); });
   }
-  return { openSaved, show, drop, compose, itemsOf, fileName };
+  return { fingerprint, spotsFor, openSaved, show, drop, compose, itemsOf, fileName };
 })();
