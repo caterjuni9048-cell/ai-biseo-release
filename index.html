@@ -6256,7 +6256,7 @@
       flushPara();
       return out;
     }
-    async function cloudChatSend(text) {
+    async function cloudChatSend(text, extra) {   // extra(v3.9): 통화에서 집은 업무·직전 말
       if (chatBusy) return;
       if (!navigator.onLine) { showToast("인터넷 연결이 필요합니다"); return; }
       const input = document.getElementById("chat-input");
@@ -6264,7 +6264,7 @@
       document.getElementById("chat-send-btn").disabled = true;
       renderCloudChat();
       let body = null;
-      try { body = await Store.chat(text); }
+      try { body = await Store.chat(text, extra); }
       catch (e) { showToast((e && e.message) || "AI 응답 실패 — 다시 시도해 주세요"); if (!input.value && !/^(🎤|📞) /.test(String(text))) input.value = text; }
       finally {
         chatBusy = false; chatPendingText = null;

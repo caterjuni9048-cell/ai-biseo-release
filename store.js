@@ -2013,7 +2013,7 @@
     },
     // ---- v1.4 AI 대화 ----
     // 질문 → 서버가 AI에 묻고 대화·확인 카드를 저장 (화면은 다시 불러오기로 그림)
-    async chat(text) {
+    async chat(text, extra) {
       if (!needOnline()) throw new Error("오프라인");
       const { data } = await sb.auth.getSession();
       const token = data && data.session && data.session.access_token;
@@ -2021,7 +2021,7 @@
       try {
         res = await fetch(CFG.supabaseUrl + "/functions/v1/biseo/chat", {
           method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, apikey: CFG.anonKey },
-          body: JSON.stringify({ text })
+          body: JSON.stringify({ ...(extra || {}), text })
         });
         body = await res.json().catch(() => ({}));
       } finally { scheduleReload(); }
