@@ -1362,6 +1362,12 @@
       });
     });
     // v1.4 AI 대화: 최근 30개 (화면 글자는 escape, 카드 항목도 escape)
+    // v3.14 비서 전화 말풍선 id → 그 전화의 업무(카드에서 건을 누르면 그 업무로)
+    const UID = x => typeof x === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x), uids = a => (Array.isArray(a) ? a : []).filter(UID);
+    out.callRefs = {};
+    (d.day_checks || []).forEach(c => { if (!c || !UID(c.call_chat)) return; const p = c.production || {}, w = c.weather || {};
+      out.callRefs[c.call_chat] = { kind: p.kind || "점검", day: day(c.day), ids: Array.isArray(p.ids) ? p.ids.map(x => UID(x) ? x : "") : [], weather: (Array.isArray(w.warns) ? w.warns : []).map(x => uids((x && x.tasks || []).map(t => t && t.id))), shorts: (Array.isArray(p.shorts) ? p.shorts : []).map(x => uids(x && x.keys)) }; });
+    (d.tasks || []).forEach(t => { if (UID(t.call_chat)) out.callRefs[t.call_chat] = { kind: "업무", day: day(t.task_date), ids: [t.id], weather: [], shorts: [] }; });
     out.chat = (d.chat_messages || []).slice().reverse().map(m => ({
       id: m.id, role: m.role, text: esc(m.content), time: kst(m.created_at).time, date: kst(m.created_at).date,
       status: m.confirm_status || null,
@@ -1536,7 +1542,7 @@
         sb.from("cases").select("*").gte("case_date", since10).order("updated_at", { ascending: false }).limit(200),
         sb.from("chat_messages").select("id,role,content,confirm,confirm_status,ai_provider,ai_fallback,created_at,drafts").is("hidden_at", null).order("created_at", { ascending: false }).limit(30),
         sb.from("stocks").select("*").is("hidden_at", null).order("product").limit(200),   // v1.28 제품 재고
-        sb.from("day_checks").select("id,day,slot,run_state,warn,head,body,weather,production,call_state,made_at").order("made_at", { ascending: false }).limit(15),   // v1.28 출고 점검(v1.28.1 가장 최근 먼저)
+        sb.from("day_checks").select("id,day,slot,run_state,warn,head,body,weather,production,call_state,call_chat,made_at").order("made_at", { ascending: false }).limit(40),   // v1.28 출고 점검(v1.28.1 가장 최근 먼저)
         sb.from("task_msgs").select("id,kind,src,to_name,body,cars,client_key,sent_at").gte("sent_at", since45).order("sent_at", { ascending: false }).limit(500),   // v1.56 보낸 문자 기록
         sb.from("task_msg_links").select("msg_id,task_id,off_at,msg_at").gte("msg_at", since45).order("msg_at", { ascending: false }).limit(1000)
       ]);
