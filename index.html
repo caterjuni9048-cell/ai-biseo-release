@@ -1110,6 +1110,10 @@
     .chk-link { width:100%; margin-bottom:8px; background:#ede9fe; color:#5b21b6; font-weight:800; }
     .mv-task { display:block; width:100%; text-align:left; margin:6px 0; white-space:normal; height:auto; padding:10px 12px; }
     .cc-title { font-weight: 800; font-size: 16px; margin-bottom: 6px; }
+    [data-go] { cursor: pointer; }   /* v3.14 비서 전화 카드의 건 → 그 업무 */
+    div[data-go]::after { content: "업무 보기 ›"; display: block; margin-top: 6px; text-align: right; font-size: 14px; font-weight: 700; color: var(--primary); }
+    div[data-go]:active { opacity: .7; } div[data-go]:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+    .cc-gos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .cc-gos .btn { white-space: normal; text-align: left; height: auto; }
     .cc-sec { font-weight: 800; margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid #d1d5db; }
     .cc-sub { font-weight: 700; margin: 8px 0 4px; color: #2f5d86; }
     .cc-p { margin: 4px 0; color: #6b7280; font-size: 14px; }
@@ -5594,7 +5598,7 @@
             : `<div class="msg-meta">${m.status === "등록" ? "✅ 반영 완료" : m.status === "취소" ? "취소됨 (반영 안 함)" : ""}</div>`;
           card = `<div class="confirm-box">${rows}${st}</div>`;
         }
-        html += `<div class="msg msg-ai" id="cm-${m.id}">${isTalkLog(m.text) ? fmtTalkLog(m) : isCallText(m.text) ? fmtCallText(m.text) + callTalkBtn(m) : fmtAiText(m.text)}${card}${draftsHtml(m)}${m.ai ? `<div class="msg-meta">${m.ai} · ${m.time}</div>` : ""}</div>` + delBtn(m);
+        html += `<div class="msg msg-ai" id="cm-${m.id}">${isTalkLog(m.text) ? fmtTalkLog(m) : isCallText(m.text) ? fmtCallText(m.text, callRefs[m.id], m.date) + callTalkBtn(m) : fmtAiText(m.text)}${card}${draftsHtml(m)}${m.ai ? `<div class="msg-meta">${m.ai} · ${m.time}</div>` : ""}</div>` + delBtn(m);
       });
       if (chatPendingText !== null && !docked) html += `<div class="msg msg-user">${Store.esc(chatPendingText)}</div><div class="msg msg-ai">답을 만드는 중… (보통 5~20초)</div>`;
       box.innerHTML = html;
@@ -6215,7 +6219,41 @@
     function callAbout(id) { const el = document.querySelector(`#cm-${id} .cc-title`); return el ? el.textContent.replace(/^⏰[^—]*—\s*/, "") : ""; }
     function isCallText(t) { return /^⏰[^\n]{0,12}비서 전화 —/.test(String(t || "")); }
     const STEP_LABEL = { 3: ["배차 신청", "배차 확인", "출고 완료"], 5: ["출고확인문자", "배차문자", "공장출고문자", "배차확인", "출고완료"] };   // v1.56 불 5개, 옛 글은 3개
-    function callShipCard(no, line) {
+    // ---- v3.14 카드의 건 → 업무 id(준 지시 1/1). 전화 기록(callRefs)의 업무로 잇고, 출고 점검처럼 id가 없는 줄은 날짜·회사·제품이 맞는 업무가 하나일 때만 이음 ----
+    let callRefs = {};
+    const goAttr = id => id ? ` data-go="${id}" role="button" tabindex="0"` : "";
+    const ccFlat = x => String(x || "").replace(/\s+/g, " ").trim(), ccVen = t => ccFlat(String(t.rawVendor || "").replace(/\([^)]*\)/g, "")), ccProd = t => ccFlat((t.rawDetails || {}).product || t.rawContent);
+    function callGo(kind, ref, line, sec, no, used) {   // line·sec = 이스케이프된 글
+      const ids = (ref && ref.ids) || [], has = x => x && line.includes(Store.esc(x)), take = id => { used.add(id); return id; };
+      if (kind === "완료확인") {   // 전화 줄은 '완료 미체크'와 '단계 미체크'로 나뉘어 번호가 다시 1부터라 글로 맞춤
+        if (ids.length === 1) return ids[0];
+        const late = !/단계 미체크/.test(sec); let best = null, top = 0;
+        ids.forEach(id => { const t = id && !used.has(id) && approvedTasks.find(x => x.id === id); if (!t) return;
+          const main = has(ccProd(t).slice(0, 18)) || has(ccFlat(t.rawContent).slice(0, 18)); if (!main) return;
+          const dt = has(`${+t.date.slice(5, 7)}월 ${+t.date.slice(8, 10)}일`) ? 3 : 0, n = 4 + dt + (has(ccVen(t).slice(0, 14)) ? 2 : 0) + (!!t.done !== late ? 1 : 0); if (n > top) { top = n; best = id; } });
+        return best ? take(best) : "";
+      }
+      if (kind === "미배차" || kind === "놓침" || kind === "지남") return ids[no - 1] || "";
+      const md = (sec.match(/^🚚[^(]*\((\d{1,2})\/(\d{1,2})\)/) || []).slice(1).map(Number); if (md.length !== 2) return "";
+      const on = t => +t.date.slice(5, 7) === md[0] && +t.date.slice(8, 10) === md[1], head = line.replace(/^✓ /, "").split(" · ")[0].trim(), dest = t => ccFlat((t.rawDetails || {}).dest).slice(0, 12);
+      const base = ref && ref.day ? Date.parse(ref.day) : NaN, pool = approvedTasks.filter(t => t.status !== "취소됨" && !used.has(t.id) && ccVen(t) && Math.abs(Date.parse(t.date) - base) <= 8 * 864e5 && (t.rawCategory === "출고" || t.rawCategory === "배차"));
+      const same = pool.filter(t => head === Store.esc(`${ccVen(t)} ${ccProd(t)}`)), at = a => { const d = a.filter(t => dest(t) && has(dest(t))); return d.length ? d : a; };
+      const today = at(same.filter(on)); if (today.length) return take(today[0].id);   // 그날 똑같은 글이 둘이면 먼저 것부터 차례로
+      const edited = pool.filter(t => on(t) && head.startsWith(Store.esc(ccVen(t)) + " ") && dest(t) && has(dest(t)) && ccProd(t).split(",").some(x => { const n = (x.trim().match(/^[^\s(\d]{2,}/) || [])[0]; return n && head.includes(Store.esc(n)); })); if (edited.length === 1) return take(edited[0].id);   // 전화 뒤 제품·수량을 고친 건
+      const moved = at(same); return moved.length === 1 ? take(moved[0].id) : "";   // 전화 뒤 날짜를 옮긴 건
+    }
+    function callGos(ids) {   // 한 줄에 업무가 여럿이면 업무마다 버튼
+      const ts = (ids || []).map(id => approvedTasks.find(t => t.id === id)).filter(Boolean);
+      return ts.length < 2 ? "" : `<div class="cc-gos">${ts.map(t => `<button type="button" class="btn btn-sm" data-go="${t.id}">${Store.esc(`${+t.date.slice(5, 7)}/${+t.date.slice(8, 10)} ${ccVen(t)} ${ccProd(t)}`.slice(0, 50))} ›</button>`).join("")}</div>`;
+    }
+    (() => { const go = e => { const el = e.target.closest && e.target.closest("#chat-box [data-go]"); if (!el || e.target.closest("a")) return; if (e.type === "keydown") { if (e.target !== el || el.tagName === "BUTTON" || (e.key !== "Enter" && e.key !== " ")) return; e.preventDefault(); } goTask(el.dataset.go); };
+      document.addEventListener("click", go); document.addEventListener("keydown", go); })();
+    const callKind = (ref, title) => ref ? ref.kind : /미체크/.test(title) ? "완료확인" : /미배차/.test(title) ? "미배차" : /놓친 새 업무/.test(title) ? "놓침" : /시각이 지났는데/.test(title) ? "지남" : /출고 점검/.test(title) ? "점검" : "";
+    function callShipCard(no, line, kind, go) {
+      const plain = (head, k, v) => `<div class="cc-ship"${goAttr(go)}><div class="cc-head"><span class="cc-no">${no}</span>${telLinks(head)}</div>${v ? `<div class="cc-row"><span class="cc-k">${k}</span><span class="cc-v">${telLinks(v)}</span></div>` : ""}</div>`;
+      if (kind === "완료확인" || kind === "미배차") { const i = line.lastIndexOf(" · "); return i < 0 ? plain(line) : plain(line.slice(0, i), kind === "미배차" ? "🚛 배차" : "⏰ 미체크", line.slice(i + 3).replace(/·/g, ", ")); }
+      if (kind === "놓침") { const x = line.match(/^\[([^\]]+)\]\s*(.+)$/); return x ? plain(x[2], "📥 상태", x[1]) : plain(line); }
+      if (kind === "지남") return plain(line);
       let t = line, dup = "", steps = null;
       const dm = t.match(/\s*⚠\s*(\d+)건 등록됨[^\n]*$/); if (dm) { dup = dm[0].trim(); t = t.slice(0, dm.index); }
       const sm = t.match(/\s*·\s*①([✓–-])②([✓–-])③([✓–-])(?:④([✓–-])⑤([✓–-]))?\s*$/); if (sm) { steps = sm.slice(1).filter(Boolean).map(x => x === "✓"); t = t.slice(0, sm.index); }
@@ -6230,23 +6268,24 @@
         return ["📍", "도착지", x];
       });
       const chips = steps ? `<div class="cc-steps">${steps.map((on, i) => `<span class="cc-step${on ? " on" : ""}">${"①②③④⑤"[i]} ${STEP_LABEL[steps.length][i]} ${on ? "✓" : "–"}</span>`).join("")}</div>` : "";
-      return `<div class="cc-ship${done ? " done" : ""}"><div class="cc-head"><span class="cc-no">${no}</span>${done ? "✅ " : ""}${telLinks(head)}</div>`
+      return `<div class="cc-ship${done ? " done" : ""}"${goAttr(go)}><div class="cc-head"><span class="cc-no">${no}</span>${done ? "✅ " : ""}${telLinks(head)}</div>`
         + rows.map(r => `<div class="cc-row"><span class="cc-k">${r[0]} ${r[1]}</span><span class="cc-v">${telLinks(r[2])}</span></div>`).join("")
         + chips + (dup ? `<div class="cc-dup">${dup}</div>` : "") + `</div>`;
     }
-    function fmtCallText(text) {
+    function fmtCallText(text, ref, date) {
       const lines = String(text || "").split("\n");
-      let out = "", first = true;
+      let out = "", first = true, kind = "", sec = ""; const used = new Set();
       lines.forEach(raw => {
         const l = raw.trim(); if (!l) return;
-        if (first) { first = false; out += `<div class="cc-title">${telLinks(l)}</div>`; return; }
+        if (first) { first = false; kind = callKind(ref, l); sec = l; out += `<div class="cc-title"${kind === "업무" ? goAttr(ref.ids[0]) : ""}>${telLinks(l.replace(/—\s*⏰\s*/, "— "))}</div>`; return; }
         let m = l.match(/^(\d{1,2})\)\s+(.*)$/);
-        if (m) { out += callShipCard(m[1], m[2]); return; }
+        if (m) { out += callShipCard(m[1], m[2], kind, callGo(kind, ref || { ids: [], day: date }, m[2], sec, +m[1], used)); return; }
         m = l.match(/^(날씨|생산|확인 필요|주의|[가-힣]{1,6})\s(\d{1,2})\)\s+(.*)$/);
-        if (m) { out += `<div class="cc-item"><span class="cc-no">${m[1]} ${m[2]}</span>${telLinks(m[3])}</div>`; return; }
-        if (/^(🚚|☔|🏭|📞|📅)/.test(l)) {
-          const sec = /^🏭/.test(l) && !/생산/.test(l) && !/:/.test(l) ? "cc-sub" : "cc-sec";
-          out += `<div class="${sec}">${telLinks(l)}</div>`; return;
+        if (m) { const ids = ref ? (m[1] === "날씨" ? ref.weather : m[1] === "생산" ? ref.shorts : [])[m[2] - 1] || [] : []; out += `<div class="cc-item"${ids.length === 1 ? goAttr(ids[0]) : ""}><span class="cc-no">${m[1]} ${m[2]}</span>${telLinks(m[3])}${callGos(ids)}</div>`; return; }
+        if (/^(🚚|☔|🏭|📞|📅|⏰|🚨)/.test(l)) {
+          if (!/^🏭/.test(l)) sec = l;
+          const cls = /^🏭/.test(l) && !/생산/.test(l) && !/:/.test(l) ? "cc-sub" : "cc-sec";
+          out += `<div class="${cls}">${telLinks(l)}</div>`; return;
         }
         out += `<div class="cc-p">${telLinks(l)}</div>`;
       });
@@ -6905,6 +6944,7 @@
       coPeople = d.coPeople || []; renderCoPeople();   // v1.39
       approvedTasks = d.approvedTasks;
       callPerm = d.callPerm || null;   // v1.27
+      callRefs = d.callRefs || {};   // v3.14
       dayCheck = d.dayCheck || null; stocks = d.stocks || []; dayChecks = d.dayChecks || [];   // v1.28
       missCall = d.missCall || null;   // v1.35
       ttsVoice = d.ttsVoice || "phone"; renderTtsVoice();   // v1.38
