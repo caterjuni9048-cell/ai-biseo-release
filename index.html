@@ -1472,6 +1472,7 @@
             <div class="hm-st"><span class="cloud-pill" id="cloud-pill">예시 모드</span><div class="mini-status"><span class="dot-old" data-src="sms">●문자</span> <span class="dot-old" data-src="kakao">●카톡</span> <span class="dot-old" data-src="call">●통화</span></div></div></div>
           <div style="display:flex; gap:6px; flex-shrink:0;"><span class="sample-tag ds">예시</span><span class="badge badge-type" id="top-ai-badge">Claude</span></div>
         </div>
+        <div class="nc-bar" id="nocar-home" style="display:none;" role="status"></div>
         <section class="hm-hero"><img src="icons/note-art.png" alt="" width="170">
           <b id="hm-hero-t">승인할 업무 <span id="home-pending">0건</span></b><p id="hm-hero-s"></p>
           <button type="button" class="hm-go" id="hm-hero-b" onclick="homeHero()">승인 대기 보기</button>
@@ -1533,6 +1534,7 @@
           <button class="seg-btn" data-period="timeline" onclick="setWorkPeriod('timeline')">🕒 타임라인</button>
           <button class="seg-btn" data-period="contacts" onclick="setWorkPeriod('contacts')">👥 연락 정리</button>
         </div>
+        <div class="nc-bar" id="nocar-work" style="display:none;" role="status"></div>
 
         <!-- v1.14 하루 타임라인: 문자·카톡·통화 시간순 한 줄씩 -->
         <div class="card" id="timeline-box" style="display:none;">
@@ -4438,6 +4440,7 @@
     })();
     const wkDay = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}(${"일월화수목금토"[new Date(d + "T00:00:00Z").getUTCDay()]})`;   // v3.2 하루 화면은 윗줄에 날짜가 있어 "업무 목록"만(v3.3)
     function renderWorkList() {
+      noCarPaint();   // v3.7 미배차 비상등
       renderLate();
       recalcCars();   // v1.30 입차 맞추기
       const titleEl = document.getElementById("work-list-title");
@@ -5482,6 +5485,7 @@
         if (late.length) { document.getElementById("home-late-t").textContent = `⏰ 날짜 지난 안 끝난 업무 ${late.length}건`; document.getElementById("home-late-list").innerHTML = lateHtml(late); }
       }
       homeTop(todays, today);
+      noCarPaint();   // v3.7 미배차 비상등
       loadDigest(); if (dgRows.length) renderDigest();
       if (window.Keep) Keep.home();   // v1.76 챙길 약속·재고판
       if (window.Phone) Phone.load();   // v2.2 부재중 전화
