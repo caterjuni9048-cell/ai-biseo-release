@@ -252,7 +252,16 @@ const Talk = (() => {
     const w = W; W = null; if (!w) return; w.over = true; clearTimeout(w.warmEnd); clearTimeout(w.keep);
     if (w.ws) { w.ws.onclose = w.ws.onmessage = null; try { w.ws.close(); } catch (e) {} }
   }
-  async function load(s, body) { s.cfg = await Store.talk("talk-start", { ...body, edit: 1, keep: 1 }); s.cfgAt = Date.now(); if (s.over) return; s.id = s.cfg.talk_id; takeItems(s, s.cfg.items); takeNews(s, s.cfg.news, true); await dial(s, null); }
+  // v3.19 통화 AI 고르기(설정). 새 AI가 연결되지 않으면 그 통화는 이전 AI로 한 번 더 이음
+  const AI_KEY = "biseo_talk_ai", AI_DEF = "new";
+  const talkAi = () => { let v = ""; try { v = localStorage.getItem(AI_KEY) || ""; } catch (e) {} return v === "new" || v === "old" ? v : AI_DEF; };
+  async function load(s, body) {
+    for (let ai = talkAi(); ; ai = "old") {
+      s.cfg = await Store.talk("talk-start", { ...body, edit: 1, keep: 1, ai }); s.cfgAt = Date.now(); if (s.over) return; s.id = s.cfg.talk_id; takeItems(s, s.cfg.items); takeNews(s, s.cfg.news, true);
+      s.fell = talkAi() === "new" && s.cfg.ai === "old";
+      try { await dial(s, null); return; } catch (e) { if (s.over || ai !== "new" || s.cfg.ai !== "new") throw e; console.warn("talk new ai", e && (e.info || e.message)); }
+    }
+  }
   async function warm() {
     const now = Date.now(); warmLog = warmLog.filter(t => now - t < 3600000);
     if (W || now < warmBlock || (S && now - (S.t1 || 0) < 10000) || warmLog.length >= WARM_HOUR || !canWarm()) return;
@@ -279,7 +288,7 @@ const Talk = (() => {
       while (!s.over && s.handle && s.tries < MAX_TRY) {
         s.tries++;
         try {
-          if (fresh) { s.cfg = await Store.talk("talk-start", { talk_id: s.id, resume: true, edit: 1, keep: 1 }); takeItems(s, s.cfg.items); }
+          if (fresh) { const c = await Store.talk("talk-start", { talk_id: s.id, resume: true, edit: 1, keep: 1, ai: s.cfg.ai || "old" }); if (s.cfg.ai && c.ai !== s.cfg.ai) throw new Error("다른 AI"); s.cfg = c; takeItems(s, s.cfg.items); }
           await dial(s, s.handle); s.redialing = false; paint(); return;
         } catch (e) { if (e.code === "quota" || e.quota) { s.redialing = false; end("quota"); return; } fresh = true; await sleep(700); }
       }
@@ -547,7 +556,7 @@ const Talk = (() => {
       if (!(await micOk())) await Promise.race([mic, bad]);   // v1.63 이미 허용한 기기는 마이크를 기다리지 않고 인사 먼저(첫 소리까지 1초쯤 걸려 그 안에 켜짐)
       await Promise.race([con, bad]); if (s.over) return;
       if (!wsUp(s)) await load(s, {}); if (s.over) return;
-      s.t0 = s.last = Date.now(); say(s, greetOf(s)); lockScreen(s); s.timer = setInterval(() => tick(s), 1000); paint();
+      s.t0 = s.last = Date.now(); say(s, greetOf(s)); if (s.fell) showToast("새 AI가 연결되지 않아 이전 AI로 통화합니다"); lockScreen(s); s.timer = setInterval(() => tick(s), 1000); paint();
       if (Date.now() - s.cfgAt > 15000) { s.dirty = true; s.pullAt = 0; }   // 미리 준비한 자료면 바로 한 번 더 읽어 바뀐 것만 알림
       await mic; try { localStorage.setItem(USED_KEY, String(Date.now())); } catch (e) {}
       if (pre) { await sleep(5000); if (s.over || s.got) return;   // 미리 해 둔 연결이 겉만 살아 있었음 → 새로 연결해서 다시 인사
@@ -593,14 +602,14 @@ const Talk = (() => {
   function writeQ(a) { try { if (a.length) localStorage.setItem(Q_KEY, JSON.stringify(a.slice(-5))); else localStorage.removeItem(Q_KEY); } catch (e) {} }
   function keep(s, fin) {
     if (!s.id || !s.lines.length) return; const now = Date.now();
-    writeQ([...readQ().filter(x => x.id !== s.id), { id: s.id, uid: Store.user && Store.user.id, sec: secOf(s), at: now, live: fin ? 0 : now, lines: logLines(s.lines), saved: s.saved.slice(0, 30), snd: sndNote(s), use: { ...s.use } }]);
+    writeQ([...readQ().filter(x => x.id !== s.id), { id: s.id, uid: Store.user && Store.user.id, sec: secOf(s), at: now, live: fin ? 0 : now, lines: logLines(s.lines), saved: s.saved.slice(0, 30), snd: sndNote(s), ai: (s.cfg && s.cfg.ai) || "old", use: { ...s.use } }]);
   }
   function logLines(ls) { const a = ls.map(l => ({ who: l.who, text: koOnly(l).slice(0, 500) })).filter(l => l.text); return a.length > 200 ? [...a.slice(0, 100), ...a.slice(-100)] : a; }
   let flushing = false;
   async function flushLogs() {
     if (flushing || !(window.Store && Store.user) || !navigator.onLine) return; flushing = true;
     try { for (const x of readQ()) { if (x.uid !== Store.user.id || (x.live && Date.now() - x.live < 90000)) continue;   // 아직 통화 중인 다른 창 것은 둠
-      try { await Store.talk("talk-end", { talk_id: x.id, sec: x.sec, lines: x.lines, saved: x.saved || [], snd: x.snd || "", use: x.use }); writeQ(readQ().filter(y => y.id !== x.id)); Store.reload(); } catch (e) { break; } } }
+      try { await Store.talk("talk-end", { talk_id: x.id, sec: x.sec, lines: x.lines, saved: x.saved || [], snd: x.snd || "", ai: x.ai || "old", use: x.use }); writeQ(readQ().filter(y => y.id !== x.id)); Store.reload(); } catch (e) { break; } } }
     finally { flushing = false; }
   }
 
@@ -674,5 +683,5 @@ const Talk = (() => {
   window.addEventListener("hashchange", () => { if (location.hash !== "#talk") return; if (linkFromPop()) return; takeLinkHash(); if (CLOUD() && cloudReady) start(true); else linkWait = true; });
   function onReady() { flushLogs(); if (linkWait) { linkWait = false; setTimeout(() => start(true), 300); } }
 
-  return { warm, start, hangup, mute, loud, mini, place, attach, docked, fresh, active, onReady, onData, setVol, vol, flushLogs, again() { const l = !!(S && S.link && !S.t0); hide(); start(l); }, toVoice() { hide(); voiceStart(false); }, _t: { numKo, dowSay, answerOf, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
+  return { ai: talkAi, aiChanged: dropWarm, warm, start, hangup, mute, loud, mini, place, attach, docked, fresh, active, onReady, onData, setVol, vol, flushLogs, again() { const l = !!(S && S.link && !S.t0); hide(); start(l); }, toVoice() { hide(); voiceStart(false); }, _t: { numKo, dowSay, answerOf, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
 })();
