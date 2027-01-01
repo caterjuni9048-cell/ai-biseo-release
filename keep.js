@@ -66,7 +66,7 @@
   let goBoard = false;
   function paintTile() {
     const s = $("home-stock-sub"); if (!s) return; const n = board ? board.rows.filter(r => r.short).length : 0;
-    s.textContent = board ? (n ? `부족 ${n}건` : "부족 없음") : boardErr ? "확인 필요" : "확인 중"; s.style.color = n ? "#b91c1c" : "";
+    s.textContent = board ? (n ? `부족 ${n}건` : "부족 없음") : boardErr ? "확인 필요" : "확인 중"; s.style.color = n ? "var(--warn)" : "";
     if (goBoard && (board || boardErr) && $("screen-home").classList.contains("active")) { goBoard = false; $("home-stock").scrollIntoView({ behavior: "smooth", block: "start" }); }
   }
   function openBoard() {

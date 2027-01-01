@@ -26,7 +26,7 @@ function lampView(t) {   // [상태(on|wait|go|off), 작은 글] × 5
   return out;
 }
 function lampHtml(t) {
-  return `<div class="sh-lamps">${lampView(t).map(([st, sub], i) => `<button type="button" class="lamp ${st}" data-lamp="${LAMPS[i][0]}" onclick="lampTap(${idArg(t.id)}, ${i})" aria-label="${LAMPS[i][1]} ${sub}"><i></i><span>${LAMPS[i][1]}<small>${sub}</small></span></button>`).join("")}</div>`;
+  return `<div class="sh-lamps">${lampView(t).map(([st, sub], i) => `<button type="button" class="lamp ${st}" data-lamp="${LAMPS[i][0]}" onclick="lampTap(${idArg(t.id)}, ${i})" aria-label="${LAMPS[i][1]} ${sub}"><i></i><span>${LAMPS[i][1].replace(/(문자|확인|완료)$/, "<wbr>$1")}<small>${sub}</small></span></button>`).join("")}</div>`;
 }
 function lampTap(id, i) {
   const t = shipTaskById(id); if (!t) return;
