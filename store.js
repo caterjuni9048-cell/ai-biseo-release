@@ -1424,7 +1424,7 @@
     biseo_dmatch_hide: ["dmatch_hide", "set"], biseo_notdup: ["notdup", "set"], biseo_delay_ok: ["delay_ok", "set"], biseo_step_ok: ["step_ok", "set"], biseo_dtodo_hide: ["dtodo_hide", "rows"],
     biseo_dispatch_mode: ["dispatch_mode", "map"], biseo_draft_edits: ["draft_edits", "map"], biseo_msg_edits: ["msg_edits", "map"], biseo_msg_learn: ["msg_learn", "map"], biseo_msg_cmp: ["msg_cmp", "map"],
     biseo_kakao_room: ["kakao_room", "one"], biseo_dispatch_to: ["dispatch_to", "one"], biseo_fac_sender: ["fac_sender", "one"], "biseo-work-src": ["work_src", "one"], "biseo-work-cat": ["work_cat", "one"],
-    "biseo-wf-open": ["wf_open", "one"], biseo_dtodo_fold: ["dtodo_fold", "one"], biseo_late_fold: ["late_fold", "one"], biseo_room_fold: ["room_fold", "one"]
+    "biseo-wf-open": ["wf_open", "one"], biseo_dtodo_fold: ["dtodo_fold", "one"], biseo_late_fold: ["late_fold", "one"], biseo_room_fold: ["room_fold", "one"], biseo_talk_ai: ["talk_ai", "one"]
   };
   const uiSeen = {};      // 서버 값의 바뀐 시각(ms): 기기 시계가 느려도 방금 바꾼 것이 이기게
   const uiRecent = {};    // 방금 올린 것: 그보다 먼저 시작한 읽기가 되돌리지 않게

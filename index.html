@@ -1730,6 +1730,7 @@
           <div id="ai-now" style="font-weight:700;margin-bottom:8px;"></div>
           <div id="ai-order"></div>
           <div class="muted cloud-only block" style="font-size:14px; margin-top:8px;">1번이 멈추면 다음 AI가 대신하고, 다시 되면 1번으로 돌아갑니다. 바뀔 때마다 폰으로 알려 드립니다. Gemini는 무료 키라 문자·카톡·통화 내용이 구글 서비스 개선에 쓰일 수 있습니다.</div>
+          <div id="talk-ai" class="cloud-only block" style="margin-top:14px;"></div>
         </div>
 
         <div class="card cloud-only block">
@@ -5446,7 +5447,7 @@
     }
     function renderAI() {
       const who = (aiSet.now && aiSet.now.who) || aiSet.pick, name = who === "gpt" ? "GPT" : (AI_INFO[who] || AI_INFO.claude)[0].split(" ")[0], box = document.getElementById("ai-order");
-      aiBadge(name);
+      aiBadge(name); renderTalkAI();
       let since = "";
       if (aiSet.now && aiSet.now.since) { const d = new Date(new Date(aiSet.now.since).getTime() + 9 * 3600e3), p = n => String(n).padStart(2, "0"); if (!isNaN(d)) since = ` · ${d.getUTCMonth() + 1}/${d.getUTCDate()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}부터`; }
       document.getElementById("ai-now").textContent = `지금 정리하는 AI: ${name}${since}`;
@@ -5456,6 +5457,18 @@
           <button class="btn btn-sm" ${i ? "" : "disabled"} onclick="moveAI('${k}')" aria-label="${AI_INFO[k][0]} 순서 올리기">▲ 위로</button>
           <button class="btn btn-sm${off ? "" : " btn-primary"}" ${wait ? "disabled" : ""} onclick="toggleAI('${k}')" aria-pressed="${!off}">${off ? "사용 안 함" : "사용"}</button></div>`;
       }).join("");
+    }
+    // v3.19 비서와 통화할 때 쓰는 AI. 고르면 바로 저장(다른 기기에도 맞춤)
+    function renderTalkAI() {
+      const el = document.getElementById("talk-ai"); if (!el || typeof Talk === "undefined") return; const now = Talk.ai();
+      el.innerHTML = `<b>비서 통화 AI</b>` + [["new", "새 AI", "Gemini 4 Live · 무료"], ["old", "이전 AI", "Gemini 3.8 Live · 무료"]].map(([k, n, d]) =>
+        `<div class="ai-row${now === k ? "" : " off"}"><span class="ai-nm"><b>${n}</b><small>${d}</small></span><button class="btn btn-sm${now === k ? " btn-primary" : ""}" onclick="pickTalkAI('${k}')" aria-pressed="${now === k}">${now === k ? "사용 중" : "사용"}</button></div>`).join("")
+        + `<div class="muted" style="font-size:14px;margin-top:6px;">다음 통화부터 적용됩니다. 새 AI가 연결되지 않으면 그 통화는 이전 AI로 이어집니다.</div>`;
+    }
+    function pickTalkAI(k) {
+      if (Talk.ai() === k) return;
+      try { prefSet("biseo_talk_ai", k); } catch (e) { return showToast("저장하지 못했습니다"); }
+      Talk.aiChanged(); renderTalkAI(); showToast(`비서 통화 AI를 ${k === "new" ? "새 AI" : "이전 AI"}로 바꿨습니다`);
     }
     async function saveAI(order, off) {
       if (aiBusy) return;
@@ -6972,7 +6985,7 @@
       });
     }
     // v1.43 다른 기기에서 바꾼 숨김·거르기·접기·고친 글을 받았을 때
-    function uiPulled(render) {
+    function uiPulled(render) { renderTalkAI();
       workSrc = loadChipSet("biseo-work-src", SRC_KEYS); workCat = loadChipSet("biseo-work-cat", CATS);
       const wf = document.getElementById("work-filter"); if (wf) wf.open = localStorage.getItem("biseo-wf-open") === "1";
       const lf = document.getElementById("work-late"); if (lf) lf.open = localStorage.getItem("biseo_late_fold") !== "1";
