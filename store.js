@@ -1201,8 +1201,14 @@
     (d.raw_messages || []).forEach(m => { const mm = /^(.{1,40}?)\s*\((01[016789]\d{7,8})\)\s*$/.exec(String(m.sender || "").replace(/[\u2066-\u2069]/g, "").trim()); if (mm && !seenNum.has(mm[2]) && out.contacts.length < 50) { seenNum.add(mm[2]); out.contacts.push({ name: mm[1].trim(), num: mm[2] }); } });
     // v1.37 연락 정리: 카드 ↔ 원래 연락(승인 대기 이동·회사 찾기). 화면에 쓸 글은 escape
     out.propOrigins = props.filter(p => Array.isArray(p.origin_ids) && p.origin_ids.length).map(p => ({ id: String(p.id), status: p.status, by: p.route_by || "", vendor: String(p.vendor || ""), ids: p.origin_ids.map(String) }));
+    // v3.4 장부앱에서 보낸 카드(장부앱 서버가 details.ledger 에 적음). 글은 여기서 escape
+    const ledOf = p => { const l = p && p.details && p.details.ledger; if (!l || typeof l !== "object" || !Array.isArray(l.fields)) return null; const k = kst(l.at || p.created_at);
+      return { act: ["새로", "고침", "뺌"].includes(l.act) ? l.act : "고침", at: esc((k.date === kst(new Date().toISOString()).date ? "" : k.date.slice(5).replace("-", "/") + " ") + k.time), rows: l.fields.filter(x => x && typeof x === "object").slice(0, 20).map(x => ({ k: esc(String(x.k || "")), a: esc(String(x.a == null ? "" : x.a)), b: esc(String(x.b == null ? "" : x.b)), only: l.act === "새로" || x.f === "gone" || x.f === "made" })) }; };
+    const ledSrc = p => ledOf(p) ? ["장부앱", "📒"] : src(p.source);
+    const ledTask = {}; props.forEach(p => { if (p.status === "등록됨" && ledOf(p)) { ledTask["p" + p.id] = true; if (p.ref_task_id) ledTask[p.ref_task_id] = true; } });
     const toPend = p => ({
-      room: roomOf(p), srcName: src(p.source)[0], srcIcon: src(p.source)[1], ...(pi => ({ person: pi.person, sentByMe: pi.out }))(personInfo(p)),
+      led: ledOf(p), refGone: !!(p.ref_task_id && !taskById[p.ref_task_id]),
+      room: roomOf(p), srcName: ledSrc(p)[0], srcIcon: ledSrc(p)[1], ...(pi => ({ person: pi.person, sentByMe: pi.out }))(personInfo(p)),
       id: p.id, channel: dispTag(p.tag, p.category) || src(p.source)[0], icon: dispTag(p.tag, p.category) ? "🚚" : src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
       vendor: esc(shipV(p) || "미확인"), summary: esc(ct(p, "summary")), date: day(p.target_date),
       savedHead: p.head || "",   // v1.68 AI가 지은 머리말(화면은 propHd)
@@ -1232,7 +1238,7 @@
     out.checkCards = props.filter(p => p.status === "연락정리" && p.route_by === "ai" && !p.route_seen_at && Date.parse(p.created_at) > chkFrom).map(p => ({ ...toPend(p), why: esc(p.route_why || ""), at: kst(p.created_at) }));
     if (window.BiseoDelay) { try { const o1 = (d.settings && d.settings.org) || {}; out.delays = BiseoDelay.find(props, d.tasks || [], v => factoryOfName(v, o1)); } catch (e) { console.error("delay", e); } }   // v2.2 일정 밀림 연락
     out.rejectedItems = props.filter(p => p.status === "거절" || p.status === "연락정리").map(p => ({
-      id: p.id, channel: src(p.source)[0], icon: src(p.source)[1], vendor: esc(p.vendor || "미확인"), routed: p.status === "연락정리",   // v1.39 연락 정리로 넘김
+      id: p.id, channel: ledSrc(p)[0], icon: ledSrc(p)[1], vendor: esc(p.vendor || "미확인"), routed: p.status === "연락정리",   // v1.39 연락 정리로 넘김
       summary: esc(ct(p, "summary")) + (p.status === "연락정리" ? (p.route_to === "약속" ? " (챙길 약속으로 이동)" : p.route_to === "메모" ? " (업무 메모로 이동)" : p.route_by === "ai" ? " (연락 정리로 자동 분류)" : " (연락 정리로 넘김)") : " (거절됨)"), date: day(p.target_date) || kst(p.updated_at).date, origin: esc(p.origin_text || "")
     }));
     // v1.39 인수자 → 회사 기억(DB 043, 글은 화면에서 escape)
@@ -1252,6 +1258,7 @@
     const hd = (x, k) => window.BiseoMsg.headOf({ head: x.head, head_by: x.head_by, category: x.category, tag: dispTag(x.tag, x.category) }, shipV(x), `${detRaw(x.details).product || ""} ${ct(x, k)}`);   // v1.68 머리말
     out.approvedTasks = (d.tasks || []).map(t => ({
       head: esc(hd(t, "content")), rawHead: hd(t, "content"), headSaved: { head: t.head || null, by: t.head_by || null },
+      led: !!(ledTask[t.id] || t.proposal_id && ledTask["p" + t.proposal_id]),   // v3.4 장부앱에서 고치거나 넣은 업무
       id: t.id, vendor: esc(shipV(t)), summary: esc(ct(t, "content")), date: day(t.task_date), done: t.done, status: t.status,
       cancelKind: t.cancel_kind === "출고" ? "출고" : "", cancelReason: esc(t.cancel_reason || ""),   // v1.40 출고 취소
       proposalId: t.proposal_id, rawVendor: shipV(t), rawContent: t.content || "", rawCategory: t.category || "기타", auto: !!t.auto,   // v1.9.6 고치기 창용 원래 값
