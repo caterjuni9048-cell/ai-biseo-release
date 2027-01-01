@@ -5,6 +5,9 @@
   // [표시 이름, 그림, 이름을 찾을 곳]
   const ACT = {
     "제안 등록": ["승인", "✅", "proposals"], "업무 변경(통합)": ["승인 (업무 고침)", "✅", "tasks"],
+    "업무 변경(직접 업무)": ["승인 (업무 고침)", "✅", "tasks"], "카드 건별 등록": ["승인 (건별 등록)", "✅", "proposals"],
+    "다른 곳으로 이동": ["다른 곳으로 이동", "📒", "proposals"], "비서 전화 반복": ["전화 반복 설정", "📞", "tasks"],
+    "1PLT당 톤": ["1PLT 톤 수정", "📦", ""], "통화 다시 구분": ["통화 다시 구분", "🔁", ""], "통화 원래대로": ["통화 원래대로", "↩️", ""], "백업 파일 받기": ["백업 파일 받기", "💾", ""],
     "제안 거절": ["거절", "⛔", "proposals"], "제안 복구": ["거절 복구", "↩️", "proposals"],
     "연락 정리로 넘김": ["연락 정리로", "📒", "proposals"], "연락 정리에서 되돌림": ["승인 대기로 되돌림", "↩️", "proposals"],
     "연락 확인 완료": ["연락 확인 완료", "👀", "ids"], "연락 확인 취소": ["연락 확인 취소", "↩️", "ids"],
@@ -21,7 +24,7 @@
     "💬 컴퓨터 카톡 전송": ["카톡 전송", "💬", ""], "💬 컴퓨터 카톡 입력": ["카톡 입력칸에 넣기", "💬", ""], "🎙 음성 명령 카톡": ["음성 명령 카톡", "🎙", ""], "🎤 말로 확인": ["말로 확인", "🎤", ""]
   };
   const FIELD = { date: "날짜", time: "시각", vendor: "거래처", content: "내용", category: "종류", head: "머리말", product: "제품", dest: "도착지", arrive: "도착", receiver: "인수자", phone: "전화", note: "참고", company: "회사", factory: "공장", ref: "참조", status: "상태" };
-  const DIFF = ["업무 고침", "업무 칸 고침", "업무 변경(통합)", "머리말 고침", "알림 시각", "대화 업무 변경"];
+  const DIFF = ["업무 변경(직접 업무)", "업무 고침", "업무 칸 고침", "업무 변경(통합)", "머리말 고침", "알림 시각", "대화 업무 변경"];
   const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/;
   const kst = iso => new Date(Date.parse(iso) + 9 * 3600000).toISOString();
   const today = () => kst(new Date().toISOString()).slice(0, 10);
@@ -51,6 +54,9 @@
       if (a.action.startsWith("배차")) { const c = cars(af) || cars(bf); if (c) more = ["차량: " + c]; }
       if (a.action === "출고 확인 체크") { const label = def[0] + (af.check && af.check.on === false ? " 해제" : ""); out.push({ at: a.created_at, act: label, icon: def[1], who, text, more: [`${af.step || ""}단계`] }); return; }
       if (a.action === "알림 시각") more = [`${bf.time ? String(bf.time).slice(0, 5) : "없음"} → ${af.time ? String(af.time).slice(0, 5) : "없음"}`];
+      if (a.action === "다른 곳으로 이동") more = ["옮긴 곳: " + (af.to === "약속" ? "챙길 약속" : af.to || "")];
+      if (a.action === "비서 전화 반복") more = [af.days && af.days.length ? "요일: " + af.days.map(n => "월화수목금토일"[n - 1]).join("") : "반복 끔"];
+      if (a.action === "1PLT당 톤") { who = af.product || ""; text = `1PLT ${af.per || ""}톤`; }
       if (a.action === "머리말 고침") more = [`${bf.head || "(빈칸)"} → ${af.head || "(빈칸)"}`];
       if (a.action.startsWith("💬") || a.action.startsWith("🎙")) { who = af.room || ""; text = af.what || ""; }
       if (a.action === "🎤 말로 확인") text = af.heard || "";
