@@ -41,7 +41,7 @@
   }
   function group(title, k, xs) {
     if (!xs.length) return null; const n = all[k] ? xs.length : 3, g = el("div", "kp-group", "", [el("h4", "", `${title} ${xs.length}`)]);
-    xs.slice(0, n).forEach(r => g.append(rowEl(r))); if (xs.length > 3) g.append(btn(all[k] ? "접기" : `${xs.length - 3}개 더 보기`, "", () => { all[k] = !all[k]; paint(); })); return g;
+    xs.slice(0, n).forEach(r => g.append(rowEl(r))); if (xs.length > 3) g.append(btn(all[k] ? "접기" : `${xs.length - 3}개 더 보기`, "kp-more", () => { all[k] = !all[k]; paint(); })); return g;
   }
   function paintKeep() {
     const box = $("home-follow"); if (!box) return; const xs = rows.filter(r => r.kind !== "need"), me = xs.filter(r => r.kind === "me" && live(r)).sort(byDue), them = xs.filter(r => r.kind === "them" && live(r)).sort(byDue);
@@ -57,7 +57,7 @@
     if (!me.length && !them.length) box.append(el("div", "muted", "챙길 약속이 없습니다. 통화·문자에서 하기로 한 말이 있으면 여기에 모읍니다."));
     [group("처리할 약속", "me", me), group("받을 약속", "them", them)].forEach(g => g && box.append(g));
     if (done.length) {
-      box.append(btn(showDone ? "완료 접기" : `완료 ${done.length}건 보기`, "", () => { showDone = !showDone; paint(); }));
+      box.append(btn(showDone ? "완료 접기" : `완료 ${done.length}건 보기`, "kp-more", () => { showDone = !showDone; paint(); }));
       if (showDone) done.forEach(r => box.append(el("div", "kp-done", "", [el("span", "", `✓ ${r.what} · ${r.who}${r.closed_how === "ai" ? " (연락을 보고 비서가 완료 처리)" : r.closed_how === "replace" ? " (뒤에 말이 바뀜)" : ""}`), btn("되돌리기", "", () => set(r, "open", "되돌렸습니다"))])));
     }
   }

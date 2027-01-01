@@ -591,9 +591,8 @@
     }
 
     /* v1.9.6 오늘=하루 카드, 주간=한 줄 */
-    .cal-oneday { grid-column: 1 / -1; border: 2px solid var(--primary); border-radius: 14px; padding: 14px 8px; }
-    .cal-oneday .big { font-size: 22px; font-weight: 800; }
-    .cal-oneday .sub { font-size: 15px; color: var(--subtext); margin-top: 4px; }
+    .cal-oneday { grid-column: 1 / -1; line-height: 1.5; }   /* v3.3 날짜는 윗줄에만 */
+    .cal-oneday .sub { font-size: 15px; color: var(--subtext); } .cal-oneday .sub + .sub { white-space: nowrap; } .cal-oneday .sub + .sub::before { content: " · "; }
     .today-badge { display: inline-block; background: var(--pri-bg, var(--primary)); color: var(--pri-ink, #fff); border-radius: 8px; padding: 1px 8px; font-size: 14px; margin-left: 6px; vertical-align: middle; }
     .cal-today-btn { margin-left: 6px; }
     .task-btns { display: flex; flex-direction: column; gap: 6px; width: 116px; flex-shrink: 0; }
@@ -2269,6 +2268,7 @@
   <script src="ship.js"></script>
   <script src="ipcha.js"></script>
   <script src="picker.js"></script>
+  <script src="swipe.js"></script>
   <script src="intake.js"></script>
   <script>
     // 가상 예시 데이터
@@ -3226,7 +3226,7 @@
         titleEl.innerHTML = selectedDate === today ? `${dayLabel(selectedDate)}<span class="today-badge">오늘</span>`
           : `${dayLabel(selectedDate)} <button class="btn btn-sm cal-today-btn" onclick="goToday()">오늘로 이동</button>`;
         const ts = live.filter(t => t.date === selectedDate);
-        grid.innerHTML = `<div class="cal-oneday"><div class="big">${selectedDate.slice(0, 4)}년 ${dayLabel(selectedDate)}</div><div class="sub">${dayCounts(ts)}</div><div class="sub">완료 ${ts.filter(t => t.done).length}건</div></div>`;
+        grid.innerHTML = `<div class="cal-oneday"><span class="sub">${dayCounts(ts)}</span><span class="sub">완료 ${ts.filter(t => t.done).length}건</span></div>`;
         return;
       }
       if (workPeriod === "week") {   // 그 주 월~일 한 줄
@@ -4417,7 +4417,7 @@
       box.open = localStorage.getItem("biseo_late_fold") !== "1";
       box.addEventListener("toggle", () => { try { prefSet("biseo_late_fold", box.open ? "0" : "1"); } catch (e) {} });
     })();
-    const wkDay = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}(${"일월화수목금토"[new Date(d + "T00:00:00Z").getUTCDay()]})`;   // v3.2 연도는 위 날짜 칸에 있음
+    const wkDay = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}(${"일월화수목금토"[new Date(d + "T00:00:00Z").getUTCDay()]})`;   // v3.2 하루 화면은 윗줄에 날짜가 있어 "업무 목록"만(v3.3)
     function renderWorkList() {
       renderLate();
       recalcCars();   // v1.30 입차 맞추기
@@ -4425,7 +4425,7 @@
       const listEl = document.getElementById("approved-work-list");
       let list = [];
       if (workPeriod === "today") {
-        titleEl.textContent = `${wkDay(selectedDate)} 업무`;
+        titleEl.textContent = "업무 목록";
         list = approvedTasks.filter(t => t.date === selectedDate);
       } else if (dayPick) {   // v1.9.6 주간·월간에서 누른 날
         titleEl.innerHTML = `${wkDay(dayPick)} 업무 <button class="btn btn-sm" id="work-all-btn" onclick="clearDayPick()">${workPeriod === "week" ? "주간" : "월간"} 전체 보기</button>`;
@@ -4780,7 +4780,7 @@
 
     function moveIntegratedDate(delta) {
       if (!integratedDates.length) return;
-      integratedIdx = (integratedIdx + delta + integratedDates.length) % integratedDates.length;
+      integratedIdx = Math.min(integratedDates.length - 1, Math.max(0, integratedIdx + delta));   // v3.3 끝 날짜에서 반대쪽 끝으로 돌아가지 않음
       renderIntegratedCards();
     }
 
