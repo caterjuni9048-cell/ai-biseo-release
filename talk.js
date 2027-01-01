@@ -18,6 +18,7 @@ const Talk = (() => {
   function answerOf(text, n) {
     const s = flat(text);
     if (!s || s.length > 18) return { d: "unknown" };
+    if (!(n > 0)) { if (/^(?:네|예|응|어|그래)?(?:반영(?:하라|해라|하자|해|해줘|해주세요|하세요|시켜)|그렇게(?:바꿔|고쳐|수정해|반영해|해)(?:라|줘|주세요)?)$/.test(s)) return { d: "save" }; }   // v3.9 대답 전체가 이 말일 때만
     if (/취소|아니|아냐|하지마|하지말|말고|말아|그만|안해|안돼|싫어|^됐어|잠깐|잠시|다시|틀렸|틀려|바꿔|노$|^노/.test(s)) return { d: /잠깐|잠시|다시|틀렸|틀려|바꿔|말고/.test(s) && !/취소/.test(s) ? "unknown" : "cancel" };
     if (n > 0) {
       const NUM = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 첫: 1, 첫째: 1, 한: 1, 두: 2, 둘째: 2, 세: 3, 셋째: 3, 네: 4, 넷째: 4, 다섯: 5 };
@@ -251,7 +252,7 @@ const Talk = (() => {
     const w = W; W = null; if (!w) return; w.over = true; clearTimeout(w.warmEnd); clearTimeout(w.keep);
     if (w.ws) { w.ws.onclose = w.ws.onmessage = null; try { w.ws.close(); } catch (e) {} }
   }
-  async function load(s, body) { s.cfg = await Store.talk("talk-start", body); s.cfgAt = Date.now(); if (s.over) return; s.id = s.cfg.talk_id; takeItems(s, s.cfg.items); takeNews(s, s.cfg.news, true); await dial(s, null); }
+  async function load(s, body) { s.cfg = await Store.talk("talk-start", { ...body, edit: 1 }); s.cfgAt = Date.now(); if (s.over) return; s.id = s.cfg.talk_id; takeItems(s, s.cfg.items); takeNews(s, s.cfg.news, true); await dial(s, null); }
   async function warm() {
     const now = Date.now(); warmLog = warmLog.filter(t => now - t < 3600000);
     if (W || now < warmBlock || (S && now - (S.t1 || 0) < 10000) || warmLog.length >= WARM_HOUR || !canWarm()) return;
@@ -278,7 +279,7 @@ const Talk = (() => {
       while (!s.over && s.handle && s.tries < MAX_TRY) {
         s.tries++;
         try {
-          if (fresh) { s.cfg = await Store.talk("talk-start", { talk_id: s.id, resume: true }); takeItems(s, s.cfg.items); }
+          if (fresh) { s.cfg = await Store.talk("talk-start", { talk_id: s.id, resume: true, edit: 1 }); takeItems(s, s.cfg.items); }
           await dial(s, s.handle); s.redialing = false; paint(); return;
         } catch (e) { if (e.code === "quota" || e.quota) { s.redialing = false; end("quota"); return; } fresh = true; await sleep(700); }
       }
@@ -332,6 +333,7 @@ const Talk = (() => {
     s.last = Date.now(); const a = call.args || {};
     try {
       if (call.name === "work_order") return await toolOrder(s, call, String(a.text || ""));
+      if (call.name === "edit_task") return await toolEdit(s, call, a);
       if (call.name === "task_result") return toolResult(s, call, a);
       if (call.name === "set_volume") { const v = setVol(vol() + (a.dir === "up" ? 20 : -20)); return reply(s, call, { status: "바꿈", now: v + "%", note: v <= 0 ? "소리가 꺼짐" : "짧게 '이 정도면 괜찮으세요?'라고만 말하기" }); }
       if (call.name === "confirm_card") return await toolConfirm(s, call, a);
@@ -352,7 +354,7 @@ const Talk = (() => {
     });
   }
   function setCard(s, call, id, items, kind) {
-    const text = kind === "pick" ? items.map((c, i) => `${i + 1}번, ${c.label || ""}`).join(". ") : voiceItemsText(items);
+    const text = kind === "pick" ? items.map((c, i) => `${i + 1}번, ${c.label || ""}`).join(". ") : items.every(x => x && x.say) ? items.map(x => x.say).join(". ") : voiceItemsText(items);   // v3.9 말로 고친 것은 바뀐 곳만
     const remind = kind === "pick" ? "" : items.map(it => { const a = it.action || it; return a.diff && a.diff.length ? "" : a.remind_text || ""; }).filter(Boolean).join(". ");
     s.card = { id, items, kind, text: dowSay(text + (remind ? ". " + remind : "")), armed: false, said: "", wait: s.aiTurn, voiceOff: false, call: call.id }; s.ans = null; paintCard();
     return s.card;
@@ -429,22 +431,35 @@ const Talk = (() => {
   }
 
   const cardReply = c => c.kind === "pick" ? { status: "후보", card: c.text, ask: "번호와 함께 읽고 몇 번인지 물어보세요" } : { status: "확인 대기", card: c.text, ask: "card의 날짜·거래처·제품·수량·시각을 빼거나 바꾸지 말고 자연스러운 한두 문장으로 말한 뒤 저장할까요? 라고 물어보세요. 추가·변경 같은 칸 이름은 읽지 마세요" };
-  async function toolOrder(s, call, text) {
-    const t = text.replace(/\s+/g, " ").trim().slice(0, 440), key = flat(t);
+  // v3.9 통화에서 말로 업무 고치기(준 1/1): 비서가 자료의 표시로 업무를 집고 "이 글을 이렇게"를 보냄. 서버가 바로 카드를 만들고, 못 풀면 글 AI가 그 업무를 두고 만듦
+  async function toolEdit(s, call, a) {
+    const no = why => reply(s, call, { status: "거절", why }), edits = [];
+    for (const x of (Array.isArray(a.items) ? a.items : []).slice(0, 10)) {
+      const it = s.items.get(String((x && x.key) || "").replace(/[()\s]/g, ""));
+      if (!it || it.bad) return no("어느 업무인지 모르는 표시입니다. 자료의 괄호 표시를 그대로 쓰거나 work_now로 다시 읽으세요");
+      if (!String(x.now || "").trim()) return no("무엇으로 고칠지 물어보세요");
+      edits.push({ id: it.id, part: String(x.part || ""), was: String(x.was || "").slice(0, 200), now: String(x.now).slice(0, 200), label: it.label });
+    }
+    if (!edits.length) return no("어느 업무의 무엇을 고칠지 물어보세요");
+    const line = edits.map(e => `${e.label}: ${e.was ? e.was + " → " : ""}${e.now}`).join(", "), t = String(a.text || "").trim();
+    await toolOrder(s, call, `${t}${t ? " " : ""}(${line})`, { edits: edits.map(({ label, ...e }) => e) });
+  }
+  async function toolOrder(s, call, text, extra) {
+    const t = text.replace(/\s+/g, " ").trim().slice(0, 440), key = flat(t) + (extra ? JSON.stringify(extra.edits) : "");
     if (key.length < 2) return reply(s, call, { status: "거절", why: "무엇을 할지 다시 물어보세요" });
     const pc = s.card;   // v1.75.1 카드를 읽은 뒤 한 대답이 저장 말("포장하라"로 잘못 들린 것 포함)인데 새 지시로 받은 때: 카드마다 한 번 되돌림
     if (pc && pc.armed && !pc.voiceOff && !pc.busy && pc.kind === "save" && !pc.back) {
       const t0 = Date.now(); while (Date.now() - t0 < 1200 && !(s.ans && s.ans.card === pc.id)) { await sleep(100); if (s.over) return; }   // 받아쓴 글이 늦게 올 수 있음
       if (s.card === pc && !pc.busy && s.ans && s.ans.card === pc.id && answerOf(s.ans.text, 0).d === "save") { pc.back = true; return reply(s, call, { status: "거절", why: "새 지시가 아닙니다. 준이 저장하라고 대답한 것입니다. 다시 묻지 말고 지금 confirm_card를 save로 부르세요" }); }
     }
-    const dw = dawnStop(s, t); if (dw) return reply(s, call, { status: "거절", why: dw });
+    const dw = extra && !extra.edits.some(e => e.part === "when") ? "" : dawnStop(s, t); if (dw) return reply(s, call, { status: "거절", why: dw });
     if (s.ordering) return reply(s, call, { status: "처리 중", why: "앞 지시를 처리하고 있습니다. 잠시만 기다려 달라고 하세요" });
     if (s.card && s.order && s.order.key === key && Date.now() - s.order.at < 60000) { const c = s.card; c.armed = false; c.said = ""; c.wait = s.aiTurn; c.voiceOff = false; c.call = call.id; s.ans = null; return reply(s, call, cardReply(c)); }
     if (chatBusy) return reply(s, call, { status: "처리 중", why: "화면에서 다른 질문을 처리하고 있습니다" });
-    const mv = moveNote(s, t);
+    const mv = extra ? "" : moveNote(s, t), old = s.card && s.card.kind && !s.card.ops ? s.card.id : "";
     s.dawnFrom = s.lines.length; s.dawnAsk = 0;
     s.ordering = true; s.card = null; paintCard(); s.busy = "확인하는 중"; paint();
-    let body = null; try { body = await cloudChatSend("📞 " + t + mv); } finally { s.ordering = false; s.last = Date.now(); }
+    let body = null; try { body = await cloudChatSend("📞 " + t + mv, { ...(extra || {}), replace: old, talk: s.lines.slice(-8).map(l => ({ who: l.who, text: String(l.text || "").slice(0, 200) })) }); } finally { s.ordering = false; s.last = Date.now(); }
     if (s.over) return;
     if (!body) return reply(s, call, { status: "실패", why: "AI 응답에 실패했습니다. 다시 말해 달라고 하세요" });
     s.order = { key, at: Date.now() };
@@ -455,6 +470,7 @@ const Talk = (() => {
       if (!reply(s, call, r)) c.voiceOff = true;   // 끼어들어 취소된 호출: 카드는 화면에만
       return;
     }
+    if (extra && !dr) return void reply(s, call, { status: "답", answer: body.answer, note: "아직 고쳐지지 않았습니다. answer를 보고 모자란 것 하나만 물어보세요" });
     reply(s, call, dr ? { status: "문자 초안", count: dr, answer: body.answer, note: "초안은 AI 대화 화면에 있고 보내지 않았음" } : { status: "답", answer: body.answer });
   }
   async function toolConfirm(s, call, a) {
