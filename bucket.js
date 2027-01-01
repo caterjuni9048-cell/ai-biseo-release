@@ -101,9 +101,67 @@ const BiseoBucket = (() => {
     if (!list.length) { drop(); return; }
     if (sig === cur && el.childElementCount) return;   // 야상·당착을 고쳐 글만 다시 만들 때는 그대로
     cur = sig; seq++; el.textContent = ""; el.style.display = "";
-    const hd = document.createElement("div"); hd.className = "slip-hd"; hd.textContent = "통 사진"; el.append(hd);
-    list.forEach(it => el.append(row(it, seq)));
+    const hd = document.createElement("div"); hd.className = "slip-hd"; hd.textContent = "액상그림"; el.append(hd);
+    const acts = mk("div", "bk-acts"), phone = mk("button", "btn btn-primary bk-all"), pc = mk("button", "btn btn-primary bk-pc", "액상그림 카톡(컴퓨터)"), st = mk("div", "muted bk-st"); phone.type = pc.type = "button"; st.setAttribute("role", "status");
+    list.forEach(it => { const r = row(it, seq); el.append(r); r.querySelector("button").click(); });   // 바로 만들어 둠
+    acts.append(phone, pc); el.append(acts, st); phone.onclick = sendPhone; pc.onclick = sendPc; syncAll();
   }
+  const phoneUA = () => /Android|iPhone/i.test(navigator.userAgent);
+  const allFiles = () => { const seen = new Set(), out = []; $("msg-bucket").querySelectorAll(".bk-body").forEach(b => (b.bkFiles ? b.bkFiles() : []).forEach(f => { const k = f.name + ":" + f.size; if (!seen.has(k)) { seen.add(k); out.push(f); } })); return out; };
+  function syncAll() {
+    const b = $("msg-bucket").querySelector(".bk-all"), c = $("msg-bucket").querySelector(".bk-pc"); if (!b) return;
+    const n = allFiles().length; b.disabled = !n; c.disabled = !n || busy; b.textContent = n ? `액상그림 카톡(휴대폰) ${n}장` : "통 사진을 고르면 보낼 수 있습니다";
+  }
+  const download = files => files.forEach(f => { const a = mk("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
+  const ready = () => [...$("msg-bucket").querySelectorAll(".bk-body")].filter(b => b.bkFiles && b.bkFiles().length);
+  const sendKey = it => ("액상:" + it.key).slice(0, 76);
+  const say = t => { const e = $("msg-bucket").querySelector(".bk-st"); if (e) e.textContent = t; };
+  async function sendPhone() {
+    const bodies = ready(), files = allFiles(); if (!files.length) return;
+    if (!phoneUA() || !(navigator.canShare && navigator.canShare({ files }))) { download(files); showToast("그림을 저장했습니다. 카톡방에 끌어다 놓으세요"); return; }
+    try { await navigator.share({ files }); } catch (e) { if (e.name !== "AbortError") showToast("보내지 못했습니다. 위의 [사진 저장]을 써 주세요"); return; }
+    const rows = bodies.map(b => ({ task_id: b.bkItem.id, key: sendKey(b.bkItem) }));
+    try { await Store.photoMark(rows); rows.forEach(r => BiseoSlip.photoDone(r.task_id, [r.key])); say("카톡으로 넘겼습니다"); } catch (e) { say("카톡으로 넘겼지만 보낸 표시를 저장하지 못했습니다"); }
+  }
+  let busy = false, again = false;
+  const toPng = async file => {   // 노트북 길은 png·300만 바이트까지
+    const url = URL.createObjectURL(file);
+    try { const i = await load(url); for (let k = 1; k > .3; k *= .85) { const c = canvas(Math.round(i.naturalWidth * k), Math.round(i.naturalHeight * k)); c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); const b = await new Promise(ok => c.toBlob(ok, "image/png")); if (b.size <= 2900000) return b; } throw new Error("그림이 너무 큽니다"); }
+    finally { URL.revokeObjectURL(url); }
+  };
+  /** 출고증 [카톡(컴퓨터)]와 같은 길: 노트북이 「차량 오더 / E.T.C」 방에 파일을 보냄 */
+  async function sendPc() {
+    const bodies = ready(); if (!bodies.length || busy) return; busy = true; syncAll(); const my = cur, sent = [];
+    const retry = again; again = false;
+    try {
+      say("노트북으로 그림을 올리는 중입니다…");
+      for (const b of bodies) {
+        const it = b.bkItem, job = await Store.jobOfTask(it.id); if (!job) throw new Error("이 업무의 출고 건이 없어 컴퓨터로는 못 보냅니다. [카톡(휴대폰)]을 써 주세요");
+        const files = b.bkFiles();
+        for (let n = 0; n < files.length; n++) {
+          const blob = await toPng(files[n]), buf = await blob.arrayBuffer(), sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map(x => x.toString(16).padStart(2, "0")).join("");
+          const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = no; r.readAsDataURL(blob); });
+          const key = sendKey(it) + (n ? "#" + n : ""), res = await Store.talkAdd({ p_id: crypto.randomUUID(), p_job: job, p_key: key, p_rev: 1, p_kind: "png", p_name: files[n].name.replace(/\.jpg$/, ".png"), p_sha: sha, p_size: blob.size, p_data: data, p_content: { photo: true, sha }, p_again: retry });
+          if (res.again) { again = true; throw new Error("같은 그림을 보낸 기록이 있습니다. 또 보내려면 한 번 더 누르세요"); }
+          sent.push({ job, key, id: res.id, task: it.id });
+        }
+      }
+      say(`노트북이 보내는 중입니다(${sent.length}장)…`);
+      for (let t = 0; t < 120 && cur === my; t++) {
+        await new Promise(ok => setTimeout(ok, T.poll));
+        const rows = []; for (const j of [...new Set(sent.map(x => x.job))]) rows.push(...((await Store.talkView(j)).rows || []));
+        const got = sent.map(x => rows.find(r => r.id === x.id) || {});
+        if (got.every(r => r.status && !["대기", "보내는 중"].includes(r.status))) {
+          const bad = got.filter(r => r.status !== "보냄");
+          sent.forEach((x, i) => { if (got[i].status === "보냄" && !x.key.includes("#")) BiseoSlip.photoDone(x.task, [x.key]); });
+          say(bad.length ? `${got.length}장 중 ${bad.length}장 확인 필요: ${bad[0].reason || bad[0].status}. 카톡방을 봐 주세요` : `${got.length}장을 방에 보냈습니다`); return;
+        }
+      }
+      say("아직 끝나지 않았습니다. 카톡방을 봐 주세요");
+    } catch (e) { say(e.message || "보내지 못했습니다"); }
+    finally { busy = false; syncAll(); }
+  }
+  const T = { poll: 2000 };
   function drop() { cur = ""; seq++; const el = $("msg-bucket"); el.textContent = ""; el.style.display = "none"; }
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   function row(it, my) {
@@ -123,7 +181,7 @@ const BiseoBucket = (() => {
     const lidKey = () => /\d\s*말/.test(it.raw) && color() ? "_lid:" + color() : it.key;   // 말통은 뚜껑색끼리 같은 통 사진
     const bucketSrc = () => (mem[lidKey()] || {}).bucket || (mem[it.key] || {}).bucket || "";
     let file = null, posFiles = [], posData = [], n = 0, timer = 0;
-    const files = () => [file, ...posFiles];   // 위치 사진은 합치지 않고 두 번째 장으로 같이 보냄
+    const files = () => [file, ...posFiles].filter(Boolean); body.bkFiles = () => file ? files() : []; body.bkItem = it;   // 위치 사진은 합치지 않고 두 번째 장으로 같이 보냄
     const slot = (field, title) => {
       const l = mk("label", "bk-pick"), img = mk("img"), cap = mk("span"), inp = mk("input"); inp.type = "file";  inp.accept = "image/*"; inp.hidden = true; l.dataset.f = field;
       const paint = () => { const v = field === "bucket" ? bucketSrc() : (mem[it.key] || {})[field]; if (field === "bucket" && color()) title = color() + " 통 사진"; img.style.display = v ? "" : "none"; if (v) img.src = v; cap.textContent = v ? title + " · 바꾸기" : "＋ " + title + " 고르기"; };
@@ -201,17 +259,17 @@ const BiseoBucket = (() => {
     };
     const bCopy = btn("그림 복사", () => copy(out.src)), bCopy2 = btn("위치 사진 복사", () => { const i = copyN++ % posData.length; copy(posData[i]); });
     let copyN = 0;
-    const save = () => { if (!file) return; files().forEach(f => { const a = mk("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }); };
+    const save = () => { if (file) download(files()); };
     const bSave = btn("사진 저장", save);
     async function draw() {
       const my = ++n, p = { ...mem[it.key], bucket: bucketSrc() }, lines = ta.value.split("\n").map(s => s.trim()).filter(Boolean);
-      file = null; posFiles = []; posData = []; bCopy2.style.display = marked().length ? "" : "none"; [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = true);
+      file = null; posFiles = []; posData = []; bCopy2.style.display = marked().length ? "" : "none"; [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = true); syncAll();
       if (!p.bucket || !lines.length) { out.style.display = "none"; note.textContent = p.bucket ? "문구를 적어 주세요" : "통 사진을 고르면 완성 사진이 나옵니다. 한 번 고르면 같은 제품·색은 다시 안 고릅니다"; return; }
       try {
         shots = await Promise.all(marked().map(async g => (await markUp(g.src, g.list)).toDataURL("image/jpeg", .9))), pbs = await Promise.all(shots.map(async u => (await fetch(u)).blob())), c = await compose(p.bucket, p.label, lines), blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", .92));
         if (my !== n) return;
         file = new File([blob], fileName(lines[0]), { type: "image/jpeg" }); posData = shots; posFiles = pbs.map((b, i) => new File([b], fileName(lines[0]).replace(/\.jpg$/, `_라벨지위치${pbs.length > 1 ? i + 1 : ""}.jpg`), { type: "image/jpeg" })); out.src = c.toDataURL("image/jpeg", .92); out.style.display = "";
-        note.textContent = [p.label ? "" : "라벨 사진 없이 만들었습니다. 라벨이 있으면 골라 주세요", posFiles.length ? `사진 ${posFiles.length + 1}장을 함께 보냅니다` : "표시한 선반이 없어 1장만 보냅니다"].filter(Boolean).join(" · "); [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = false);
+        note.textContent = [p.label ? "" : "라벨 사진 없이 만들었습니다. 라벨이 있으면 골라 주세요", posFiles.length ? `사진 ${posFiles.length + 1}장을 함께 보냅니다` : "표시한 선반이 없어 1장만 보냅니다"].filter(Boolean).join(" · "); [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = false); syncAll();
       } catch (e) { if (my === n) { out.style.display = "none"; note.textContent = "사진을 만들지 못했습니다. 인터넷을 확인하고 다시 열어 주세요"; } }
     }
     /** 고쳐 쓴 제품 이름·고른 색을 제품에 기억(다음 출고는 수량만 바뀜) */
@@ -221,7 +279,7 @@ const BiseoBucket = (() => {
       colorRow.append(mk("span", "muted", "뚜껑색")); COLORS.forEach(c => { const b = mk("button", "btn btn-sm", c); b.type = "button"; b.setAttribute("aria-pressed", String(c === color()));
         b.onclick = async () => { remember(infoOf(mem[it.key]).name, c); if (saved(it) === null) ta.value = lineOf(it, infoOf(mem[it.key])); await loadLid(); colors(); paintA(); draw(); }; colorRow.append(b); }); };
     const loadLid = async () => { const k = lidKey(); if (k === it.key || mem[k]) return; try { const r = await Store.bucketGet(k); mem[k] = { bucket: r && r.bucket }; } catch (e) {} };
-    ta.oninput = () => { try { localStorage.setItem(textKey(it), ta.value); } catch (e) {} clearTimeout(timer); file = null; [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = true); timer = setTimeout(draw, 400); };
+    ta.oninput = () => { try { localStorage.setItem(textKey(it), ta.value); } catch (e) {} clearTimeout(timer); file = null; [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = true); syncAll(); timer = setTimeout(draw, 400); };
     paintA(); paintB(); paintC(); note.textContent = "저장한 사진을 찾는 중입니다…";
     await Promise.all(SHELVES.filter(k => !mem[k]).map(async k => { try { const r = await Store.bucketGet(k); mem[k] = { pos: r && r.pos }; } catch (e) {} }));
     if (!mem[it.key]) { try { const r = await Store.bucketGet(it.key); mem[it.key] = { ...(r ? { bucket: r.bucket, label: r.label, pos: r.pos, mark: r.mark, title: r.title } : {}), ...mem[it.key] }; } catch (e) { showToast("저장한 사진을 불러오지 못했습니다"); } }
@@ -242,5 +300,5 @@ const BiseoBucket = (() => {
     list.textContent = rows.length ? "" : "저장한 사진이 아직 없습니다. 위에 제품을 적고 [새로 만들기]를 누르세요";
     rows.forEach(r => { const [nm, col] = r.key.split("|"), info = infoOf(r), raw = `${info.name || nm} 1말`; const it = { id: "free", raw, key: r.key, color: col || info.color || "" }; list.append(row(it, seq)); });
   }
-  return { fingerprint, spotsFor, openSaved, show, drop, compose, itemsOf, fileName };
+  return { sendKey, _t: T, fingerprint, spotsFor, openSaved, show, drop, compose, itemsOf, fileName };
 })();
