@@ -139,3 +139,18 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 html { overscroll-behavior-x: none; }   /* 옆으로 밀 때 브라우저의 앞뒤 화면 넘기기와 안 겹치게 */
 .kp-more { margin-top: 12px; }
 #work-main .cal-header { margin-bottom: 6px; }
+
+/* v3.4 장부앱에서 보낸 카드 */
+.proposal-item.led { border: 2px solid #E8892B; overflow: hidden; padding-top: 0; }
+.led-band { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 -14px 12px; padding: 9px 14px; background: #F2A24B; color: #33220a; font-size: 16px; }
+.led-band img { width: 26px; height: 26px; border-radius: 7px; } .led-band b { font-weight: 900; } .led-band small { margin-left: auto; font-size: 14px; font-weight: 700; }
+.led-act { background: #33220a; color: #FFE3BF; border-radius: 8px; padding: 2px 9px; font-size: 14px; font-weight: 800; }
+.led-sum { font-weight: 800; font-size: 17px; margin-top: 4px; }
+.led-tb { margin: 9px 0 6px; border-radius: 14px; background: var(--warn-soft); padding: 4px 13px; }
+.led-tb > div { display: flex; align-items: baseline; gap: 9px; padding: 7px 0; font-size: 16px; border-top: 1px solid rgba(138,90,18,.18); } .led-tb > div:first-child { border-top: 0; }
+.led-tb span { width: 74px; flex: none; font-size: 14px; font-weight: 700; color: var(--subtext); } .led-tb p { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; } .led-tb s, .led-tb em { color: var(--subtext); font-style: normal; } .led-tb i { font-style: normal; color: var(--warn); font-weight: 800; }
+.led-f { display: flex; gap: 7px; margin: 0 0 12px; flex-wrap: wrap; } .led-f button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; border: 2px solid transparent; background: var(--soft); color: var(--text); border-radius: 13px; padding: 6px 13px; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+.led-f .o { border-color: #E8892B; } .led-f .on { background: var(--pri-bg); color: var(--pri-ink); } .led-f img { width: 20px; height: 20px; border-radius: 5px; }
+.led-bd { display: inline-flex; align-items: center; gap: 5px; background: #F2A24B; color: #33220a; border-radius: 9px; padding: 2px 9px 2px 4px; font-size: 14px; font-weight: 900; vertical-align: middle; white-space: nowrap; } .led-bd img { width: 19px; height: 19px; border-radius: 5px; }
+.sf-open .led-bd { margin: 3px 0; }
+.led-go { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
