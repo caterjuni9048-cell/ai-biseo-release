@@ -176,11 +176,13 @@ const BiseoBucket = (() => {
     let m = $("bk-modal");
     if (!m) {
       m = mk("div", "modal-backdrop"); m.id = "bk-modal"; const box = mk("div", "modal-box"), list = mk("div"), x = mk("button", "btn", "닫기"); list.id = "bk-saved"; x.type = "button"; x.onclick = () => m.classList.remove("open");
-      box.append(mk("div", "card-title", "통 사진"), list, x); m.append(box); document.body.append(m);
+      const add = mk("div", "bk-acts"), inp = mk("input"), go = mk("button", "btn btn-primary", "새로 만들기"); inp.type = "text"; inp.id = "bk-new"; inp.maxLength = 60; inp.placeholder = "제품·수량 (예: 제품명 3말(백색))"; go.type = "button";
+      go.onclick = () => { const raw = inp.value.trim(), name = raw && BiseoMsg.prodKey(raw); if (!name) { showToast("제품 이름을 적어 주세요"); return; } const color = BiseoMsg.lidColor(raw), el2 = row({ id: "free", raw, color, key: (name + "|" + color).slice(0, 80), title: "" }, seq); $("bk-saved").prepend(el2); inp.value = ""; el2.querySelector("button").click(); };
+      add.append(inp, go); box.append(mk("div", "card-title", "통 사진"), add, list, x); m.append(box); document.body.append(m);
     }
     const list = $("bk-saved"), my = ++seq; cur = ""; list.textContent = "불러오는 중입니다…"; m.classList.add("open");
     let rows; try { rows = await Store.bucketList(); } catch (e) { list.textContent = "불러오지 못했습니다. 로그인과 인터넷을 확인해 주세요"; return; }
-    list.textContent = rows.length ? "" : "저장한 사진이 아직 없습니다. 출고 업무의 공장 문자 창에서 처음 고르면 여기에 쌓입니다";
+    list.textContent = rows.length ? "" : "저장한 사진이 아직 없습니다. 위에 제품을 적고 [새로 만들기]를 누르세요";
     rows.forEach(r => { const title = r.title || r.key.replace(/\|$/, "").replace("|", " · "), raw = title.split("\n")[0]; const it = { id: "free", raw, key: r.key, title: r.title || "", color: "" }; list.append(row(it, seq)); });
   }
   return { openSaved, show, drop, compose, itemsOf, fileName };
