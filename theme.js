@@ -2,7 +2,10 @@
    새 화면을 만들 때는 밝은 색만 적으면 됨(여기서 자동으로 바뀜). 손으로 정한 색은 skin.css */
 (function () {
   "use strict";
-  const mq = window.matchMedia("(prefers-color-scheme: dark)"), orig = new WeakMap(), memo = new Map();
+  const mq = window.matchMedia("(prefers-color-scheme: dark)"), KEY = "biseo_theme", orig = new WeakMap(), memo = new Map();
+  // v3.2 삼성 인터넷은 폰이 어두워도 앱에는 "밝음"이라고 알리고 색을 억지로 뒤집음(준 1/1 캡처: 흰 칸 → #0d0d0d). 설정 > 화면 색 [어둡게]를 고르면 앱이 가진 어두운 색을 직접 씀
+  const mode = () => { try { const v = localStorage.getItem(KEY); return v === "light" || v === "dark" ? v : "auto"; } catch (e) { return "auto"; } };
+  const isDark = () => mode() === "auto" ? mq.matches : mode() === "dark";
   const lin = v => { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
   const gam = v => Math.round(255 * Math.min(1, Math.max(0, v <= .0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - .055)));
   function toLch(r, g, b) {
@@ -49,12 +52,24 @@
   const conv = css => css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{([^{}]*)\}/g, (m, b) => "{" + block(b) + "}");
   function paint(el) {
     if (!orig.has(el)) orig.set(el, el.textContent);
-    const t = mq.matches ? conv(orig.get(el)) : orig.get(el);
+    const t = isDark() ? conv(orig.get(el)) : orig.get(el);
     if (el.textContent !== t) el.textContent = t;
   }
-  const all = () => document.querySelectorAll("style").forEach(paint);
+  const DARK = /prefers-color-scheme:\s*dark/, medias = [];
+  function sheets() {   // 어두울 때만 쓰는 모양(@media)도 고른 대로 켜고 끔
+    for (const s of document.styleSheets) { let rs; try { rs = s.cssRules; } catch (e) { continue; } for (const r of rs) if (r.media && DARK.test(r.media.mediaText) && !medias.includes(r)) medias.push(r); }
+    const m = mode(); medias.forEach(r => { r.media.mediaText = m === "auto" ? "(prefers-color-scheme: dark)" : m === "dark" ? "all" : "not all"; });
+  }
+  const metas = [...document.querySelectorAll('meta[name="theme-color"]')].map(e => [e, e.content]);
+  function all() {
+    const m = mode(); sheets(); document.querySelectorAll("style").forEach(paint);
+    document.documentElement.style.colorScheme = m === "auto" ? "" : m;
+    const cs = document.querySelector('meta[name="color-scheme"]'); if (cs) cs.content = m === "auto" ? "light dark" : m;
+    metas.forEach(([e, c]) => { e.content = m === "auto" ? c : m === "dark" ? "#141d25" : "#edf2f5"; });
+    document.querySelectorAll("[data-theme-v]").forEach(b => { b.classList.toggle("active", b.dataset.themeV === m); b.setAttribute("aria-pressed", String(b.dataset.themeV === m)); });
+  }
   all();
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.tagName === "STYLE") paint(n); }))).observe(document.head, { childList: true });
-  mq.addEventListener("change", all);
-  window.BiseoTheme = { conv };
+  mq.addEventListener("change", all); document.addEventListener("DOMContentLoaded", all);
+  window.BiseoTheme = { conv, set(v) { try { v === "auto" ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, v); } catch (e) {} all(); } };
 })();

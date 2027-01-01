@@ -1,9 +1,9 @@
 /* 준의 업무비서 — 서비스워커 (오프라인 보기 + 버전별 캐시) */
-const VERSION = "3.1.0";
+const VERSION = "3.2.0";
 const CACHE = "biseo-v" + VERSION;
 const SHELL = [
   "./", "index.html", "skin.css", "theme.js", "update.js", "config.js", "store.js", "learn.js", "form.js", "fill.js", "delay.js", "ship.js", "ipcha.js", "picker.js", "intake.js", "talk.js", "command.js", "ksend.js", "keep.js", "calls.js", "memo.js", "usage.js", "pin.js", "orders.js", "reqs.js", "supabase.js", "manifest.webmanifest",
-  "icons/note-192.png", "icons/note-512.png", "icons/robot.png",
+  "icons/mic-tile.png", "icons/note-192.png", "icons/note-512.png", "icons/note-art.png",
   "icons/A_work.png", "icons/A_ai.png", "icons/A_archive.png",
   "icons/A_settings.png", "icons/A_ledger.png", "icons/A_approve.png", "icons/A_merge.png",
   "icons/A_prod.png", "icons/A_order.png", "icons/A_call.png", "icons/A_stock.png"

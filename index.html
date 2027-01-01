@@ -1285,7 +1285,6 @@
     .todo-row.ship-fold.task-fold { border-left-color: #9ca3af; } .task-fold .done-tag { margin: 0; }
     .task-fold .sf-l2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
     @container (max-width: 430px) { .ship-fold .sf-st { grid-column: 2 / 5; flex-direction: row; flex-wrap: wrap; align-items: center; max-width: none; } .ship-fold .sf-ar { grid-column: 4; grid-row: 1; } }
-    .sf-bar { display: flex; align-items: center; gap: 6px; margin: 6px 0; } .sf-bar small { margin-right: auto; color: #6b7280; font-size: 13px; word-break: keep-all; } .sf-bar .btn { flex-shrink: 0; }
     .ship .sh-head { flex-wrap: wrap; } .sh-head .sh-fold { flex-shrink: 0; white-space: nowrap; }
     /* v1.97 공장별 색: 공장 제목·접힌 칸·펼친 카드를 같은 색으로 */
     .fc-a { --fc: #0891b2; --fbg: #cffafe; --ftx: #155e75; } .fc-b { --fc: #db2777; --fbg: #fce7f3; --ftx: #9d174d; }
@@ -1472,7 +1471,7 @@
             <div class="hm-st"><span class="cloud-pill" id="cloud-pill">예시 모드</span><div class="mini-status"><span class="dot-old" data-src="sms">●문자</span> <span class="dot-old" data-src="kakao">●카톡</span> <span class="dot-old" data-src="call">●통화</span></div></div></div>
           <div style="display:flex; gap:6px; flex-shrink:0;"><span class="sample-tag ds">예시</span><span class="badge badge-type" id="top-ai-badge">Claude</span></div>
         </div>
-        <section class="hm-hero"><img src="icons/robot.png" alt="" width="212">
+        <section class="hm-hero"><img src="icons/note-art.png" alt="" width="170">
           <b id="hm-hero-t">승인할 업무 <span id="home-pending">0건</span></b><p id="hm-hero-s"></p>
           <button type="button" class="hm-go" id="hm-hero-b" onclick="homeHero()">승인 대기 보기</button>
         </section>
@@ -1609,29 +1608,31 @@
 
           <!-- 선택 날짜 / 기간 업무 -->
           <div class="card">
-            <div class="card-title">
-              <span id="work-list-title">2026-12-14 업무 목록</span>
+            <div class="wk-head"><!-- v3.2 제목·거르기·펼치기를 한 줄로(준 1/1) -->
+              <span class="card-title" id="work-list-title">2026-12-14 업무 목록</span>
               <span class="sample-tag ds">예시</span>
-            </div>
-            <details class="wf-box" id="work-filter"><summary id="work-filter-sum">🔍 거르기: 전체 · 모든 종류</summary>
+            <details class="wf-box" id="work-filter"><summary id="work-filter-sum">거르기</summary></details>
+              <button type="button" class="btn btn-sm" id="work-fold-btn" onclick="shipFoldAll(!shipAnyOpen())">모두 펼치기</button>
+            <div id="work-filter-chips">
             <div class="filter-row work-chips" id="work-src-chips">
               <button class="chip-btn active" data-wsrc="all" onclick="setWorkFilter('src','all')">전체</button>
-              <button class="chip-btn" data-wsrc="kakao" onclick="setWorkFilter('src','kakao')">💛 카톡</button>
-              <button class="chip-btn" data-wsrc="call" onclick="setWorkFilter('src','call')">📞 통화</button>
-              <button class="chip-btn" data-wsrc="sms" onclick="setWorkFilter('src','sms')">💬 문자</button>
-              <button class="chip-btn" data-wsrc="direct" onclick="setWorkFilter('src','direct')">✍️ 직접 입력</button>
+              <button class="chip-btn" data-wsrc="kakao" onclick="setWorkFilter('src','kakao')">카톡</button>
+              <button class="chip-btn" data-wsrc="call" onclick="setWorkFilter('src','call')">통화</button>
+              <button class="chip-btn" data-wsrc="sms" onclick="setWorkFilter('src','sms')">문자</button>
+              <button class="chip-btn" data-wsrc="direct" onclick="setWorkFilter('src','direct')">직접 입력</button>
             </div>
             <div class="filter-row work-chips" id="work-cat-chips">
-              <button class="chip-btn active" data-wcat="all" onclick="setWorkFilter('cat','all')">모든 종류</button>
-              <button class="chip-btn cat-make" data-wcat="생산" onclick="setWorkFilter('cat','생산')">🏭 생산</button>
-              <button class="chip-btn cat-out" data-wcat="출고" onclick="setWorkFilter('cat','출고')">🚚 출고</button>
-              <button class="chip-btn cat-in" data-wcat="원료입고" onclick="setWorkFilter('cat','원료입고')">🧪 원료 입고</button>
-              <button class="chip-btn cat-in" data-wcat="액상입고" onclick="setWorkFilter('cat','액상입고')">💧 액상 입고</button>
-              <button class="chip-btn cat-in" data-wcat="지대입고" onclick="setWorkFilter('cat','지대입고')">📦 지대 입고</button>
-              <button class="chip-btn cat-disp" data-wcat="배차" onclick="setWorkFilter('cat','배차')">🚛 배차</button>
-              <button class="chip-btn cat-etc" data-wcat="기타" onclick="setWorkFilter('cat','기타')">📌 기타</button>
+              <button class="chip-btn active" data-wcat="all" onclick="setWorkFilter('cat','all')">전체</button>
+              <button class="chip-btn cat-make" data-wcat="생산" onclick="setWorkFilter('cat','생산')">생산</button>
+              <button class="chip-btn cat-out" data-wcat="출고" onclick="setWorkFilter('cat','출고')">출고</button>
+              <button class="chip-btn cat-in" data-wcat="원료입고" onclick="setWorkFilter('cat','원료입고')" aria-label="원료 입고">원료</button>
+              <button class="chip-btn cat-in" data-wcat="액상입고" onclick="setWorkFilter('cat','액상입고')" aria-label="액상 입고">액상</button>
+              <button class="chip-btn cat-in" data-wcat="지대입고" onclick="setWorkFilter('cat','지대입고')" aria-label="지대 입고">지대</button>
+              <button class="chip-btn cat-disp" data-wcat="배차" onclick="setWorkFilter('cat','배차')">배차</button>
+              <button class="chip-btn cat-etc" data-wcat="기타" onclick="setWorkFilter('cat','기타')">기타</button>
             </div>
-            </details>
+            </div>
+            </div>
             <details class="late-box" id="work-late" style="display:none;"><summary id="work-late-sum"></summary><div id="work-late-list"></div></details>
             <div id="approved-work-list"></div>
           </div>
@@ -1730,6 +1731,12 @@
           <div id="ai-now" style="font-weight:700;margin-bottom:8px;"></div>
           <div id="ai-order"></div>
           <div class="muted cloud-only block" style="font-size:14px; margin-top:8px;">1번이 멈추면 다음 AI가 대신하고, 다시 되면 1번으로 돌아갑니다. 바뀔 때마다 폰으로 알려 드립니다. Gemini는 무료 키라 문자·카톡·통화 내용이 구글 서비스 개선에 쓰일 수 있습니다.</div>
+        </div>
+
+        <div class="card" id="theme-card">
+          <div class="card-title">화면 색</div>
+          <div class="seg-tabs th-tabs"><button class="seg-btn" data-theme-v="auto" onclick="BiseoTheme.set('auto')">폰 설정대로</button><button class="seg-btn" data-theme-v="light" onclick="BiseoTheme.set('light')">밝게</button><button class="seg-btn" data-theme-v="dark" onclick="BiseoTheme.set('dark')">어둡게</button></div>
+          <div class="muted" style="font-size:14px;margin-top:8px;">주황 단추가 검붉게 보이거나 화면이 새까맣게 보이면 [어둡게]를 누르세요. 이 기기에만 적용됩니다.</div>
         </div>
 
         <div class="card cloud-only block" id="ai-usage"></div>
@@ -2110,7 +2117,7 @@
     <div class="talk-mini"><span>📞 통화 중 <b id="talk-mini-t"></b></span><button onclick="Talk.mini(false)">열기</button><button class="x" onclick="Talk.hangup()">종료</button></div>
   </div>
   <!-- v1.20 말로 저장 -->
-  <button type="button" class="cmd-fab cloud-only" id="cmd-fab" onclick="Cmd.start()"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></svg></i><span>음성 명령</span></button>
+  <button type="button" class="cmd-fab cloud-only" id="cmd-fab" onclick="Cmd.start()"><i><img src="icons/mic-tile.png" alt="" width="62" height="62"></i><span>음성 명령</span></button>
   <div id="cmd-bar" role="status" aria-live="polite"></div>
   <div id="voice-ov" class="voice-ov" role="dialog" aria-live="polite">
     <div class="voice-box">
@@ -2496,8 +2503,9 @@
 
       const box = document.getElementById("pending-list");
       box.style.display = pendingCollapsed ? "none" : "block";
+      box.closest(".card").classList.toggle("none0", cnt === 0);   // v3.2 0건이면 한 줄만
       if (cnt === 0) {
-        box.innerHTML = `<div class="muted" style="padding:8px 0;">승인 대기 항목이 없습니다.</div>`;
+        box.innerHTML = "";
         return;
       }
 
@@ -4409,6 +4417,7 @@
       box.open = localStorage.getItem("biseo_late_fold") !== "1";
       box.addEventListener("toggle", () => { try { prefSet("biseo_late_fold", box.open ? "0" : "1"); } catch (e) {} });
     })();
+    const wkDay = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}(${"일월화수목금토"[new Date(d + "T00:00:00Z").getUTCDay()]})`;   // v3.2 연도는 위 날짜 칸에 있음
     function renderWorkList() {
       renderLate();
       recalcCars();   // v1.30 입차 맞추기
@@ -4416,10 +4425,10 @@
       const listEl = document.getElementById("approved-work-list");
       let list = [];
       if (workPeriod === "today") {
-        titleEl.textContent = `${selectedDate} 업무`;
+        titleEl.textContent = `${wkDay(selectedDate)} 업무`;
         list = approvedTasks.filter(t => t.date === selectedDate);
       } else if (dayPick) {   // v1.9.6 주간·월간에서 누른 날
-        titleEl.innerHTML = `${dayPick} 업무 <button class="btn btn-sm" id="work-all-btn" onclick="clearDayPick()">${workPeriod === "week" ? "주간" : "월간"} 전체 보기</button>`;
+        titleEl.innerHTML = `${wkDay(dayPick)} 업무 <button class="btn btn-sm" id="work-all-btn" onclick="clearDayPick()">${workPeriod === "week" ? "주간" : "월간"} 전체 보기</button>`;
         list = approvedTasks.filter(t => t.date === dayPick);
       } else if (workPeriod === "week") {
         const [ws, we] = weekRange(selectedDate);
@@ -4439,6 +4448,7 @@
       list = list.filter(t => (!workSrc.length || workSrc.includes(t.source || "direct"))
         && (!workCat.length || workCat.includes(catKey(t.category || "기타")) || (workCat.includes("배차") && isDispatch(t.tag, t.rawContent || t.summary, t.category))));   // v1.19 배차 칩 = 종류 배차 + 배차 표시
       syncWorkChips(all - list.length);   // v1.41 접힌 거르기 줄에 안 보이는 수
+      { const fb = document.getElementById("work-fold-btn"); fb.style.display = list.length ? "" : "none"; fb.textContent = shipAnyOpen() ? "모두 접기" : "모두 펼치기"; }
       if (list.length === 0) {
         listEl.innerHTML = `<div class="muted" style="padding:16px 0; text-align:center;">${all ? "고른 칩에 맞는 업무가 없습니다." : "등록된 업무가 없습니다."}</div>` + shipCxHtml(shipCx);
         return;
@@ -4460,7 +4470,7 @@
       const sorted = sortWork(open, taskGK);
       const groups = WGROUPS.map(g => [g, sorted.filter(t => taskGK(t).group === g)]).filter(g => g[1].length);
       const inG = (xs, g) => xs.filter(t => taskGK(t).group === g), doneS = sortWork(closed, taskGK);
-      listEl.innerHTML = shipFoldBar(list.some(useShipCard)) + groups.map(([g, ts]) => { const n = inG(closed, g).length; return groupTitle(g, ts.length, n) + facTitles(g, ts, row, inG(list, g)); }).join("") +
+      listEl.innerHTML = groups.map(([g, ts]) => { const n = inG(closed, g).length; return groupTitle(g, ts.length, n) + facTitles(g, ts, row, inG(list, g)); }).join("") +
         (closed.length ? `<div class="done-group-title">완료 ${closed.length}건</div>` + WGROUPS.map(g => { const ts = inG(doneS, g); return ts.length ? doneTitle(g, ts.length) + facTitles(g, ts, row, null, true) : ""; }).join("") : "") + shipCxHtml(shipCx);
       reapplyLinkHi();   // v1.21
     }
@@ -4668,10 +4678,10 @@
       document.querySelectorAll("[data-wcat]").forEach(b => b.classList.toggle("active", b.dataset.wcat === "all" ? !workCat.length : workCat.includes(b.dataset.wcat)));
       // v1.41 접힌 한 줄 요약: 고른 것 + 거르기로 안 보이는 수
       const box = document.getElementById("work-filter"), sum = document.getElementById("work-filter-sum"); if (!box || !sum) return;
-      const nm = b => b.textContent.replace(/^[^\p{L}\p{N}]+/u, "").trim();
+      const nm = b => b.getAttribute("aria-label") || b.textContent.trim();
       const pick = (sel, arr, all) => arr.length ? [...document.querySelectorAll(sel)].filter(b => arr.includes(b.dataset.wsrc || b.dataset.wcat)).map(nm).join("·") : all;
       const on = !!(workSrc.length || workCat.length);
-      sum.textContent = `🔍 거르기: ${pick("[data-wsrc]", workSrc, "전체")} · ${pick("[data-wcat]", workCat, "모든 종류")}${on && hiddenN ? ` (${hiddenN}건 안 보임)` : ""}`;
+      sum.textContent = on ? `거르기: ${[pick("[data-wsrc]", workSrc, ""), pick("[data-wcat]", workCat, "")].filter(Boolean).join(" · ")}${hiddenN ? ` (${hiddenN}건 안 보임)` : ""}` : "거르기";   // v3.2 고른 것이 없으면 "거르기"만
       box.classList.toggle("on", on);
     }
     (function wfInit() {   // 펼침/접힘 이 기기에 기억(기본 접힘)
