@@ -879,6 +879,24 @@
     return l.re ? "배차 안 됨" : l.st === "on" ? "" : !l.cars.length ? "차량 없음" : l.cars.length < l.need ? `차량 ${l.cars.length}/${l.need}대` : "";
   }
   function noCar(t, now) { const w = noCarWhy(t); return w && now >= Date.parse(`${noCarDay(t)}T${NOCAR_AT}:00+09:00`) ? w : ""; }
+  /** v3.13 완료 확인(준 1/1 "체크 완료를 안 누르는 건들이 있는지 항상 확인"). 서버 missDone과 같은 규칙(비교 시험 t_v3130) → 한쪽만 고치지 말 것.
+      안 끝난 업무 = "완료"(지난 날짜 60일, 오늘 것은 18:00부터) · 출고완료만 누르고 빠진 확인(최근 7일, 톤수 있는 출고) = "배차확인·출고증" · 아니면 "". t는 noCar와 같고 time·createdAt을 더함 */
+  const BRIEF_CALL = /^(?:오늘\s*|아침\s*|저녁\s*)?(?:업무\s*)?(?:보고\s*)?(?:브리핑|업무\s*보고)\s*(?:전화|통화)?$/;
+  function missDone(t, now, slip, ok) {
+    if (!t || t.status !== "정상" || !t.date) return "";
+    const c = String(t.content || "").replace(/(^\s*|[①-⑨]\s*)(?:출고|생산|(?:원료|액상|지대) 입고): /g, "$1"), k = new Date(now + 9 * 3600000).toISOString(), today = k.slice(0, 10), d = t.date;
+    if (d > today || (t.time && t.category !== "출고" && BRIEF_CALL.test(c.trim()))) return "";
+    if (!t.done) {
+      if (d < today) return d >= addDays(today, -60) ? "완료" : "";
+      const made = Date.parse(t.createdAt || ""), plan = t.time ? Date.parse(`${d}T${t.time}:00+09:00`) : NaN;
+      return k.slice(11, 16) < "18:00" || made > now - 30 * 60000 || plan + 3600000 > now ? "" : "완료";
+    }
+    const p = String((t.details || {}).product || "").trim();
+    if (ok || d < addDays(today, -7) || !isCheckShip(t) || NOT_TRUCK.test(c) || tonsOf(p || c) === null) return "";
+    const on = shipSteps(t).on, out = ["출고확인문자", "배차문자", "공장출고문자", "배차확인"].filter((_, i) => !on[i]);
+    if (slip === "안 보냄" || slip === "받아 둠") out.splice(out.includes("배차확인") ? out.length - 1 : out.length, 0, "출고증");
+    return out.join("·");
+  }
   /** v1.42 글이 공장 이름(정확히)·별칭(맨 앞)이면 그 공장 정식 이름, 아니면 "" (서버 factoryOfName과 같음). org = settings.org */
   function factoryOfName(v, org) {
     const t = String(v == null ? "" : v).replace(/\s+/g, ""); if (!t) return "";
@@ -1102,7 +1120,7 @@
     if (x.head_by) return String(x.head || "");
     return String(x.head || "") || autoHead(x.category, x.tag, text);
   }
-  window.BiseoMsg = { setFacts, prodKey, noteLoadTime, isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, noCar, noCarDay, noCarWhy, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, dayFits, dongClash, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser, useSet, useMiss, contentSync, realSent, areaText, loadTimeFor };
+  window.BiseoMsg = { missDone, setFacts, prodKey, noteLoadTime, isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, noCar, noCarDay, noCarWhy, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, dayFits, dongClash, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser, useSet, useMiss, contentSync, realSent, areaText, loadTimeFor };
   // v1.35 출고 확인 칸(모양 검사). v1.56 'o' 출고확인문자 · '1' 배차문자 · 'f' 공장출고문자 · '2' 배차확인(이 대수로 끝)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
@@ -1318,7 +1336,7 @@
       rawAliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string"), factory: x.factory ? esc(x.factory) : "", rawFactory: x.factory || "",
       tons: x.tons === null || x.tons === undefined ? null : Number(x.tons), plt: x.plt === null || x.plt === undefined ? null : Number(x.plt), perPlt: x.per_plt ? Number(x.per_plt) : null, fromMsg: x.src === "문자", fromBook: x.src === "장부", company: x.company ? esc(x.company) : "",   // v1.69 공장 재고 글
       asOf: x.src === "장부" && x.book_at ? kst(x.book_at) : x.as_of ? kst(x.as_of) : null }));   // v1.87 장부 줄은 장부를 저장한 때
-    out.dayChecks = (d.day_checks || []).filter(c => !(c && ((typeof c.slot === "string" && c.slot.startsWith("놓침")) || (c.production && ["지남", "미배차"].includes(c.production.kind))))).map(cleanDayCheck).filter(Boolean).slice(0, 5);   // v1.35 놓친 업무 전화 행은 점검 아님
+    out.dayChecks = (d.day_checks || []).filter(c => !(c && ((typeof c.slot === "string" && c.slot.startsWith("놓침")) || (c.production && ["지남", "미배차", "완료확인"].includes(c.production.kind))))).map(cleanDayCheck).filter(Boolean).slice(0, 5);   // v1.35 놓친 업무 전화 행은 점검 아님
     out.missCall = missCallCfg(d.settings && d.settings.miss_call);   // v1.35
     out.ttsVoice = /^F[1-5]$/.test(String(d.settings && d.settings.tts_voice || "")) ? d.settings.tts_voice : "phone";   // v1.38 비서 전화 여자 목소리(Supertonic)
     // v1.12 공장·회사 목록 (글은 escape)
@@ -1379,7 +1397,7 @@
   // ---------- v1.43 기기끼리 맞추기: 화면에서 고른 것을 항목 1개 = 1줄(DB ui_state)로 ----------
   // set = 글 목록, rows = [{id, day}], map = {열쇠: 값}, one = 값 하나. 한 줄씩이라 두 기기가 동시에 바꿔도 서로 안 지움
   const UI_DEF = {
-    biseo_dmatch_hide: ["dmatch_hide", "set"], biseo_notdup: ["notdup", "set"], biseo_delay_ok: ["delay_ok", "set"], biseo_dtodo_hide: ["dtodo_hide", "rows"],
+    biseo_dmatch_hide: ["dmatch_hide", "set"], biseo_notdup: ["notdup", "set"], biseo_delay_ok: ["delay_ok", "set"], biseo_step_ok: ["step_ok", "set"], biseo_dtodo_hide: ["dtodo_hide", "rows"],
     biseo_dispatch_mode: ["dispatch_mode", "map"], biseo_draft_edits: ["draft_edits", "map"], biseo_msg_edits: ["msg_edits", "map"], biseo_msg_learn: ["msg_learn", "map"], biseo_msg_cmp: ["msg_cmp", "map"],
     biseo_kakao_room: ["kakao_room", "one"], biseo_dispatch_to: ["dispatch_to", "one"], biseo_fac_sender: ["fac_sender", "one"], "biseo-work-src": ["work_src", "one"], "biseo-work-cat": ["work_cat", "one"],
     "biseo-wf-open": ["wf_open", "one"], biseo_dtodo_fold: ["dtodo_fold", "one"], biseo_late_fold: ["late_fold", "one"], biseo_room_fold: ["room_fold", "one"]

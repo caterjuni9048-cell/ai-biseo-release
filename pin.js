@@ -110,7 +110,7 @@
       const b = el("button", "pin-badge", `승인 ${pendingProposals.length}`); b.type = "button"; b.title = "승인 대기 열기";
       b.addEventListener("click", () => goApp("#pending")); badges.append(b);
     }
-    const late = lateTasks().length; if (late) badges.append(el("span", "pin-badge", `지난 ${late}`));
+    const late = lateTasks().length; if (late) badges.append(el("span", "pin-badge", `완료 확인 ${late}`));
     day(today);
     day(addDays(today, 1), "내일");
   }

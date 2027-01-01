@@ -21,7 +21,7 @@ const BiseoSlip = (() => {
     if (n !== seq) return;
     if (!ok || JSON.stringify(now) !== JSON.stringify(ST) || JSON.stringify(ph) !== JSON.stringify(PH)) { ok = true; ST = now; PH = ph; redraw(); }
   }
-  function redraw() { try { renderWorkList(); } catch (e) {} if (cur) rows(); }
+  function redraw() { try { renderWorkList(); renderHome(); } catch (e) {} if (cur) rows(); }
   /** 확인 불 줄의 [출고증] 칸: [상태, 작은 글]. 보낸 뒤에도 늘 눌러서 다시 보낼 수 있음 */
   function lamp(t) {
     const s = of(t); if (s === "보냄" && !t.done && photoLeft(t)) return ["wait", "사진 남음"]; if (s === "보냄") { const p = kstParts(ST[t.id].at); return ["on", p ? `${p.day === TODAY ? p.hm : p.md} 발송` : "발송"]; }
@@ -69,5 +69,5 @@ const BiseoSlip = (() => {
     if (Number.isFinite(d.h)) { clearTimeout(timer); const p = $("msg-slip-note"); if (p) p.remove(); frame.style.height = Math.min(Math.max(d.h, 80), 6000) + "px"; }
     if (typeof d.state === "string" && d.state !== of({ id: cur.open })) { seq++; ST[cur.open] = { s: d.state, at: d.state === "보냄" ? new Date().toISOString() : "" }; redraw(); }
   });
-  return { photoDone, wanted: () => want, view: () => view || "fac", load, lamp, alert, go, show, drop, _t: T, _st: o => { ST = o; } };
+  return { photoDone, wanted: () => want, view: () => view || "fac", load, state: of, lamp, alert, go, show, drop, _t: T, _st: o => { ST = o; } };
 })();
