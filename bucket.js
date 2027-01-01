@@ -16,7 +16,12 @@ const BiseoBucket = (() => {
     });
     return out;
   }
-  const lineOf = it => it.raw + (it.color && !/색|파랑|노랑|빨강/.test(it.raw) ? `(${it.color})` : "");
+  const COLORS = ["백색", "황색", "청색", "회색", "녹색", "적색"];
+  const QTY = /\d+(?:\.\d+)?\s*(?:말|포)/;
+  const bare = s => String(s || "").replace(/[(（][^()（）]*(?:색|뚜껑|파랑|노랑|빨강)[^()（）]*[)）]/g, " ").replace(/(?:백|황|청|회|녹|적)색(?:\s*뚜껑)?/g, " ").replace(QTY, " ").replace(/\s+/g, " ").trim();
+  /** "V쉴드코트 5말(황색)" — 이름은 준이 고쳐 쓴 것이 있으면 그것 */
+  const lineOf = (it, info) => { const q = (QTY.exec(it.raw) || [""])[0].replace(/\s+/g, ""), nm = (info && info.name) || bare(it.raw) || it.raw, col = it.color || (info && info.color) || ""; return [nm, q].filter(Boolean).join(" ") + (col ? `(${col})` : ""); };
+  const infoOf = p => { const [name, color] = String((p && p.title) || "").split("|"); return { name: name || "", color: COLORS.includes(color) ? color : "" }; };
   const textKey = it => "biseo_bucket:" + it.id + ":" + it.raw;
   const saved = it => { try { return localStorage.getItem(textKey(it)); } catch (e) { return null; } };
   const fileName = first => (String(first || "").replace(/[^0-9A-Za-z가-힣]+/g, "_").replace(/^_+|_+$/g, "") || "통사진") + ".jpg";
@@ -110,19 +115,23 @@ const BiseoBucket = (() => {
   }
   async function build(it, body, alive) {
     const pics = mk("div", "bk-pics"), ta = mk("textarea"), out = mk("img", "bk-out"), note = mk("div", "muted"), acts = mk("div", "bk-acts");
-    ta.rows = 3; ta.value = saved(it) ?? (it.title || lineOf(it)); ta.setAttribute("aria-label", "사진에 쓸 문구"); out.alt = "완성 사진"; out.style.display = "none";
+    ta.rows = 3; ta.value = saved(it) ?? lineOf(it); ta.setAttribute("aria-label", "사진에 쓸 문구"); out.alt = "완성 사진"; out.style.display = "none";
     const pics2 = mk("div", "bk-pics"), h = t => mk("div", "bk-no", t);
-    body.append(h("보낼 사진 1 · 통 + 라벨 합친 사진"), pics, mk("div", "muted", "사진에 쓸 문구 (줄마다 한 줄)"), ta, out, h("보낼 사진 2 · 라벨지가 있는 위치 사진"), pics2, note, acts);
+    const colorRow = mk("div", "bk-chips");
+    body.append(h("보낼 사진 1 · 통 + 라벨 합친 사진"), colorRow, pics, mk("div", "muted", "사진에 쓸 문구 (줄마다 한 줄)"), ta, out, h("보낼 사진 2 · 라벨지가 있는 위치 사진"), pics2, note, acts);
+    const color = () => it.color || infoOf(mem[it.key]).color;
+    const lidKey = () => /\d\s*말/.test(it.raw) && color() ? "_lid:" + color() : it.key;   // 말통은 뚜껑색끼리 같은 통 사진
+    const bucketSrc = () => (mem[lidKey()] || {}).bucket || (mem[it.key] || {}).bucket || "";
     let file = null, posFiles = [], posData = [], n = 0, timer = 0;
     const files = () => [file, ...posFiles];   // 위치 사진은 합치지 않고 두 번째 장으로 같이 보냄
     const slot = (field, title) => {
       const l = mk("label", "bk-pick"), img = mk("img"), cap = mk("span"), inp = mk("input"); inp.type = "file";  inp.accept = "image/*"; inp.hidden = true; l.dataset.f = field;
-      const paint = () => { const v = (mem[it.key] || {})[field]; img.style.display = v ? "" : "none"; if (v) img.src = v; cap.textContent = v ? title + " · 바꾸기" : "＋ " + title + " 고르기"; };
+      const paint = () => { const v = field === "bucket" ? bucketSrc() : (mem[it.key] || {})[field]; if (field === "bucket" && color()) title = color() + " 통 사진"; img.style.display = v ? "" : "none"; if (v) img.src = v; cap.textContent = v ? title + " · 바꾸기" : "＋ " + title + " 고르기"; };
       inp.onchange = async () => {
         const f = inp.files[0]; inp.value = ""; if (!f) return;
         try {
-          const v = await shrink(f, field === "label" ? 900 : 1250); mem[it.key] = { ...mem[it.key], [field]: v }; paint(); draw();
-          try { await Store.bucketPut(it.key, { [field]: v }); } catch (e) { showToast("사진을 저장하지 못했습니다. 이번에만 씁니다"); }
+          const v = await shrink(f, field === "label" ? 900 : 1250); const key = field === "bucket" ? lidKey() : it.key; mem[key] = { ...mem[key], [field]: v }; paint(); draw();
+          try { await Store.bucketPut(key, { [field]: v }); } catch (e) { showToast("사진을 저장하지 못했습니다. 이번에만 씁니다"); }
         } catch (e) { showToast("사진을 열지 못했습니다"); }
       };
       l.append(img, cap, inp); pics.append(l); return paint;
@@ -195,7 +204,7 @@ const BiseoBucket = (() => {
     const save = () => { if (!file) return; files().forEach(f => { const a = mk("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }); };
     const bSave = btn("사진 저장", save);
     async function draw() {
-      const my = ++n, p = mem[it.key] || {}, lines = ta.value.split("\n").map(s => s.trim()).filter(Boolean);
+      const my = ++n, p = { ...mem[it.key], bucket: bucketSrc() }, lines = ta.value.split("\n").map(s => s.trim()).filter(Boolean);
       file = null; posFiles = []; posData = []; bCopy2.style.display = marked().length ? "" : "none"; [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = true);
       if (!p.bucket || !lines.length) { out.style.display = "none"; note.textContent = p.bucket ? "문구를 적어 주세요" : "통 사진을 고르면 완성 사진이 나옵니다. 한 번 고르면 같은 제품·색은 다시 안 고릅니다"; return; }
       try {
@@ -205,11 +214,19 @@ const BiseoBucket = (() => {
         note.textContent = [p.label ? "" : "라벨 사진 없이 만들었습니다. 라벨이 있으면 골라 주세요", posFiles.length ? `사진 ${posFiles.length + 1}장을 함께 보냅니다` : "표시한 선반이 없어 1장만 보냅니다"].filter(Boolean).join(" · "); [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = false);
       } catch (e) { if (my === n) { out.style.display = "none"; note.textContent = "사진을 만들지 못했습니다. 인터넷을 확인하고 다시 열어 주세요"; } }
     }
+    /** 고쳐 쓴 제품 이름·고른 색을 제품에 기억(다음 출고는 수량만 바뀜) */
+    const remember = (name, col) => { const title = name + "|" + col; if (title === String((mem[it.key] || {}).title || "|")) return; mem[it.key] = { ...mem[it.key], title }; Store.bucketPut(it.key, { title }).catch(() => showToast("이름을 저장하지 못했습니다")); };
+    ta.onchange = () => { const m = /^\s*(.+?)\s*\d+(?:\.\d+)?\s*(?:말|포)/.exec(ta.value.split("\n")[0] || ""); if (m && bare(m[1]) && bare(m[1]) !== bare(it.raw)) remember(bare(m[1]), color()); };
+    const colors = () => { colorRow.textContent = ""; colorRow.style.display = it.color || !/\d\s*말/.test(it.raw) ? "none" : ""; if (colorRow.style.display) return;
+      colorRow.append(mk("span", "muted", "뚜껑색")); COLORS.forEach(c => { const b = mk("button", "btn btn-sm", c); b.type = "button"; b.setAttribute("aria-pressed", String(c === color()));
+        b.onclick = async () => { remember(infoOf(mem[it.key]).name, c); if (saved(it) === null) ta.value = lineOf(it, infoOf(mem[it.key])); await loadLid(); colors(); paintA(); draw(); }; colorRow.append(b); }); };
+    const loadLid = async () => { const k = lidKey(); if (k === it.key || mem[k]) return; try { const r = await Store.bucketGet(k); mem[k] = { bucket: r && r.bucket }; } catch (e) {} };
     ta.oninput = () => { try { localStorage.setItem(textKey(it), ta.value); } catch (e) {} clearTimeout(timer); file = null; [bShare, bCopy, bCopy2, bSave].forEach(b => b.disabled = true); timer = setTimeout(draw, 400); };
     paintA(); paintB(); paintC(); note.textContent = "저장한 사진을 찾는 중입니다…";
     await Promise.all(SHELVES.filter(k => !mem[k]).map(async k => { try { const r = await Store.bucketGet(k); mem[k] = { pos: r && r.pos }; } catch (e) {} }));
-    if (!mem[it.key]) { try { const r = await Store.bucketGet(it.key); mem[it.key] = { ...(r ? { bucket: r.bucket, label: r.label, pos: r.pos, mark: r.mark } : {}), ...mem[it.key] }; } catch (e) { showToast("저장한 사진을 불러오지 못했습니다"); } }
-    if (!alive()) return; paintA(); paintB(); paintC(); draw();
+    if (!mem[it.key]) { try { const r = await Store.bucketGet(it.key); mem[it.key] = { ...(r ? { bucket: r.bucket, label: r.label, pos: r.pos, mark: r.mark, title: r.title } : {}), ...mem[it.key] }; } catch (e) { showToast("저장한 사진을 불러오지 못했습니다"); } }
+    await loadLid(); if (!alive()) return; if (saved(it) === null) ta.value = lineOf(it, infoOf(mem[it.key]));
+    colors(); paintA(); paintB(); paintC(); draw();
   }
   /** 설정 > 통 사진: 출고 업무 없이 저장해 둔 사진으로 만들어 보냄 */
   async function openSaved() {
@@ -217,13 +234,13 @@ const BiseoBucket = (() => {
     if (!m) {
       m = mk("div", "modal-backdrop"); m.id = "bk-modal"; const box = mk("div", "modal-box"), list = mk("div"), x = mk("button", "btn", "닫기"); list.id = "bk-saved"; x.type = "button"; x.onclick = () => m.classList.remove("open");
       const add = mk("div", "bk-acts"), inp = mk("input"), go = mk("button", "btn btn-primary", "새로 만들기"); inp.type = "text"; inp.id = "bk-new"; inp.maxLength = 60; inp.placeholder = "제품·수량 (예: 제품명 3말(백색))"; go.type = "button";
-      go.onclick = () => { const raw = inp.value.trim(), name = raw && BiseoMsg.prodKey(raw); if (!name) { showToast("제품 이름을 적어 주세요"); return; } const color = BiseoMsg.lidColor(raw), el2 = row({ id: "free", raw, color, key: (name + "|" + color).slice(0, 80), title: "" }, seq); $("bk-saved").prepend(el2); inp.value = ""; el2.querySelector("button").click(); };
+      go.onclick = () => { const raw = inp.value.trim(), name = raw && BiseoMsg.prodKey(raw); if (!name) { showToast("제품 이름을 적어 주세요"); return; } const color = BiseoMsg.lidColor(raw), el2 = row({ id: "free", raw, color, key: (name + "|" + color).slice(0, 80) }, seq); $("bk-saved").prepend(el2); inp.value = ""; el2.querySelector("button").click(); };
       add.append(inp, go); box.append(mk("div", "card-title", "통 사진"), add, list, x); m.append(box); document.body.append(m);
     }
     const list = $("bk-saved"), my = ++seq; cur = ""; list.textContent = "불러오는 중입니다…"; m.classList.add("open");
-    let rows; try { rows = (await Store.bucketList()).filter(r => !r.key.startsWith("_shelf")); } catch (e) { list.textContent = "불러오지 못했습니다. 로그인과 인터넷을 확인해 주세요"; return; }
+    let rows; try { rows = (await Store.bucketList()).filter(r => !r.key.startsWith("_")); } catch (e) { list.textContent = "불러오지 못했습니다. 로그인과 인터넷을 확인해 주세요"; return; }
     list.textContent = rows.length ? "" : "저장한 사진이 아직 없습니다. 위에 제품을 적고 [새로 만들기]를 누르세요";
-    rows.forEach(r => { const title = r.title || r.key.replace(/\|$/, "").replace("|", " · "), raw = title.split("\n")[0]; const it = { id: "free", raw, key: r.key, title: r.title || "", color: "" }; list.append(row(it, seq)); });
+    rows.forEach(r => { const [nm, col] = r.key.split("|"), info = infoOf(r), raw = `${info.name || nm} 1말`; const it = { id: "free", raw, key: r.key, color: col || info.color || "" }; list.append(row(it, seq)); });
   }
   return { fingerprint, spotsFor, openSaved, show, drop, compose, itemsOf, fileName };
 })();
