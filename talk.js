@@ -504,7 +504,7 @@ const Talk = (() => {
     if (!(window.Store && Store.enabled && Store.user)) { showToast("로그인한 뒤 쓸 수 있습니다"); return; }
     if (voiceSess) { if (!voiceSess.keepOpen) { showToast("말로 저장을 먼저 끝내 주세요"); return; } voiceStop(); }
     if (chatBusy) { showToast("앞 질문의 답을 기다리는 중입니다"); return; }
-    const s = S = W || blank(); W = null; s.about = String(about || "").replace(/[\s"]+/g, " ").trim().slice(0, 160); clearTimeout(s.warmEnd); clearTimeout(s.keep); clearTimeout(warmTm); s.last = s.pullAt = Date.now();   // v1.63 미리 해 둔 연결이 있으면 그대로 씀
+    const s = S = W || blank(); W = null; s.link = !!fromLink; s.about = String(about || "").replace(/[\s"]+/g, " ").trim().slice(0, 160); clearTimeout(s.warmEnd); clearTimeout(s.keep); clearTimeout(warmTm); s.last = s.pullAt = Date.now();   // v1.63 미리 해 둔 연결이 있으면 그대로 씀
     show("연결 중…"); paintVol(); paint(); paintLines(); paintCard();
     if (!navigator.onLine) { end("offline"); return; }
     try {
@@ -546,6 +546,10 @@ const Talk = (() => {
     if (s.ctx) { try { s.ctx.close(); } catch (e) {} } if (s.wake) { try { s.wake.release(); } catch (e) {} }
     if (s.t0) { keep(s, true); flushLogs(); }
     const ok = why === "bye" || why === "user", talked = !!s.t0;
+    // v3.1 홈 화면 "비서 통화"로 열었는데 연결이 안 되거나 무료 한도가 차면 말로 저장으로 대신(준 1/1). 내 말이 한마디라도 오갔으면 안 넘김
+    if (s.link && (why === "quota" || why === "fail" || why === "cut") && !s.lines.some(l => l.who === "me")) {
+      hide(); showToast((why === "quota" ? "오늘 무료 통화 한도를 다 써서" : "통화가 연결되지 않아") + " 말로 저장으로 엽니다"); setTimeout(() => { if (S === s) voiceStart(true); }, 300); return;
+    }
     if (talked) { switchScreen("ai"); setAiSub("chat"); const cb = $("chat-box"); if (cb) cb.scrollTop = cb.scrollHeight; }   // 맨 아래(방금 통화 기록)부터 보이게
     if (ok) { if (!talked) { hide(); return; } $("talk-time").textContent = mmss(secOf(s)); $("talk-state").textContent = "통화 종료"; $("talk-btns").style.visibility = "hidden"; setTimeout(() => { if (S === s) hide(); }, 1200); return; }
     goChat(); dock(); ovEl.classList.add("ended"); redraw(); attach();
@@ -641,5 +645,5 @@ const Talk = (() => {
   window.addEventListener("hashchange", () => { if (location.hash !== "#talk") return; if (linkFromPop()) return; takeLinkHash(); if (CLOUD() && cloudReady) start(true); else linkWait = true; });
   function onReady() { flushLogs(); if (linkWait) { linkWait = false; setTimeout(() => start(true), 300); } }
 
-  return { warm, start, hangup, mute, loud, mini, place, attach, docked, fresh, active, onReady, onData, setVol, vol, flushLogs, again() { hide(); start(false); }, toVoice() { hide(); voiceStart(false); }, _t: { numKo, dowSay, answerOf, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
+  return { warm, start, hangup, mute, loud, mini, place, attach, docked, fresh, active, onReady, onData, setVol, vol, flushLogs, again() { const l = !!(S && S.link && !S.t0); hide(); start(l); }, toVoice() { hide(); voiceStart(false); }, _t: { numKo, dowSay, answerOf, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
 })();
