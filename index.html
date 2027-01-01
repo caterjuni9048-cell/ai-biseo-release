@@ -5446,14 +5446,17 @@
         + `<span class="hm-c"><b>${!t.vendor || t.vendor === "미확인" ? "회사 미확인" : t.vendor}${coHd(t)}${f ? `<span class="hm-f ${facCls(f)}">${escText(f)}</span>` : ""}</b><span>${w.hm || w.day ? (g === "출고" ? "" : g + " · ") : ""}${tx}</span></span>`
         + `<span class="hm-s${t.done ? " ok" : ""}">${t.done ? (ship ? "출고 완료" : "완료") : ship ? `확인 ${on}/5` : ""}${ship ? `<span class="hm-d">${v.map(x => `<i class="${x[0]}"></i>`).join("")}</span>` : ""}</span>${al.length ? `<span class="hm-a">${al.join(" · ")}</span>` : ""}</button>`;
     }
+    // v3.4.1 홈 오늘 업무는 생산 → 출고 → 입고 → 나머지(준 1/1). 같은 종류 안의 순서는 업무 화면과 같음
+    const HOME_ORD = ["생산", "출고", "입고"];
+    function homeSort(list) { const rk = t => (HOME_ORD.indexOf(taskGK(t).group) + 4) % 4; return sortWork(list, taskGK).sort((a, b) => rk(a) - rk(b)); }
     function homeTop(todays, today) {
       const n = pendingProposals.length, $ = id => document.getElementById(id);
       $("hm-hero-t").innerHTML = `승인할 업무${n ? "가" : ""}<br><span id="home-pending">${n}건</span>${n ? " 있습니다" : ""}`;
       $("hm-hero-b").textContent = n ? "승인 대기 보기" : "업무 보기";
       const nx = approvedTasks.filter(t => t.status === "정상" && !t.done && t.date >= today && taskGK(t).group === "출고").sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0)[0];
       $("hm-hero-s").textContent = nx ? `다음 출고 ${nx.date === today ? "오늘" : mdw(nx.date)} ${unesc(nx.vendor && nx.vendor !== "미확인" ? nx.vendor : "")}`.trim() : "예정된 출고 없음";
-      $("hm-cnt").innerHTML = ["출고", "입고", "생산"].map(g => `<span>${g}<b>${todays.filter(t => taskGK(t).group === g).length}</b></span>`).join("");
-      const list = [...sortWork(todays.filter(t => !t.done), taskGK), ...sortWork(todays.filter(t => t.done), taskGK)], show = homeAll ? list : list.slice(0, 6);
+      $("hm-cnt").innerHTML = HOME_ORD.map(g => `<span>${g}<b>${todays.filter(t => taskGK(t).group === g).length}</b></span>`).join("");
+      const list = [...homeSort(todays.filter(t => !t.done)), ...homeSort(todays.filter(t => t.done))], show = homeAll ? list : list.slice(0, 6);
       $("home-today-list").innerHTML = (show.map(homeTaskRow).join("") || `<div class="muted" style="padding:10px 0 12px;">오늘 업무 없음</div>`)
         + (list.length > 6 ? `<button type="button" class="btn btn-sm hm-more" onclick="homeAll=!homeAll;renderHome()">${homeAll ? "6건만 보기" : `나머지 ${list.length - 6}건 더 보기`}</button>` : "");
     }
