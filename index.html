@@ -1399,7 +1399,8 @@
     #ai-sub-chat:has(.talk-ov.dock) .chat-box { min-height: 180px; max-height: 40vh; }
     .chat-box > .talk-lines { flex: none; overflow: visible; margin: 0; max-width: none; }
     .chat-box > .talk-card { flex: none; max-height: none; max-width: none; margin: 0; }
-    body:has(.talk-ov.dock) .cmd-fab { display: none !important; }
+    body:has(.talk-ov.dock) .cmd-fab, body:has(.talk-ov.dock) #chat-cmd-btn { display: none !important; }
+    #ai-sub-chat .filter-row { gap: 6px; } #ai-sub-chat .chip-btn { padding-left: 11px; padding-right: 11px; } #ai-sub-chat #chat-clear-btn { min-width: 44px; min-height: 44px; }
     .talk-log > summary { cursor: pointer; font-weight: 700; min-height: 28px; } .talk-log .tl { margin-top: 6px; } .talk-log .tl b { color: #2f5d86; } .talk-log .tl.me b { color: #475569; }
     #chat-talk-btn.mic-call { transform:scale(1.25); box-shadow:0 0 0 4px rgba(122,162,255,.5); }
     .det-head .det-sep { color:#8a94a8; font-weight:400; margin:0 4px; }
@@ -1653,7 +1654,8 @@
             <button class="chip-btn" onclick="askPreset('오늘 할 일 알려줘')">오늘 할 일</button>
             <button class="chip-btn" onclick="askPreset('이번 주 일정 정리해줘')">이번 주 일정</button>
             <button class="chip-btn" onclick="askPreset('승인 대기 요약해줘')">승인 대기 요약</button>
-            <button class="chip-btn" id="chat-clear-btn" onclick="clearChat()" style="margin-left:auto;">🗑 대화 전체 삭제</button>
+            <button class="chip-btn" id="chat-cmd-btn" type="button" onclick="Cmd.start()">🎙 음성 명령</button>
+            <button class="chip-btn" id="chat-clear-btn" onclick="clearChat()" style="margin-left:auto;" aria-label="대화 전체 삭제" title="대화 전체 삭제">🗑</button>
           </div>
           <div class="filter-row demo-only">
             <button class="chip-btn active" onclick="runPresetNormal()">예시: 정상 등록 요청</button>
@@ -2057,7 +2059,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4 10h16M9 3v4M15 3v4M8.5 15l2.500 2.500 4.500-4.500"/></svg>
         <span>업무</span><span class="nav-n" id="bot-pending-cnt" data-n="2" aria-label="승인 대기">2</span>
       </button>
-      <span></span><!-- 음성 명령(#cmd-fab) 자리 -->
+      <span></span><!-- 비서 통화(#cmd-fab) 자리 -->
       <button class="nav-btn" data-screen="ai" onclick="switchScreen('ai')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-7l-5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 10h8M8 13h5"/></svg>
         <span>AI 비서</span>
@@ -2131,7 +2133,7 @@
     <div class="talk-mini"><span>📞 통화 중 <b id="talk-mini-t"></b></span><button onclick="Talk.mini(false)">열기</button><button class="x" onclick="Talk.hangup()">종료</button></div>
   </div>
   <!-- v1.20 말로 저장 -->
-  <button type="button" class="cmd-fab cloud-only" id="cmd-fab" onclick="Cmd.start()"><i><img src="icons/mic-tile.png" alt="" width="62" height="62"></i><span>음성 명령</span></button>
+  <button type="button" class="cmd-fab cloud-only" id="cmd-fab" onclick="Talk.start(false)"><i><img src="icons/call-tile.png" alt="" width="62" height="62"></i><span>비서 통화</span></button>
   <div id="cmd-bar" role="status" aria-live="polite"></div>
   <div id="voice-ov" class="voice-ov" role="dialog" aria-live="polite">
     <div class="voice-box">
