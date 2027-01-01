@@ -134,3 +134,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .card.none0 { padding-top: 12px; padding-bottom: 12px; } .card.none0 .card-title { margin: 0; } .card.none0 #toggle-pending-btn { display: none; }
 .th-tabs { display: flex; } .th-tabs .seg-btn { flex: 1; }
 .sh-date { color: var(--subtext); }
+
+/* v3.3 */
+html { overscroll-behavior-x: none; }   /* 옆으로 밀 때 브라우저의 앞뒤 화면 넘기기와 안 겹치게 */
+.kp-more { margin-top: 12px; }
+#work-main .cal-header { margin-bottom: 6px; }
