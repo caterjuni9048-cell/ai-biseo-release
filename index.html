@@ -1269,7 +1269,7 @@
     .fac-n { font-size: 14px; font-weight: 800; color: #854d0e; white-space: nowrap; margin-left: 6px; } .fac-n.all { color: #15803d; }
     /* v1.96 접힌 출고 칸 */
     .todo-row.ship-fold { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px 10px; align-items: center; padding: 8px 10px; margin: 8px 0; border: 1px solid var(--border); border-left: 5px solid #f59e0b; border-radius: 12px; cursor: pointer; container-type: inline-size; }
-    .ship-fold .todo-check { margin: 0; }
+    .ship-fold .todo-check { margin: 0; } .ship-fold > .chg-box { grid-column: 2 / -1; margin: 4px 0 0; }
     .sf-open { grid-column: 2; display: block; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
     .sf-l1 { display: block; font-size: 16px; font-weight: 800; } .sf-l1 > span:last-child:not(.co-head) { margin-left: 8px; font-size: 15px; font-weight: 600; }
     .sf-l2 { display: block; font-size: 14px; opacity: .7; }
@@ -2563,6 +2563,21 @@
     function setLedPick(k) { ledPick = k; renderPending(); const b = document.querySelector(".led-f .on"); if (b) b.focus({ preventScroll: true }); }
     function ledRows(p) { return `<div class="led-tb">${p.led.rows.map(r => `<div><span>${r.k}</span><p>${r.only ? "" : `${r.a ? `<s>${r.a}</s>` : `<em>빈칸</em>`} <i>→</i> `}<b>${r.b || "비움"}</b></p></div>`).join("")}</div>`; }
     const ledBand = p => `<div class="led-band">${LED_IMG}<b>장부앱에서 보냄</b><span class="led-act">${{ 새로: "새로 넣음", 뺌: "뺌" }[p.led.act] || "고침"}</span><small>${p.led.at}</small></div>`;
+    // v3.12 승인해 반영한 변경(준 1/1): '장부앱' 표시와 '변경 있음'을 한 칸으로. 무엇이 바뀌었는지 바로 보이고, 승인한 것이라 경고 모양은 안 씀
+    function chgLine(r) {
+      const a = r.a ? `<s>${r.a}</s>` : `<em>빈칸</em>`, b = `<b>${r.b || "비움"}</b>`;
+      if (r.only) return b;
+      if (r.k !== "품목" || !r.a || !r.b) return `${a} <i>→</i> ${b}`;
+      const x = r.a.split(", "), y = r.b.split(", "), out = x.filter(v => !y.includes(v)).join(", "), add = y.filter(v => !x.includes(v)).join(", ");
+      return out && add ? `<s>${out}</s> <i>→</i> <b>${add}</b>` : add ? `<b>${add}</b> 추가` : out ? `<s>${out}</s> 뺌` : `${a} <i>→</i> ${b}`;
+    }
+    const chgLines = t => String(t.summary).split("\n").filter(x => x.startsWith("🔄 변경:"));
+    function chgBox(t) {
+      const c = t.chg, ok = `<span class="chg-ok">✓ 승인 완료</span>`;
+      if (c) return `<div class="chg-box led"><div class="chg-h">${LED_IMG}<b>장부앱에서 ${c.act === "뺌" ? "뺌" : "고침"}</b><small>${c.at}</small>${ok}</div>${c.rows.map(r => `<p><span>${r.k}</span>${chgLine(r)}</p>`).join("")}</div>`;
+      const x = chgLines(t); if (!x.length) return "";
+      return `<div class="chg-box"><div class="chg-h"><b>🔄 고친 업무</b>${ok}</div>${x.map(l => `<p class="chg-msg">${l.replace("🔄 변경:", "").trim()}</p>`).join("")}</div>`;
+    }
     function ledCard(p) {
       const t = p.target, sum = String((t || p).summary || "").split("\n").filter(x => x.trim() && !x.startsWith("🔄")).slice(0, 2).join(" ");
       return `<div class="proposal-item led" id="pcard-${p.id}">${ledBand(p)}
@@ -4429,10 +4444,8 @@
     function taskDetNoFac(t) { if (!t.details || !isFacTask(t)) return t.details; const d = Object.assign({}, t.details); delete d.factory; return d; }
     function taskBodyCore(t) {
       const dd = taskDetNoFac(t);
-      if (!hasDetails(dd)) return `<div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${fmtSum(t.summary)}</div>`;   // v1.42.1 차량 칸 = 업무 내용 바로 아래(준 12/23)
-      const ch = String(t.summary).split("\n").filter(x => x.startsWith("🔄 변경:"));
-      return `<div class="${t.done ? "todo-done" : ""}">${detailsHtml(dd, t.vendor, isFacTask(t))}</div>`
-        + ch.map(x => `<div class="det-change">${x}</div>`).join("")
+      if (!hasDetails(dd)) return (t.chg ? chgBox(t) : "") + `<div class="${t.done ? "todo-done" : ""}" style="font-size:17px;">${fmtSum(t.summary)}</div>`;   // v1.42.1 차량 칸 = 업무 내용 바로 아래(준 12/23)
+      return chgBox(t) + `<div class="${t.done ? "todo-done" : ""}">${detailsHtml(dd, t.vendor, isFacTask(t))}</div>`
         + `<details class="det-orig"><summary>원래 글</summary><div style="white-space:pre-wrap;">${t.summary}</div></details>`;
     }
     function renderLate() {
@@ -4515,11 +4528,10 @@
       const warn = [];
       if (!t.done && isFacTask(t) && !(t.rawDetails && t.rawDetails.factory)) warn.push("공장 미확인");
       if (!t.done && (taskDupRow(t) || taskCoRow(t) || taskDateRow(t) || taskSplitRow(t) || taskJobRow(t))) warn.push("확인할 것 있음");
-      if (String(t.summary).split("\n").some(x => x.startsWith("🔄 변경:"))) warn.push("변경 있음");
       return `<div class="todo-row ship-fold task-fold wg-${taskGK(t).group}${t.done ? " done" : ""}" id="trow-${t.id}" onclick="if (!event.target.closest('input,button,a,select')) shipFold(${id}, true)">
         <input type="checkbox" class="todo-check" aria-label="완료" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${id})" />
-        <button type="button" class="sf-open" aria-expanded="false" onclick="shipFold(${id}, true)"><span class="sf-l1">${inSubBadge(t.category)}${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"} ${vendor}${coHd(t)}</span>${t.led ? ledBadge : ""}<span class="sf-l2">${line}</span></button>
-        <span class="sf-st">${t.done ? `<span class="sf-tag ok done-tag">${doneLabel(taskGK(t).group)}</span>` : ""}${warn.map(x => `<span class="sf-tag warn">⚠ ${x}</span>`).join("")}${taskTimeChip(t)}${taskWxChip(t)}</span><span class="sf-ar" aria-hidden="true">▼</span></div>`;
+        <button type="button" class="sf-open" aria-expanded="false" onclick="shipFold(${id}, true)"><span class="sf-l1">${inSubBadge(t.category)}${t.tag === "배차" ? "🚚" : SRC_ICON[t.source] || "✍️"} ${vendor}${coHd(t)}</span>${t.led && !t.chg ? ledBadge : ""}<span class="sf-l2">${line}</span></button>
+        <span class="sf-st">${t.done ? `<span class="sf-tag ok done-tag">${doneLabel(taskGK(t).group)}</span>` : ""}${warn.map(x => `<span class="sf-tag warn">⚠ ${x}</span>`).join("")}${taskTimeChip(t)}${taskWxChip(t)}</span><span class="sf-ar" aria-hidden="true">▼</span>${t.done ? "" : chgBox(t)}</div>`;
     }
 
     const CATS = ["출고", "원료입고", "액상입고", "지대입고", "생산", "배차", "기타"];   // v1.11 입고 3가지 / v1.19 배차

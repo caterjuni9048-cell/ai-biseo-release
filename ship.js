@@ -177,7 +177,6 @@ function shipAlerts(t) {
     const wet = s ? [s.from, s.to].find(x => x && x.st === "비") : null;
     if (wet) out.push(`${wet.kind} 예보`);
   }
-  if (String(t.summary).split("\n").some(x => x.startsWith("🔄 변경:"))) out.push("변경 있음");
   return out;
 }
 /** v1.97 공장별 색(준 12/30): 당진=청록, 공주=분홍, 그 밖의 공장=갈색, 미확인=회색. 빨강·파랑·보라·녹색·주황은 다른 뜻이 있어 안 씀 */
@@ -194,8 +193,8 @@ function shipRow(t) {
   const dots = `<span class="sf-dots" role="img" aria-label="${v.map(x => `${x.nm} ${x.sub}`).join(", ")}">${v.map(x => `<i class="${x.st}" title="${x.nm} ${x.sub}"></i>`).join("")}</span>`;
   return `<div class="todo-row ship-fold ${facCls((t.rawDetails || t.details || {}).factory)}${t.done ? " done" : ""}${nc ? " nocar" : ""}" id="trow-${t.id}" onclick="if (!event.target.closest('input,button,a,select')) shipFold(${id}, true)">
     <input type="checkbox" class="todo-check" aria-label="출고완료" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${id})" />
-    <button type="button" class="sf-open" aria-expanded="false" onclick="shipFold(${id}, true)"><span class="sf-l1">🏢 ${vendor}${coHd(t)}${d.dest ? `<span>${noBr(d.dest)}</span>` : ""}</span>${t.led ? ledBadge : ""}<span class="sf-l2">${line}</span></button>
-    <span class="sf-st">${nc ? `<span class="sf-tag nc-tag">🚨 미배차</span>` : ""}${tag}${shipAlerts(t).map(x => `<span class="sf-tag warn">⚠ ${x}</span>`).join("")}${taskTimeChip(t)}${dots}</span><span class="sf-ar" aria-hidden="true">▼</span></div>`;
+    <button type="button" class="sf-open" aria-expanded="false" onclick="shipFold(${id}, true)"><span class="sf-l1">🏢 ${vendor}${coHd(t)}${d.dest ? `<span>${noBr(d.dest)}</span>` : ""}</span>${t.led && !t.chg ? ledBadge : ""}<span class="sf-l2">${line}</span></button>
+    <span class="sf-st">${nc ? `<span class="sf-tag nc-tag">🚨 미배차</span>` : ""}${tag}${shipAlerts(t).map(x => `<span class="sf-tag warn">⚠ ${x}</span>`).join("")}${taskTimeChip(t)}${dots}</span><span class="sf-ar" aria-hidden="true">▼</span>${t.done ? "" : chgBox(t)}</div>`;
 }
 function stepUse(t) { return { category: t.rawCategory || t.category, vendor: t.rawVendor || "", details: t.rawDetails || {} }; }
 function shipCard(t) {
@@ -209,12 +208,11 @@ function shipCard(t) {
   const co = d.company && !sameCo(d.company, t.vendor) && !BiseoMsg.factoryOfName(d.company, orgSet()) ? d.company : "";
   const lines = [["출고공장", fac + (rec ? `<button class="fac-rec" type="button" onclick="setTaskFac(${id}, ${escText(JSON.stringify(rec.name))})">추천 ${escText(rec.label)} · ${escText(rec.why)}</button>` : "")], ["회사", co], ["제품", d.product ? detItems(noBr(d.product)) + (!t.done && BiseoMsg.useMiss(stepUse(t)) ? `<div class="use-miss">벽체·바닥 확인 필요</div>` : "") : ""], ["도착일시", noBr(d.arrive)], ["도착지", d.dest ? mapLink((t.rawDetails || t.details).dest, noBr(d.dest)) : ""], ["인수자", who], ["참조사항", noBr(d.note)], [det ? "" : "내용", det ? "" : fmtSum(t.summary)], ["배차", car.inline]].filter(x => x[1]);
   const vendor = !t.vendor || t.vendor === "미확인" ? "회사 미확인" : t.vendor;
-  const ch = String(t.summary).split("\n").filter(x => x.startsWith("🔄 변경:")).map(x => `<div class="det-change">${x}</div>`).join("");
   return `<div class="todo-row ship ${facCls((t.rawDetails || t.details || {}).factory)}${t.done ? " ship-done" : ""}${nc ? " nocar" : ""}" id="trow-${t.id}">
-    <div class="sh-head"><input type="checkbox" class="todo-check" aria-label="출고완료" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${id})" /><span class="sh-co">🏢 ${vendor}${coHd(t)}${t.tag === "배차" ? ` <span class="dispatch-badge">🚚 배차</span>` : ""}${t.led ? " " + ledBadge : ""}</span><span class="sh-date">${mdw(t.date)} · ${SRC_NAME[t.source] || "직접 입력"}</span>${taskTimeChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${catSelect(t)}<button type="button" class="btn btn-sm sh-fold" aria-expanded="true" onclick="shipFold(${id}, false)">▲ 접기</button></div>
+    <div class="sh-head"><input type="checkbox" class="todo-check" aria-label="출고완료" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${id})" /><span class="sh-co">🏢 ${vendor}${coHd(t)}${t.tag === "배차" ? ` <span class="dispatch-badge">🚚 배차</span>` : ""}${t.led && !t.chg ? " " + ledBadge : ""}</span><span class="sh-date">${mdw(t.date)} · ${SRC_NAME[t.source] || "직접 입력"}</span>${taskTimeChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${catSelect(t)}<button type="button" class="btn btn-sm sh-fold" aria-expanded="true" onclick="shipFold(${id}, false)">▲ 접기</button></div>
     ${nc ? `<div class="nc-card"><i aria-hidden="true">🚨</i><div><b>미배차 · ${nc}</b><span>상차일 14:00이 지났습니다</span></div></div>` : ""}${BiseoDelay.row(t)}${shipWxRow(t)}${taskDupRow(t)}${taskCoRow(t)}${taskDateRow(t)}${taskSplitRow(t)}${taskJobRow(t)}
     <div class="sh-body"><div class="sh-info">${lines.map(([k, v]) => `<span class="k${k === "배차" ? " k-car" : ""}">${k}</span><div class="v${k === "배차" ? " v-car" : k === "출고공장" && !fv ? " fac-unk" : ""}"${k === "출고공장" ? ` id="tfac-${t.id}"` : ""}>${v}</div>`).join("")}</div>${lampHtml(t)}</div>
-    ${car.wide || ""}${iptCard(t)}${ch}
+    ${car.wide || ""}${iptCard(t)}${chgBox(t)}
     <div class="sh-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${id})">✏️ 수정</button>${canShipCancel(t) ? `<button class="btn btn-sm btn-ship-cx" onclick="shipCancel(${id})">🚫 출고 취소</button>` : ""}<button class="btn btn-sm" onclick="cancelTask(${id})">등록 취소</button></div>
     ${det ? `<details class="det-orig"><summary>원래 글</summary><div style="white-space:pre-wrap;">${t.summary}</div></details>` : ""}${memoHtml(t)}
   </div>`;
