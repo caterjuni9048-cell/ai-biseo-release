@@ -866,6 +866,19 @@
     return { on: [on3("o"), on3("1"), on3("f"), car.st === "on", !!(t && t.done)], wait: [false, false, false, car.st === "wait" && !(t && t.done), false], car };
   }
   function isCheckShip(t) { return !!t && t.status === "정상" && (t.category === "출고" || (t.category === "배차" && tonsOf((t.details || {}).product) !== null)); }
+  /** v3.7 미배차 비상등(준 1/1): 상차일 14:00까지 차가 안 정해진 출고. t = {date, status, done, category, content, details, dispatch, checks}. 서버 noCar와 같은 규칙(비교 시험 t_v3700) → 한쪽만 고치지 말 것 */
+  const NOCAR_AT = "14:00", NOT_TRUCK = /^[\s①]*(?:송장|서류|문자|명세서)|(?:송장|서류|명세서)\s*(?:발송|보내)|(?:다시|시기|일정)\s*확인\s*$/;
+  /** 상차일 = 업무 날짜. 도착 칸에 적힌 아침 도착 날짜가 업무 날짜와 같으면(도착 날짜로 등록된 건) 그 전날 */
+  function noCarDay(t) { const a = String((t.details || {}).arrive || ""), k = loadKey(t), b = addDays(t.date, -1); return /\d{1,2}\s*(?:\/|월)\s*\d{1,2}/.test(a) && k.night && k.arr === t.date && k.day === b ? b : t.date; }
+  /** 미배차 까닭("차량 없음" · "차량 1/2대" · "배차 안 됨"), 아니면 "" (시각은 안 봄) */
+  function noCarWhy(t) {
+    if (!t || t.done || !t.date || !isCheckShip(t)) return "";
+    const c = String(t.content || "").replace(/(^\s*|[①-⑨]\s*)(?:출고|생산|(?:원료|액상|지대) 입고): /g, "$1"), p = String((t.details || {}).product || "").trim();
+    if (NOT_TRUCK.test(c) || tonsOf(p || c) === null) return "";
+    const l = carLamp(t);
+    return l.re ? "배차 안 됨" : l.st === "on" ? "" : !l.cars.length ? "차량 없음" : l.cars.length < l.need ? `차량 ${l.cars.length}/${l.need}대` : "";
+  }
+  function noCar(t, now) { const w = noCarWhy(t); return w && now >= Date.parse(`${noCarDay(t)}T${NOCAR_AT}:00+09:00`) ? w : ""; }
   /** v1.42 글이 공장 이름(정확히)·별칭(맨 앞)이면 그 공장 정식 이름, 아니면 "" (서버 factoryOfName과 같음). org = settings.org */
   function factoryOfName(v, org) {
     const t = String(v == null ? "" : v).replace(/\s+/g, ""); if (!t) return "";
@@ -1089,7 +1102,7 @@
     if (x.head_by) return String(x.head || "");
     return String(x.head || "") || autoHead(x.category, x.tag, text);
   }
-  window.BiseoMsg = { setFacts, prodKey, noteLoadTime, isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, dayFits, dongClash, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser, useSet, useMiss, contentSync, realSent, areaText, loadTimeFor };
+  window.BiseoMsg = { setFacts, prodKey, noteLoadTime, isBuildchem, buildchemText, palletLine, autoHead, splitHead, headOf, finKind, finProd, finPlace, finText, factoryText, facItem, facItems, facPlace, lidColor, dispTag, stripDisp, catText, factoryOfName, shipVendor, destKey, bareGu, dateArr, isCarChange, contactKey: (...a) => contactKey(...a), shipSteps, isCheckShip, noCar, noCarDay, noCarWhy, parseArrive, hourText, placeText, palletsOf, invoiceTons, receiverText, factoryLabel, loadTimeFor, confirmText, loadKey, modeWord, dispatchText, dispatchGroup, parseCars, matchCars, carScore, dayFits, dongClash, textEvents, carName, ipchaText, ipchaGroup, ipchaGroupKey, pendingDispatch, dispatchSent, phoneFmt, PLATE_RE, detailLine, parseSentDispatch, sameJob, BRANDLESS, isDispatchable, planWhy, skippedDispatch, shipDayFix, carsWanted, carNeed, carKey, carOks, carLamp, CAR_MAX, shipLines, spacePlaces, sameShip, dupLoser, useSet, useMiss, contentSync, realSent, areaText, loadTimeFor };
   // v1.35 출고 확인 칸(모양 검사). v1.56 'o' 출고확인문자 · '1' 배차문자 · 'f' 공장출고문자 · '2' 배차확인(이 대수로 끝)
   function checksOf(x) {
     const o = {}; if (!x || typeof x !== "object") return o;
@@ -1297,7 +1310,7 @@
       rawAliases: (Array.isArray(x.aliases) ? x.aliases : []).filter(a => typeof a === "string"), factory: x.factory ? esc(x.factory) : "", rawFactory: x.factory || "",
       tons: x.tons === null || x.tons === undefined ? null : Number(x.tons), plt: x.plt === null || x.plt === undefined ? null : Number(x.plt), perPlt: x.per_plt ? Number(x.per_plt) : null, fromMsg: x.src === "문자", fromBook: x.src === "장부", company: x.company ? esc(x.company) : "",   // v1.69 공장 재고 글
       asOf: x.src === "장부" && x.book_at ? kst(x.book_at) : x.as_of ? kst(x.as_of) : null }));   // v1.87 장부 줄은 장부를 저장한 때
-    out.dayChecks = (d.day_checks || []).filter(c => !(c && ((typeof c.slot === "string" && c.slot.startsWith("놓침")) || (c.production && c.production.kind === "지남")))).map(cleanDayCheck).filter(Boolean).slice(0, 5);   // v1.35 놓친 업무 전화 행은 점검 아님
+    out.dayChecks = (d.day_checks || []).filter(c => !(c && ((typeof c.slot === "string" && c.slot.startsWith("놓침")) || (c.production && ["지남", "미배차"].includes(c.production.kind))))).map(cleanDayCheck).filter(Boolean).slice(0, 5);   // v1.35 놓친 업무 전화 행은 점검 아님
     out.missCall = missCallCfg(d.settings && d.settings.miss_call);   // v1.35
     out.ttsVoice = /^F[1-5]$/.test(String(d.settings && d.settings.tts_voice || "")) ? d.settings.tts_voice : "phone";   // v1.38 비서 전화 여자 목소리(Supertonic)
     // v1.12 공장·회사 목록 (글은 escape)
