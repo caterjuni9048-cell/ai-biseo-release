@@ -1219,6 +1219,13 @@
       return { act: ["새로", "고침", "뺌"].includes(l.act) ? l.act : "고침", at: esc((k.date === kst(new Date().toISOString()).date ? "" : k.date.slice(5).replace("-", "/") + " ") + k.time), rows: l.fields.filter(x => x && typeof x === "object").slice(0, 20).map(x => ({ k: esc(String(x.k || "")), a: esc(String(x.a == null ? "" : x.a)), b: esc(String(x.b == null ? "" : x.b)), only: l.act === "새로" || x.f === "gone" || x.f === "made" })) }; };
     const ledSrc = p => ledOf(p) ? ["장부앱", "📒"] : src(p.source);
     const ledTask = {}; props.forEach(p => { if (p.status === "등록됨" && ledOf(p)) { ledTask["p" + p.id] = true; if (p.ref_task_id) ledTask[p.ref_task_id] = true; } });
+    // v3.12 승인해 반영한 장부앱 변경: 업무마다 마지막에 이어진 장부앱 고침을 하나로 합쳐 앞→뒤로 보임. 그 뒤 연락으로 또 고쳤으면 안 만듦
+    const upd = {}; props.filter(p => p.status === "등록됨" && p.ref_task_id).sort((a, b) => Date.parse(a.updated_at || 0) - Date.parse(b.updated_at || 0)).forEach(p => (upd[p.ref_task_id] = upd[p.ref_task_id] || []).push(p));
+    const chgOf = id => { const list = upd[id] || [], run = []; for (let i = list.length - 1; i >= 0; i--) { const l = ledOf(list[i]); if (!l) break; run.unshift(l); }
+      if (!run.length) return null;
+      const m = new Map(); run.forEach(l => l.rows.forEach(r => { const o = m.get(r.k); m.set(r.k, o ? { k: r.k, a: o.a, b: r.b, only: r.only } : { ...r }); }));
+      const rows = [...m.values()].filter(r => r.only || r.a !== r.b), last = run[run.length - 1];
+      return rows.length ? { act: last.act, at: last.at, rows } : null; };
     const toPend = p => ({
       led: ledOf(p), refGone: !!(p.ref_task_id && !taskById[p.ref_task_id]),
       room: roomOf(p), srcName: ledSrc(p)[0], srcIcon: ledSrc(p)[1], ...(pi => ({ person: pi.person, sentByMe: pi.out }))(personInfo(p)),
@@ -1272,6 +1279,7 @@
     out.approvedTasks = (d.tasks || []).map(t => ({
       head: esc(hd(t, "content")), rawHead: hd(t, "content"), headSaved: { head: t.head || null, by: t.head_by || null },
       led: !!(ledTask[t.id] || t.proposal_id && ledTask["p" + t.proposal_id]),   // v3.4 장부앱에서 고치거나 넣은 업무
+      chg: chgOf(t.id),   // v3.12 장부앱에서 고친 앞뒤 값
       id: t.id, vendor: esc(shipV(t)), summary: esc(ct(t, "content")), date: day(t.task_date), done: t.done, status: t.status,
       cancelKind: t.cancel_kind === "출고" ? "출고" : "", cancelReason: esc(t.cancel_reason || ""),   // v1.40 출고 취소
       proposalId: t.proposal_id, rawVendor: shipV(t), rawContent: t.content || "", rawCategory: t.category || "기타", auto: !!t.auto,   // v1.9.6 고치기 창용 원래 값
