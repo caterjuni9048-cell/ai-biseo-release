@@ -25,8 +25,13 @@ function lampView(t) {   // [상태(on|wait|go|off), 작은 글] × 5
   out.push(t.done ? ["on", msgLog(t, "c").n ? "완료·글 발송" : "완료"] : ["off", "출고 전"]);
   return out;
 }
+/** 화면에 보이는 확인 불 6개(v3.6, 준 1/1 "출고증 보내기 칸도 12345 안에"): 공장출고문자 앞에 출고증. 저장하는 체크 번호(lampView·shipSteps)는 그대로 */
+function lampList(t) {
+  const out = lampView(t).map(([st, sub], i) => ({ k: LAMPS[i][0], nm: LAMPS[i][1], st, sub, tap: `lampTap(${idArg(t.id)}, ${i})` })), [st, sub] = BiseoSlip.lamp(t);
+  out.splice(2, 0, { k: "slip", nm: "출고증", st, sub, tap: `BiseoSlip.go(${idArg(t.id)})` }); return out;
+}
 function lampHtml(t) {
-  return `<div class="sh-lamps">${lampView(t).map(([st, sub], i) => `<button type="button" class="lamp ${st}" data-lamp="${LAMPS[i][0]}" onclick="lampTap(${idArg(t.id)}, ${i})" aria-label="${LAMPS[i][1]} ${sub}"><i></i><span>${LAMPS[i][1].replace(/(문자|확인|완료)$/, "<wbr>$1")}<small>${sub}</small></span></button>`).join("")}</div>`;
+  return `<div class="sh-lamps">${lampList(t).map(x => `<button type="button" class="lamp ${x.st}" data-lamp="${x.k}" onclick="${x.tap}" aria-label="${x.nm} ${x.sub}"><i></i><span>${x.nm.replace(/(문자|확인|완료)$/, "<wbr>$1")}<small>${x.sub}</small></span></button>`).join("")}</div>`;
 }
 function lampTap(id, i) {
   const t = shipTaskById(id); if (!t) return;
@@ -165,12 +170,12 @@ function facCls(name) {
   return "fc " + (!f ? "fc-n" : /당진|주양/.test(f) ? "fc-a" : /공주|빌드켐/.test(f) ? "fc-b" : "fc-c");
 }
 function shipRow(t) {
-  const d = t.details || {}, id = idArg(t.id), v = lampView(t);
+  const d = t.details || {}, id = idArg(t.id), v = lampList(t);
   const vendor = !t.vendor || t.vendor === "미확인" ? "회사 미확인" : t.vendor;
-  const left = t.done ? [] : LAMPS.filter((x, i) => v[i][0] !== "on").map(x => x[1]);
+  const left = t.done ? [] : v.filter(x => x.st !== "on" && !(x.k === "slip" && x.st === "off")).map(x => x.nm);   // 출고증을 확인 못 한 건은 남은 일로 안 셈
   const tag = t.done ? `<span class="sf-tag ok">출고완료</span>` : `<span class="sf-tag">남음: ${left.length > 2 ? `${left[0]} 외 ${left.length - 1}` : left.join(" · ")}</span>`;
   const line = [d.arrive ? `${noBr(d.arrive)} 도착` : mdw(t.date), d.product ? noBr(d.product) : String(t.summary).split("\n")[0]].filter(Boolean).join(" · ");
-  const dots = `<span class="sf-dots" role="img" aria-label="${v.map((x, i) => `${LAMPS[i][1]} ${x[1]}`).join(", ")}">${v.map((x, i) => `<i class="${x[0]}" title="${LAMPS[i][1]} ${x[1]}"></i>`).join("")}</span>`;
+  const dots = `<span class="sf-dots" role="img" aria-label="${v.map(x => `${x.nm} ${x.sub}`).join(", ")}">${v.map(x => `<i class="${x.st}" title="${x.nm} ${x.sub}"></i>`).join("")}</span>`;
   return `<div class="todo-row ship-fold ${facCls((t.rawDetails || t.details || {}).factory)}${t.done ? " done" : ""}" id="trow-${t.id}" onclick="if (!event.target.closest('input,button,a,select')) shipFold(${id}, true)">
     <input type="checkbox" class="todo-check" aria-label="출고완료" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${id})" />
     <button type="button" class="sf-open" aria-expanded="false" onclick="shipFold(${id}, true)"><span class="sf-l1">🏢 ${vendor}${coHd(t)}${d.dest ? `<span>${noBr(d.dest)}</span>` : ""}</span>${t.led ? ledBadge : ""}<span class="sf-l2">${line}</span></button>
@@ -191,7 +196,7 @@ function shipCard(t) {
   const ch = String(t.summary).split("\n").filter(x => x.startsWith("🔄 변경:")).map(x => `<div class="det-change">${x}</div>`).join("");
   return `<div class="todo-row ship ${facCls((t.rawDetails || t.details || {}).factory)}${t.done ? " ship-done" : ""}" id="trow-${t.id}">
     <div class="sh-head"><input type="checkbox" class="todo-check" aria-label="출고완료" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${id})" /><span class="sh-co">🏢 ${vendor}${coHd(t)}${t.tag === "배차" ? ` <span class="dispatch-badge">🚚 배차</span>` : ""}${t.led ? " " + ledBadge : ""}</span><span class="sh-date">${mdw(t.date)} · ${SRC_NAME[t.source] || "직접 입력"}</span>${taskTimeChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${catSelect(t)}<button type="button" class="btn btn-sm sh-fold" aria-expanded="true" onclick="shipFold(${id}, false)">▲ 접기</button></div>
-    ${BiseoDelay.row(t)}${BiseoSlip.row(t)}${shipWxRow(t)}${taskDupRow(t)}${taskCoRow(t)}${taskDateRow(t)}${taskSplitRow(t)}${taskJobRow(t)}
+    ${BiseoDelay.row(t)}${shipWxRow(t)}${taskDupRow(t)}${taskCoRow(t)}${taskDateRow(t)}${taskSplitRow(t)}${taskJobRow(t)}
     <div class="sh-body"><div class="sh-info">${lines.map(([k, v]) => `<span class="k${k === "배차" ? " k-car" : ""}">${k}</span><div class="v${k === "배차" ? " v-car" : k === "출고공장" && !fv ? " fac-unk" : ""}"${k === "출고공장" ? ` id="tfac-${t.id}"` : ""}>${v}</div>`).join("")}</div>${lampHtml(t)}</div>
     ${car.wide || ""}${iptCard(t)}${ch}
     <div class="sh-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${id})">✏️ 수정</button>${canShipCancel(t) ? `<button class="btn btn-sm btn-ship-cx" onclick="shipCancel(${id})">🚫 출고 취소</button>` : ""}<button class="btn btn-sm" onclick="cancelTask(${id})">등록 취소</button></div>
