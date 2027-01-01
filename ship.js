@@ -150,6 +150,7 @@ function shipAlerts(t) {
     if ((t.details || {}).product && BiseoMsg.useMiss(stepUse(t))) out.push("벽체·바닥 확인");
     if (BiseoMsg.carLamp(stepTask(t)).re) out.push("배차 다시 확인");
     if (BiseoDelay.of(t).length) out.push("일정 밀림 연락");   // v2.2
+    if (BiseoSlip.alert(t)) out.push(BiseoSlip.alert(t));   // v3.5
     if (taskDupRow(t) || taskCoRow(t) || taskDateRow(t) || taskSplitRow(t) || taskJobRow(t)) out.push("확인할 것 있음");
     const c = t.date >= TODAY && latestCheck(), s = c && c.spots && c.spots[t.id];
     const wet = s ? [s.from, s.to].find(x => x && x.st === "비") : null;
@@ -190,7 +191,7 @@ function shipCard(t) {
   const ch = String(t.summary).split("\n").filter(x => x.startsWith("🔄 변경:")).map(x => `<div class="det-change">${x}</div>`).join("");
   return `<div class="todo-row ship ${facCls((t.rawDetails || t.details || {}).factory)}${t.done ? " ship-done" : ""}" id="trow-${t.id}">
     <div class="sh-head"><input type="checkbox" class="todo-check" aria-label="출고완료" ${t.done ? "checked" : ""} onchange="toggleTaskDone(${id})" /><span class="sh-co">🏢 ${vendor}${coHd(t)}${t.tag === "배차" ? ` <span class="dispatch-badge">🚚 배차</span>` : ""}${t.led ? " " + ledBadge : ""}</span><span class="sh-date">${mdw(t.date)} · ${SRC_NAME[t.source] || "직접 입력"}</span>${taskTimeChip(t)}${t.origin === "직접" ? ` <span class="direct-badge">직접 등록</span>` : ""}${t.auto ? ` <span class="auto-badge" title="통화에서 승인 없이 바로 등록">📞 자동</span>` : ""}${catSelect(t)}<button type="button" class="btn btn-sm sh-fold" aria-expanded="true" onclick="shipFold(${id}, false)">▲ 접기</button></div>
-    ${BiseoDelay.row(t)}${shipWxRow(t)}${taskDupRow(t)}${taskCoRow(t)}${taskDateRow(t)}${taskSplitRow(t)}${taskJobRow(t)}
+    ${BiseoDelay.row(t)}${BiseoSlip.row(t)}${shipWxRow(t)}${taskDupRow(t)}${taskCoRow(t)}${taskDateRow(t)}${taskSplitRow(t)}${taskJobRow(t)}
     <div class="sh-body"><div class="sh-info">${lines.map(([k, v]) => `<span class="k${k === "배차" ? " k-car" : ""}">${k}</span><div class="v${k === "배차" ? " v-car" : k === "출고공장" && !fv ? " fac-unk" : ""}"${k === "출고공장" ? ` id="tfac-${t.id}"` : ""}>${v}</div>`).join("")}</div>${lampHtml(t)}</div>
     ${car.wide || ""}${iptCard(t)}${ch}
     <div class="sh-btns"><button class="btn btn-sm task-edit-btn" onclick="openEditTask(${id})">✏️ 수정</button>${canShipCancel(t) ? `<button class="btn btn-sm btn-ship-cx" onclick="shipCancel(${id})">🚫 출고 취소</button>` : ""}<button class="btn btn-sm" onclick="cancelTask(${id})">등록 취소</button></div>

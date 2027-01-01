@@ -1206,6 +1206,12 @@
     .home-det { font-size:14px; color:var(--subtext); margin-top:3px; line-height:1.4; word-break:keep-all; overflow-wrap:anywhere; }
     .job-row { font-size:14px; margin:4px 0; padding:6px 8px; border:1px dashed #6a8cff; border-radius:10px; line-height:1.45; overflow-wrap:anywhere; }
     .job-row .btn { margin-left:4px; }
+    .slip-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 12px; border:1px solid var(--border); border-radius:12px; padding:6px 12px; margin-bottom:8px; font-size:14px; font-weight:700; }
+    .slip-row.now { border-color:#eab308; background:#fef9c3; color:#713f12; } .slip-row.ok { color:#15803d; }
+    .modal-box.slip-open > .btn-row { position:static; }   /* 출고증을 보는 동안 공장 글 단추가 화면 아래를 가리지 않게 */
+    .slip-hd { font-weight:800; font-size:16px; margin:12px 0 6px; } .slip-one { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 0; } .slip-one + .slip-one { border-top:1px solid var(--border); }
+    .slip-one span { min-width:0; overflow-wrap:anywhere; } .slip-one small { display:block; font-size:13px; color:#b45309; font-weight:700; } .slip-one.ok small { color:#15803d; } .slip-one .btn { flex:none; }
+    #msg-slip-view iframe { display:block; width:100%; border:0; border-radius:14px; background:#18181b; } #msg-slip-view .slip-out { display:inline-block; color:inherit; font-size:13px; padding:8px 0; }
     .msg-mode { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:6px 0; font-size:14px; color:#f5c451; }
     .msg-mode span { flex:1 1 100%; }
     .call-perm { margin-top:6px; font-size:14px; }
@@ -2180,6 +2186,7 @@
   <div id="msg-modal" class="modal-backdrop">
     <div class="modal-box">
       <div class="card-title" id="msg-title">✉️ 문자</div>
+      <div id="msg-slip" style="display:none;"><div class="slip-hd">① 출고증</div><div id="msg-slip-rows"></div><div id="msg-slip-view" style="display:none;"></div><div class="slip-hd">② 공장 문자</div></div>
       <div class="muted" id="msg-to" style="font-size:14px;"></div>
       <div class="msg-warn" id="msg-warn"></div>
       <div class="msg-mode" id="msg-mode" style="display:none;"><span id="msg-mode-q"></span><button class="btn btn-sm" type="button" id="msg-mode-y">🌙 야상</button><button class="btn btn-sm" type="button" id="msg-mode-d">☀️ 당착</button></div>
@@ -5728,7 +5735,7 @@
       document.getElementById("msg-parts").style.display = document.getElementById("msg-intake").style.display = "none"; ipchaRow(); iptRow();
       document.getElementById("msg-mark-row").style.display = msgCur && msgCur.log ? "" : "none";
       if (msgCur && msgCur.toEdit && !msgCur.ip) msgCur.base = msgCur.pick && !saved ? document.getElementById("msg-text").value : msgCur.base;
-      learnRow();
+      learnRow(); BiseoSlip.show(msgCur);
       document.getElementById("msg-modal").classList.add("open");
     }
     // v1.30.1 배차 문자: 도착 시각·'야상/당착' 말이 없으면 준이 고름 → 그 업무들에 기억, 글 다시 만듦
@@ -5753,7 +5760,7 @@
     }
     document.getElementById("msg-mode-y").addEventListener("click", () => msgPickMode("야상"));
     document.getElementById("msg-mode-d").addEventListener("click", () => msgPickMode("당착"));
-    function closeMsgModal() { const c = msgCur, v = document.getElementById("msg-text").value; document.getElementById("msg-modal").classList.remove("open"); msgCur = null; clearTimeout(learnTimer); learnClose(c, v); }
+    function closeMsgModal() { const c = msgCur, v = document.getElementById("msg-text").value; document.getElementById("msg-modal").classList.remove("open"); msgCur = null; BiseoSlip.drop(); clearTimeout(learnTimer); learnClose(c, v); }
     function msgCopy() { if (msgEmpty()) return; copyText(document.getElementById("msg-text").value, "문자를 복사했습니다"); msgUse(false); }
     function msgSms() {
       if (msgEmpty(true)) return;
@@ -6905,7 +6912,7 @@
         integratedIdx = ti >= 0 ? ti : Math.max(0, integratedDates.length - 1);
         if (document.getElementById("ai-sub-summary").style.display !== "none") renderIntegratedCards();
       }
-      renderPending(); renderCalendar(); renderWorkList(); renderArchive(); renderHome();
+      renderPending(); renderCalendar(); renderWorkList(); renderArchive(); renderHome(); BiseoSlip.load();   // v3.5 출고증 발송 여부
       if (workPeriod === "timeline" && document.getElementById("timeline-box").style.display !== "none") loadTimeline();   // v1.14 새 메시지 반영
       if (workPeriod === "contacts" && document.getElementById("contacts-box").style.display !== "none") loadContacts(true);   // v1.37
       const em = Store.user && Store.user.email;
@@ -7021,6 +7028,7 @@
   <script src="talk.js"></script>
   <script src="command.js"></script>
   <script src="ksend.js"></script>
+  <script src="slip.js"></script>
   <div id="login-overlay">
     <div class="card">
       <div class="card-title" style="font-size:20px">준의 업무비서 로그인</div>
