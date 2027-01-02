@@ -76,13 +76,45 @@
   function senderFromOrigin(text) {
     const m = String(text || "").match(/^\s*\[(통화|카톡|문자)\s+([^\]\n]*?)\s+\d{2}-\d{2}\s+\d{2}:\d{2}\]/);
     if (!m) return null;
-    if (m[1] === "문자") { const d = m[2].replace(/\D/g, "").slice(-4); return d ? "번호 끝 " + d : null; }
+    if (m[1] === "문자") { if (/^내가 보냄/.test(m[2])) return null; const d = m[2].replace(/\D/g, "").slice(-4); return /^\*/.test(m[2]) || d.length === 4 ? (d ? "번호 끝 " + d : null) : m[2].trim() || null; }
     if (m[1] === "카톡") { const i = m[2].lastIndexOf(" · "); return i >= 0 ? m[2].slice(i + 3) : m[2]; }
     return m[2];
   }
   const CAT_SHOW = { 원료입고: "원료 입고", 액상입고: "액상 입고", 지대입고: "지대 입고" };
   function catShow(c) { return c ? (CAT_SHOW[c] || c) : "종류 미정"; }
-  window.BiseoPerson = { personOf, pickSender, senderFromOrigin, pNames, catShow };
+  // ---------- v3.20 내가 보낸 글은 누구에게·어느 방에 썼는지(서버 peerShow·sentTo와 같음) ----------
+  function smsName(v) {   // 저장된 이름, 번호만이면 "번호 끝 1234", 화면 글자면 ""
+    const s = String(v == null ? "" : v).replace(/[\u2066-\u2069\u200e\u200f\u202a-\u202e]/g, "").replace(/\s+/g, " ").trim(); if (SENT_JUNK.test(s) || s === "미확인") return "";
+    const n = s.replace(/\s*\(?\+?[\d][\d\s-]{6,}\)?\s*$/, "").trim(), d = (n || s).replace(/\D/g, "");
+    return !n || d.length >= 7 ? "번호 끝 " + (d.slice(-4) || "없음") : n.slice(0, 40);
+  }
+  const cutP = (x, n) => { const a = Array.from(x); return a.length > n ? a.slice(0, n - 1).join("") + "…" : x; };
+  const peerCo = (flat, cos) => [...new Set(cos.map(x => String(x).replace(/\s+/g, "")))].filter(x => x.length >= 2 && !P_TITLE_ANY.test(x)).sort((a, b) => b.length - a.length).find(x => flat.startsWith(x) && flat.length > x.length && /^[가-힣A-Za-z]/.test(flat.slice(x.length))) || "";
+  function peerShow(sender, cos) {
+    const p = smsName(sender); if (!p || p === "나") return "";
+    const t = p.replace(/\s+-\s+.*$/, "").trim(), flat = t.replace(/\s+/g, ""), k = peerCo(flat, cos || []); if (!k) return cutP(t, 24);
+    let i = 0, j = 0; while (j < k.length) { if (!/\s/.test(t[i])) j++; i++; }   // 회사 이름이 끝난 자리
+    return cutP(k + " " + t.slice(i).trim(), 24);
+  }
+  function peerCos(org, senders) {
+    const o = org && typeof org === "object" ? org : {}, out = [], add = x => { if (typeof x === "string" && x.trim()) out.push(x.trim()); };
+    [].concat(Array.isArray(o.companies) ? o.companies : [], Array.isArray(o.factories) ? o.factories : []).forEach(c => { add(c && (c.rawName || c.name)); (c && Array.isArray(c.alias) ? c.alias : []).forEach(add); });
+    (Array.isArray(senders) ? senders : []).forEach(r => add(String((r && r.vendor) || "").replace(/[<>\s]+$/, "")));
+    return out;
+  }
+  /** ms = [{source, sender, room, outgoing}], main = {뺄 사람: 적을 사람}(같은 글을 둘에게 보낼 때). 내가 보낸 글이 아니면 "" */
+  function sentTo(ms, cos, main) {
+    const mine = (ms || []).filter(m => m && m.outgoing && m.source !== "call"), mk = main && typeof main === "object" ? main : {}; if (!mine.length) return "";
+    const pk = m => smsName(m.sender).replace(/\s+/g, "");
+    const rooms = [...new Set(mine.filter(m => m.source === "kakao").map(m => cutP(String(m.room || (m.sender === "나" ? "" : m.sender) || "").replace(/[\s\u0000-\u001f]+/g, " ").trim().replace(/\s*\d+\s*명$/, ""), 24)))];
+    const sms = mine.filter(m => m.source !== "kakao"), have = new Set(sms.map(pk));
+    const names = [...new Set(sms.filter(m => !(mk[pk(m)] && have.has(mk[pk(m)]))).map(m => peerShow(m.sender, cos)))].filter(Boolean);
+    const a = sms.length ? `내가 보냄 → ${names.length > 2 ? `${names[0]} 외 ${names.length - 1}명` : names.join(", ") || "받는 사람 모름"}` : "";
+    const b = rooms.length ? `내가 씀 · ${rooms.filter(Boolean).map(r => /방$/.test(r) ? r : r + " 방").join(", ") || "방 이름 모름"}` : "";
+    return [a, b].filter(Boolean).join(" / ");
+  }
+  function sentFromOrigin(text) { const m = /^\s*\[(문자|카톡)\s+([^\]\n]*?)\s+\d{2}-\d{2}\s+\d{2}:\d{2}\]\s*나:/.exec(String(text || "")); return !m ? "" : m[1] === "카톡" ? sentTo([{ source: "kakao", room: m[2], outgoing: true }], [], {}) : /^내가 보냄/.test(m[2]) ? m[2] : "내가 보냄 → 받는 사람 모름"; }   // 원문 메시지가 목록에 없을 때
+  window.BiseoPerson = { personOf, pickSender, senderFromOrigin, pNames, catShow, peerShow, peerCos, sentTo, sentFromOrigin };
   // ---- v1.29 출고 발주 확인·배차 문자 (AI 안 씀, 업무 칸 값만. 글자 그대로 = 화면엔 textarea.value로만) ----
   const MSG_DOW = ["일", "월", "화", "수", "목", "금", "토"];
   const SEOUL_GU = ["강남구", "강동구", "강북구", "관악구", "광진구", "구로구", "금천구", "노원구", "도봉구", "동대문구", "동작구", "마포구", "서대문구", "서초구", "성동구", "성북구", "송파구", "양천구", "영등포구", "용산구", "은평구", "종로구", "중랑구"];
@@ -1224,13 +1256,17 @@
       return !m ? "" : m.room ? esc(String(m.room).slice(0, 30)) : "1:1";
     };
     // v1.24 카드 대표 보낸 사람(받은 메시지에서 가장 많이 나온 이름) → 사람
-    const pNm = pNames((d.settings && d.settings.org) || {}, d.aliases || []);
+    const pNm = pNames((d.settings && d.settings.org) || {}, d.aliases || []), cos = peerCos(d.settings && d.settings.org, d.settings && d.settings.always_senders);
     const personInfo = p => {
       const ms = (Array.isArray(p.origin_ids) ? p.origin_ids : []).map(id => rawById[id]).filter(Boolean);
       let ps = pickSender(ms);
-      if (!ms.length) { const s = senderFromOrigin(p.origin_text); ps = { sender: s, outgoing: false }; }
-      if (ps.outgoing || !ps.sender) return { person: "", out: !!ps.outgoing };
-      const who = /^번호 끝 \d{1,4}$/.test(ps.sender) ? ps.sender : personOf(ps.sender, pNm, p.vendor);
+      if (!ms.length) { const so = sentFromOrigin(p.origin_text); if (so && !/\]\s*상대:/.test(p.origin_text)) return { person: "", out: true, outLine: so, peers: [] }; ps = { sender: senderFromOrigin(p.origin_text), outgoing: false }; }
+      if (ps.outgoing) return { person: "", out: true, peers: ms.map(m => ({ source: m.source, sender: m.sender, room: m.room, outgoing: !!m.outgoing })) };
+      if (!ps.sender) return { person: "", out: false };
+      let who = /^번호 끝 \d{1,4}$/.test(ps.sender) ? ps.sender : personOf(ps.sender, pNm, p.vendor);
+      // v3.20 보낸 사람이 카드의 거래처와 다른 회사면 회사 이름도(예: 발주 회사 카드에 공장 사람이 보낸 글)
+      const flat = String(ps.sender).replace(/\s+/g, ""), co = who && peerCo(flat, cos), v = String(shipV(p) || "").replace(/\s+/g, ""), o1 = (d.settings && d.settings.org) || {};
+      if (co && !(v && v !== "미확인" && (v.includes(co) || co.includes(v) || (factoryOfName(co, o1) && factoryOfName(co, o1) === factoryOfName(v, o1))))) who = co + " " + (personOf(flat.slice(co.length), pNm, "") || who);
       return { person: esc(who || ""), out: false };
     };
     // v1.30 입차 문자: 최근 3일 문자·카톡 중 차량번호 있는 글(준이 보낸 입차 안내·배차 문자 빼고). 글 그대로 = 화면엔 textarea.value로만
@@ -1264,7 +1300,7 @@
       return rows.length ? { act: last.act, at: last.at, rows } : null; };
     const toPend = p => ({
       led: ledOf(p), refGone: !!(p.ref_task_id && !taskById[p.ref_task_id]),
-      room: roomOf(p), srcName: ledSrc(p)[0], srcIcon: ledSrc(p)[1], ...(pi => ({ person: pi.person, sentByMe: pi.out }))(personInfo(p)),
+      room: roomOf(p), srcName: ledSrc(p)[0], srcIcon: ledSrc(p)[1], ...(pi => ({ person: pi.person, sentByMe: pi.out, sentLine: () => pi.out ? pi.outLine || sentTo(pi.peers, cos, uiJson("biseo_sent_main", {})) : "" }))(personInfo(p)),
       id: p.id, channel: dispTag(p.tag, p.category) || src(p.source)[0], icon: dispTag(p.tag, p.category) ? "🚚" : src(p.source)[1], type: esc(p.kind) + (p.status === "미확인" ? " · 미확인" : ""),
       vendor: esc(shipV(p) || "미확인"), summary: esc(ct(p, "summary")), date: day(p.target_date),
       savedHead: p.head || "",   // v1.68 AI가 지은 머리말(화면은 propHd)
@@ -1423,6 +1459,7 @@
   const UI_DEF = {
     biseo_dmatch_hide: ["dmatch_hide", "set"], biseo_notdup: ["notdup", "set"], biseo_delay_ok: ["delay_ok", "set"], biseo_step_ok: ["step_ok", "set"], biseo_dtodo_hide: ["dtodo_hide", "rows"],
     biseo_dispatch_mode: ["dispatch_mode", "map"], biseo_draft_edits: ["draft_edits", "map"], biseo_msg_edits: ["msg_edits", "map"], biseo_msg_learn: ["msg_learn", "map"], biseo_msg_cmp: ["msg_cmp", "map"],
+    biseo_sent_main: ["sent_main", "map"],   // v3.20 같은 글을 둘에게 보낼 때 적을 사람
     biseo_kakao_room: ["kakao_room", "one"], biseo_dispatch_to: ["dispatch_to", "one"], biseo_fac_sender: ["fac_sender", "one"], "biseo-work-src": ["work_src", "one"], "biseo-work-cat": ["work_cat", "one"],
     "biseo-wf-open": ["wf_open", "one"], biseo_dtodo_fold: ["dtodo_fold", "one"], biseo_late_fold: ["late_fold", "one"], biseo_room_fold: ["room_fold", "one"], biseo_talk_ai: ["talk_ai", "one"]
   };

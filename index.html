@@ -425,6 +425,7 @@
     .p-title { font-weight: 800; font-size: 16px; color: #2f5d86; margin: 2px 0 4px; }
     .p-head { min-width: 0; word-break: keep-all; overflow-wrap: break-word; }   /* v1.24 머리줄: 낱말 단위로 줄바꿈 */
     .proposal-item .badge-type { flex-shrink: 0; white-space: nowrap; margin-left: 6px; }   /* v1.24 긴 머리줄에도 "발주" 한 줄 */
+    .p-from { display: block; color: #b45309; }   /* v3.20 내가 보낸 글의 받는 곳 */
     .p-room { display: inline-block; font-size: 13px; font-weight: 700; color: #92400e; background: #fef3c7; border-radius: 10px; padding: 1px 8px; margin-left: 2px; }
     .ds-confirm { margin: 8px 0; padding: 10px; border-radius: 10px; background: #fef3c7; color: #92400e; font-size: 14px; }
     .dse-grp { border: 1px solid var(--border, #e5e7eb); border-radius: 10px; padding: 8px; margin: 8px 0; }
@@ -2946,7 +2947,8 @@
     function propHead(p) {
       const cat = propKinds(p).join("·");
       const vendor = p.vendor && p.vendor !== "미확인" ? p.vendor : "거래처 미확인";
-      return `${p.srcIcon || p.icon} ${p.srcName || p.channel}${p.sentByMe ? "(보냄)" : ""} / ${escText(cat)} / ${vendor}${propHd(p)}${p.person ? " - " + p.person : ""}`
+      const to = p.sentByMe && p.sentLine ? p.sentLine() : "";   // v3.20 내가 보낸 글: 누구에게·어느 방에 썼는지 첫 줄에(준 1/2)
+      return `${to ? `<span class="p-from">${p.srcIcon || p.icon} ${p.srcName || p.channel} · ${escText(to)}</span>` : `${p.srcIcon || p.icon} ${p.srcName || p.channel}${p.sentByMe ? "(보냄)" : ""} / `}${escText(cat)} / ${vendor}${propHd(p)}${p.person ? " - " + p.person : ""}`
         + (p.room ? ` <span class="p-room">${p.room === "1:1" ? "1:1" : "💬 " + p.room}</span>` : "");
     }
     function catPickSelect(elId, val, act) {   // v1.19: act는 고른 값 v를 씀
