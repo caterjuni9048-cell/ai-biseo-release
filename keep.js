@@ -44,7 +44,7 @@
     xs.slice(0, n).forEach(r => g.append(rowEl(r))); if (xs.length > 3) g.append(btn(all[k] ? "접기" : `${xs.length - 3}개 더 보기`, "kp-more", () => { all[k] = !all[k]; paint(); })); return g;
   }
   function paintKeep() {
-    const box = $("home-follow"); if (!box) return; const xs = rows.filter(r => r.kind !== "need"), me = xs.filter(r => r.kind === "me" && live(r)).sort(byDue), them = xs.filter(r => r.kind === "them" && live(r)).sort(byDue);
+    const box = $("home-follow"); if (!box) return; const up = window.Care ? Care.ids() : new Set(), xs = rows.filter(r => r.kind !== "need" && !(r.state === "open" && up.has(r.id))), me = xs.filter(r => r.kind === "me" && live(r)).sort(byDue), them = xs.filter(r => r.kind === "them" && live(r)).sort(byDue);
     const done = xs.filter(r => r.state === "done" && r.closed_at && Date.parse(r.closed_at) > Date.now() - 3 * 86400000).sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at));
     box.style.display = rowsAt ? "" : "none"; if (!rowsAt) return; box.textContent = "";
     const seek = btn(finding ? "찾는 중…" : "약속 찾기", "", find); seek.disabled = finding;
@@ -131,5 +131,5 @@
   }
   let stT = 0;
   function stockChanged() { clearTimeout(stT); stT = setTimeout(() => loadBoard(true), 1200); }   // v1.87 장부·공장 글로 재고가 바뀌면 바로(여러 줄이 한꺼번에 와도 한 번만)
-  window.Keep = { stock: stockChanged, home() { loadRows(); loadBoard(); }, changed() { loadRows(true); }, registered, openBoard, _t: { due, live, set rows(v) { rows = v; rowsAt = 1; paint(); }, set board(v) { board = v; open = true; paint(); } } };
+  window.Keep = { stock: stockChanged, home() { loadRows(); loadBoard(); }, changed() { loadRows(true); }, redraw: paintKeep, registered, openBoard, _t: { due, live, set rows(v) { rows = v; rowsAt = 1; paint(); }, set board(v) { board = v; open = true; paint(); } } };
 })();

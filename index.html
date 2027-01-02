@@ -1290,6 +1290,7 @@
     .sf-ar { color: #6b7280; font-weight: 800; }
     .sh-info .v a.map-link { white-space: normal; text-decoration: underline; text-underline-offset: 3px; } .map-go { display: inline-block; margin-top: 2px; padding: 2px 7px; border-radius: 999px; background: #dcfce7; color: #15803d; font-size: 13px; font-weight: 800; white-space: nowrap; }
     #home-follow .dg-top b { min-width: 0; }
+    .care-t { font-size: 17px; font-weight: 700; line-height: 1.5; color: #0f172a; word-break: keep-all; overflow-wrap: anywhere; } .care-ask { margin-top: 4px; font-size: 16px; font-weight: 700; color: #2f5d86; } #home-care .kp-sub { overflow-wrap: anywhere; }
     .missed-box .ms-row { border-left-color: #f97316; } .ms-row .kp-prod { font-size: 17px; font-weight: 700; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; } .ms-row a.btn { text-decoration: none; } .ms-num { white-space: nowrap; }
     .ms-in { border: 1px solid #fed7aa; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; } .rec-row { flex-wrap: wrap; margin-top: 8px; }
     .memo-new { display: flex; gap: 8px; align-items: stretch; margin: 6px 0 10px; } .memo-new textarea { flex: 1; min-width: 0; resize: vertical; font: inherit; font-size: 17px; } .memo-new .btn { flex: none; }
@@ -1496,6 +1497,7 @@
           <div class="hm-th"><h2>오늘 업무<small>완료 <span id="home-today">0/0</span></small></h2><div class="hm-cnt" id="hm-cnt"></div></div>
           <div id="home-today-list"></div>
         </section>
+        <div class="card dg-card" id="home-care" style="display:none;"></div>
         <div class="tile-grid">
           <button class="tile" id="home-prod" type="button" onclick="switchScreen('prod')"><img src="icons/A_prod.png" alt=""><span class="tile-label">생산 발주</span><span class="tile-sub">공장별·회사별</span></button>
           <button class="tile" id="home-reqs" type="button" onclick="switchScreen('reqs')"><img src="icons/A_order.png" alt=""><span class="tile-label">출고 발주 문자</span><span class="tile-sub">회사별 원문</span></button>
@@ -1745,6 +1747,11 @@
           <button class="btn" type="button" id="bk-open" onclick="BiseoBucket.openSaved()">통 사진 만들기</button>
         </div>
 
+        <div class="card cloud-only block" id="care-card">
+          <div class="card-title">먼저 챙기기</div>
+          <div class="muted" style="font-size:14px;margin-bottom:8px;">비서가 통화·문자·업무를 맞춰 보고 빠진 일을 홈과 정리 글, 통화에서 먼저 알립니다. 현장 미도착, 취소된 출고, 생산 결과 알림은 끌 수 없습니다.</div>
+          <div id="care-mutes"></div>
+        </div>
         <div class="card cloud-only block" id="keep-card">
           <div class="card-title">기억한 규칙</div>
           <div class="muted" style="font-size:14px;margin-bottom:8px;">비서가 앞으로 계속 지킬 규칙입니다. 비서와 통화에서 "앞으로 이렇게 기억해"라고 말해도 저장됩니다.</div>
@@ -5617,6 +5624,7 @@
       homeTop(todays, today);
       noCarPaint();   // v3.7 미배차 비상등
       loadDigest(); if (dgRows.length) renderDigest();
+      if (window.Care) Care.home();   // v3.24 먼저 챙길 것
       if (window.Keep) Keep.home();   // v1.76 챙길 약속·재고판
       if (window.Phone) Phone.load();   // v2.2 부재중 전화
       if (window.Memo) Memo.paint();   // v2.4 빠른 메모
@@ -7190,6 +7198,7 @@
     if (history.state && history.state.biseo === "sub") { try { history.replaceState({ biseo: "home" }, ""); } catch (e) {} }
     window.addEventListener("DOMContentLoaded", () => { if (window.Store) Store.init(); });
   </script>
+  <script src="care.js"></script>
   <script src="keep.js"></script>
   <script src="calls.js"></script>
   <script src="memo.js"></script>
