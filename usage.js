@@ -4,7 +4,7 @@
   const AI = { claude: "Claude", gemini: "Gemini", gpt: "GPT", cloudflare: "Cloudflare" };
   // 서버가 부를 때 붙이는 이름 → 화면 이름. 새로 만들면 여기에도 넣을 것(없으면 '기타')
   const USE = { items: "연락 읽고 정리", stt: "통화 받아쓰기", relabel: "통화 나·상대 구분", points: "통화 건별 요약", voice: "음성 명령 받아쓰기", command: "음성 명령 처리", talk: "비서와 통화", chat: "AI 대화",
-    drafts: "문자 초안", fill: "업무 칸 채우기", sent: "내가 보낸 정리", sentfinal: "내가 보낸 정리", daysum: "하루 요약", digest: "아침·낮·저녁 정리", followups: "챙길 약속 찾기", prod: "생산 필요 확인", prod_orders: "생산 발주 내역", credit: "크레딧 확인", probe: "연결 점검" };
+    drafts: "문자 초안", fill: "업무 칸 채우기", sent: "내가 보낸 정리", sentfinal: "내가 보낸 정리", daysum: "하루 요약", digest: "아침·낮·저녁 정리", talksum: "비서 통화 요약", followups: "챙길 약속 찾기", prod: "생산 필요 확인", prod_orders: "생산 발주 내역", credit: "크레딧 확인", probe: "연결 점검" };
   const PERIOD = [["today", "오늘"], ["week", "최근 7일"], ["month", "이번 달"], ["last", "지난 달"], ["pick", "기간 선택"]];
   let per = "month", from = "", to = "", data = null, err = "", seq = 0, showDays = false;
   const p2 = n => String(n).padStart(2, "0"), iso = d => `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`;

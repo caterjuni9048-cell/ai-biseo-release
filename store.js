@@ -2157,6 +2157,16 @@
       if (error) throw new Error(friendly(error));
       if (!(data >= 1)) throw new Error("저장되지 않았습니다");
     },
+    // v3.23 비서 통화 녹음(비공개 저장소 talks, 본인 폴더)과 통화 기록 목록
+    async talkRecPut(name, blob) { const { error } = await sb.storage.from("talks").upload(user.id + "/" + name, blob, { contentType: blob.type, upsert: false }); if (error && !/exist|duplicate/i.test(error.message || "") && String(error.statusCode) !== "409") throw error; },   // 이미 올라간 조각이면 된 것
+    async talkRecList() { const out = []; for (let i = 0; i < 5; i++) { const { data, error } = await sb.storage.from("talks").list(user.id, { limit: 1000, offset: i * 1000, sortBy: { column: "name", order: "asc" } }); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) break; } return out; },
+    async talkRecGet(name) { const { data, error } = await sb.storage.from("talks").download(user.id + "/" + name); if (error) throw error; return data; },
+    async talkRecDel(names) { for (let i = 0; i < names.length; i += 100) { const part = names.slice(i, i + 100), { data, error } = await sb.storage.from("talks").remove(part.map(n => user.id + "/" + n)); if (error) throw error; if ((data || []).length < part.length) console.warn("talk rec del", (data || []).length, part.length); } },
+    async talkLogs(before, q) {
+      if (!needOnline()) throw new Error("인터넷 연결이 필요합니다");
+      let r = sb.from("chat_messages").select("id,content,created_at").eq("role", "assistant").like("content", "📞 음성 대화%").is("hidden_at", null); if (before) r = r.lt("created_at", before); if (q) r = r.ilike("content", "%" + q.replace(/[\\%_]/g, "\\$&") + "%");
+      const { data, error } = await r.order("created_at", { ascending: false }).limit(30); if (error) throw new Error(friendly(error)); return data || [];
+    },
     // v1.49 비서와 통화: talk-start(입장권)·talk-now(새 자료)·talk-end(기록 저장)
     async talk(path, payload) {
       if (!needOnline()) throw new Error("인터넷 연결이 필요합니다");

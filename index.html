@@ -1175,6 +1175,10 @@
     .stock-row .stk-stat.short { color:#ffb36b; font-weight:700; }
     .time-chip.warn { border-color:#e0a800; color:#ffd166; }
     .diff-line { font-weight:800; margin-top:4px; overflow-wrap:anywhere; } .diff-warn { font-size:14px; font-weight:700; color:#b45309; margin-top:4px; }
+    .rec-play { margin-top:8px; }
+    .talk-ov.rec .talk-time::after { content:"● 녹음 중"; margin-left:8px; font-size:14px; font-weight:700; color:#ef4444; }
+    .rec-bar { display:none; position:fixed; left:12px; right:12px; top:max(8px, env(safe-area-inset-top)); z-index:2850; max-width:520px; margin:0 auto; background:var(--surface, #fff); color:var(--text, #1e293b); border:1px solid var(--border, #cbd5e1); border-radius:18px; padding:10px 14px; box-shadow:0 8px 24px rgba(15,23,42,.3); }
+    .rec-bar.on { display:block; } .rec-top, .rec-row { display:flex; align-items:center; gap:8px; justify-content:space-between; } .rec-t { flex:1; font-variant-numeric:tabular-nums; } .rec-bar input[type=range] { width:100%; margin:8px 0; }
     .talk-saved { margin-top:6px; font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
     .remind-line { font-size:14px; color:#9db8ff; margin-top:2px; overflow-wrap:anywhere; }
     .drafts { margin-top:8px; }
@@ -1696,6 +1700,7 @@
         <div class="filter-row" id="archive-chips">
           <button class="chip-btn active" data-arch="all" onclick="setArchiveFilter('all')">전체</button>
           <button class="chip-btn" data-arch="조작" onclick="Ops.reset();setArchiveFilter('조작')">🕘 조작</button>
+          <button class="chip-btn" data-arch="비서통화" onclick="setArchiveFilter('비서통화')">🎧 비서 통화</button>
           <button class="chip-btn" data-arch="문자" onclick="setArchiveFilter('문자')">💬 문자</button>
           <button class="chip-btn" data-arch="카톡" onclick="setArchiveFilter('카톡')">💛 카톡</button>
           <button class="chip-btn" data-arch="통화" onclick="setArchiveFilter('통화')">📞 통화</button>
@@ -1732,6 +1737,7 @@
           <div id="ai-order"></div>
           <div class="muted cloud-only block" style="font-size:14px; margin-top:8px;">1번이 멈추면 다음 AI가 대신하고, 다시 되면 1번으로 돌아갑니다. 바뀔 때마다 폰으로 알려 드립니다. Gemini는 무료 키라 문자·카톡·통화 내용이 구글 서비스 개선에 쓰일 수 있습니다.</div>
           <div id="talk-ai" class="cloud-only block" style="margin-top:14px;"></div>
+          <div id="talk-rec-set" class="cloud-only block" style="margin-top:14px;"></div>
         </div>
 
         <div class="card cloud-only block">
@@ -5274,6 +5280,8 @@
       const opsBox = document.getElementById("archive-grouped-list");
       if (archiveFilter === "조작" && CLOUD()) { archiveVisible = []; document.getElementById("archive-tools").innerHTML = ""; Ops.show(opsBox, q); return; }   // v3.17 내가 누른 기록
       Ops.hide(opsBox);
+      if (archiveFilter === "비서통화" && CLOUD() && window.TalkRec) { archiveVisible = []; document.getElementById("archive-tools").innerHTML = ""; TalkRec.show(opsBox, q); return; }   // v3.23 비서와 통화한 기록·녹음
+      if (window.TalkRec) TalkRec.hide(opsBox);
       const combined = [];
 
       archiveLogs.forEach(m => {
@@ -5462,6 +5470,7 @@
     }
     // v3.19 비서와 통화할 때 쓰는 AI. 고르면 바로 저장(다른 기기에도 맞춤)
     function renderTalkAI() {
+      if (window.TalkRec) TalkRec.paintSet();
       const el = document.getElementById("talk-ai"); if (!el || typeof Talk === "undefined") return; const now = Talk.ai();
       el.innerHTML = `<b>비서 통화 AI</b>` + [["new", "새 AI", "Gemini 4 Live · 무료"], ["old", "이전 AI", "Gemini 3.8 Live · 무료"]].map(([k, n, d]) =>
         `<div class="ai-row${now === k ? "" : " off"}"><span class="ai-nm"><b>${n}</b><small>${d}</small></span><button class="btn btn-sm${now === k ? " btn-primary" : ""}" onclick="pickTalkAI('${k}')" aria-pressed="${now === k}">${now === k ? "사용 중" : "사용"}</button></div>`).join("")
@@ -6298,8 +6307,8 @@
     function isTalkLog(t) { return /^📞 음성 대화 · /.test(String(t || "")); }
     function fmtTalkLog(m) {
       const [h, ...ls] = String(m.text).split("\n");
-      const sv = ls.filter(l => l.startsWith("✅ ")), tl = ls.filter(l => !l.startsWith("✅ "));
-      return `<details class="talk-log"${talkLogOpen.has(m.id) ? " open" : ""} ontoggle="talkLogOpen[this.open ? 'add' : 'delete']('${m.id}')"><summary>${h}</summary>${tl.map(l => { const x = l.match(/^(준|비서): (.*)$/); return x ? `<div class="tl ${x[1] === "준" ? "me" : "ai"}"><b>${x[1]}</b> ${x[2]}</div>` : `<div class="tl muted">${l}</div>`; }).join("")}</details>${sv.map(l => `<div class="talk-saved">${l}</div>`).join("")}`;   // v1.52 저장된 것은 펼치지 않아도 보임
+      const OUT = /^(?:✅|📝|❗) /, sv = ls.filter(l => OUT.test(l)), tl = ls.filter(l => !OUT.test(l));   // v3.23 📝 나눈 이야기, ❗ 안 된 것
+      return `<details class="talk-log"${talkLogOpen.has(m.id) ? " open" : ""} ontoggle="talkLogOpen[this.open ? 'add' : 'delete']('${m.id}')"><summary>${h}</summary>${tl.map(l => { const x = l.match(/^(준|비서): (.*)$/); return x ? `<div class="tl ${x[1] === "준" ? "me" : "ai"}"><b>${x[1]}</b> ${x[2]}</div>` : `<div class="tl muted">${l}</div>`; }).join("")}</details>${sv.map(l => `<div class="talk-saved">${l}</div>`).join("")}${window.TalkRec ? TalkRec.btn(m.id) : ""}`;   // v1.52 저장된 것은 펼치지 않아도 보임
     }
     // v1.65 비서 전화 말풍선에서 바로 통화(그 건부터 물음). 오늘 온 전화만
     function callTalkBtn(m) { return m.date === TODAY ? `<button type="button" class="btn btn-primary call-talk" style="width:100%; margin-top:10px;" onclick="Talk.start(false, callAbout('${m.id}'))">📞 비서와 통화로 답하기</button>` : ""; }
@@ -7189,6 +7198,7 @@
   <script src="orders.js"></script>
   <script src="reqs.js"></script>
   <script src="hands.js"></script>
+  <script src="talkrec.js"></script>
   <script src="talk.js"></script>
   <script src="command.js"></script>
   <script src="ksend.js"></script>

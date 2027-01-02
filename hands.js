@@ -210,6 +210,7 @@ const Hands = (() => {
     daycheck: () => chk("dc-on", saveDayCheck, "출고 점검"), daycheck_time: () => sel("dc-time", saveDayCheck, "출고 점검 첫 시각", "화면에 있는 시각 가운데 고르고, 두 시각은 3시간 이상 떨어져야 합니다", hm), daycheck_time2: () => sel("dc-time2", saveDayCheck, "출고 점검 둘째 시각", "화면에 있는 시각 가운데 고르고, 두 시각은 3시간 이상 떨어져야 합니다", hm),
     call_auto: () => chk("callauto-on", saveCallAuto, "통화 업무 바로 등록"),
     talk_ai: () => local("비서 통화 AI(다음 통화부터)", () => Talk.ai(), [["new", "새 AI", /새/], ["old", "이전 AI", /이전|옛|전에/]], v => pickTalkAI(v)),
+    talk_rec: () => local("비서 통화 녹음(다음 통화부터)", () => TalkRec.on() ? "on" : "off", [["on", "켜기", /켜|켬|on/i], ["off", "끄기", /꺼|끄|끔|off/i]], v => { TalkRec.set(v === "on"); }),
     theme: () => local("화면 색", () => localStorage.getItem("biseo_theme") || "auto", [["auto", "자동", /자동|폰/], ["light", "밝게", /밝|하얀|흰/], ["dark", "어둡게", /어두|어둡|검/]], v => BiseoTheme.set(v)),
     speak: () => local("음성 명령 읽어 주기", () => voiceSpeakOn() ? "on" : "off", [["on", "켜기", /켜|켬|on/i], ["off", "끄기", /꺼|끄|끔|off/i]], v => { $("voice-speak").checked = v === "on"; saveVoiceSpeak(); })
   };
@@ -254,7 +255,13 @@ const Hands = (() => {
     return no("할 수 없는 일입니다");
   }
 
-  const RUN = { card_decide: cards, message_draft: draft, car_link: car, memo, open_screen: screen, change_setting: setting, more_task: more };
+  /** v3.23 "클로드한테 보내": [오류 보내기]와 같은 칸에 준의 말 + 직전 대화 12줄(전화번호는 가림) */
+  async function fixReq(a, cx) {
+    const want = cut(a.text, 1000); if (!want) return no("무엇을 고쳐 달라고 할지 물어보세요"); const text = `클로드에게 수정 요청: ${noTel(want)}`, near = cx.lines(12).map(l => `${l.who === "me" ? "준" : "비서"}: ${noTel(cut(l.text, 300))}`).join("\n");
+    return { card: { text, rows: [text], ask: "이대로 남길까요?", btn: "보내기", yes: "보내|남겨|남기|전해|전달|올려|접수", fn: async () => { await Store.cmdErrSend("talk-" + (cx.id || Date.now().toString(36)).slice(0, 8) + "-" + cx.seq(), { ver: typeof APP_VERSION === "undefined" ? "" : APP_VERSION, want: noTel(want), talk: cx.id, text: near.slice(0, 6000) }); const r = done([text], []); r.reply.note = "바로 고쳐지지는 않습니다. '네, 수정 요청으로 남겼습니다. 작업 창에서 확인하면 고칩니다.'라고만 말하세요"; return r; } } };
+  }
+
+  const RUN = { card_decide: cards, message_draft: draft, car_link: car, memo, open_screen: screen, change_setting: setting, more_task: more, fix_request: fixReq };
   return { has: n => Object.prototype.hasOwnProperty.call(RUN, n), run: (n, a, cx) => RUN[n](a || {}, cx), after, flush, noTel, get queued() { return queue.length; }, clear() { queue = []; } };
 })();
 window.Hands = Hands;
