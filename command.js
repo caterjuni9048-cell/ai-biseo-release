@@ -130,6 +130,9 @@ const Cmd = (() => {
   /** 멈춤: 취소 버튼, 화면을 벗어남, [중지] */
   function stop() { if (run && !run.end) run.stop = true; if (tapWait) tapWait({ i: -1 }); if (nextTap) nextTap(); close(); }
 
+  /** v3.21 통화에서 확인받은 글을 통화가 끝난 뒤 보냄 */
+  async function sendReady(steps) { if (!ready()) return false; recNew(); await go("통화에서 확인한 글 보내기", steps); return true; }
+
   /** 말하는 창의 [취소]: 묻는 중이면 그 물음만 취소(무엇을 안 했는지 말함), 아니면 멈춤 */
   function cancel() { note("[취소] 누름"); if (!run) recEnd("듣는 중에 취소함", false); if (tapWait) tapWait({ i: -1 }); else stop(); }
 
@@ -417,13 +420,15 @@ const Cmd = (() => {
         if (st.kind === "finish" && !t.done) { goTask(t.id); return bad(st, "출고완료를 먼저 눌러 주세요. 업무를 열어 두었습니다"); }
         let again = false;
         const sent = k && (msgLog(t, k).n || pendGet().some(o => o.kind === k && o.tasks.includes(t.id))), hang = k && ksGet(), maybe = !sent && hang && hang.o && hang.o.kind === k && hang.o.tasks.includes(t.id);
-        if (sent || maybe) { again = (await ask(`${label(t)}, ${nm}는 ${maybe ? "조금 전에 보냈는지 확인되지 않았습니다. 카톡방을 먼저 봐 주세요. 그래도" : "이미 보냈습니다. 추가로"} 한 번 더 만들까요?`, [{ label: "추가 문자 작성" }])).i === 0; if (!again) return bad(st, `${maybe ? "보냈는지 확인되지 않은" : "이미 보낸"} ${nm}라 다시 만들지 않았습니다`); if (maybe) { ksSet(null); again = false; } }
+        if (st.again && sent && !st.re) again = true;   // v3.21 통화에서 "이미 보냄"을 듣고 시킨 것
+        else if (sent || maybe) { again = (await ask(`${label(t)}, ${nm}는 ${maybe ? "조금 전에 보냈는지 확인되지 않았습니다. 카톡방을 먼저 봐 주세요. 그래도" : "이미 보냈습니다. 추가로"} 한 번 더 만들까요?`, [{ label: "추가 문자 작성" }])).i === 0; if (!again) return bad(st, `${maybe ? "보냈는지 확인되지 않은" : "이미 보낸"} ${nm}라 다시 만들지 않았습니다`); if (maybe) { ksSet(null); again = false; } }
         if (k) openKindMsg(t.id, k, again); else openIntakeMsg("t", t.id);
         if (!msgCur) return bad(st, `${nm} 창을 열지 못했습니다`);
         if (st.mode !== "none" && msgPickable().length) msgPickMode(st.mode);
         const blank = () => $("msg-mode").style.display !== "none" && (!$("msg-text").value.trim() || /야상\/당착 확인/.test($("msg-text").value));
         if (blank()) { const r = await ask("도착 시각이 없어 야상인지 당착인지 모릅니다. 야상인가요, 당착인가요?", [{ label: "🌙 야상", re: /야상/ }, { label: "☀️ 당착", re: /당착|당일/ }], { pick: true, hint: '"야상" 또는 "당착"' }); if (r.i < 0) return bad(st, `야상·당착을 몰라 ${nm}를 만들지 못했습니다. 창을 열어 두었습니다`); msgPickMode(r.i ? "당착" : "야상"); }
         const cur = msgCur, cover = k === "d" || k === "f" ? cur.lt || [t.id] : k === "c" && cur.log ? cur.log.tasks : [t.id];
+        let okd = false; if (st.ok) { okd = $("msg-text").value.replace(/\r/g, "") === st.base; if (okd) $("msg-text").value = st.ok; }   // v3.21 통화에서 읽고 확인받은 글 그대로일 때만. 그사이 바뀌었으면 다시 물음
         for (let i = q.length - 1; i >= 0; i--) if (cover.includes(q[i].id)) q.splice(i, 1);
         const n = cover.length, what = `${nm} ${n}건`, text = $("msg-text").value.replace(/\r/g, "");
         const phone = /Android/i.test(navigator.userAgent || ""), offer = st.send === "none" && phone && text.trim() && !HOLD.test(text);   // 준 12/28: 만들기만 시켜도 끝에 "카톡 전송을 할까요?"까지
@@ -438,7 +443,7 @@ const Cmd = (() => {
         }
         if (send === "kakao" || offer) {
           if (!phone) { msgCopy(); return bad(st, `${what}을 만들어 복사했습니다. 카톡 전송은 휴대폰에서만 됩니다`); }
-          const a = await ask(`${what}을 만들었습니다. ${kroomName()} 방에 보낼 글입니다. ${text}\n카톡 전송을 할까요?`, [{ label: "네, 전송" }, { label: "넣기만", re: /넣기만|넣어만|넣어두|붙여/ }], { shown: `💬 「${kroomName()}」 방\n\n${text}\n\n카톡 전송을 할까요?`, hint: '"네" · "넣기만" · "취소"' });
+          const a = okd && !st.re ? { i: 0 } : await ask(`${st.ok ? (okd ? "통화에서 확인한 글입니다. " : "통화 뒤에 업무 내용이 바뀌어 글을 새로 만들었습니다. ") : ""}${what}을 만들었습니다. ${kroomName()} 방에 보낼 글입니다. ${text}\n카톡 전송을 할까요?`, [{ label: "네, 전송" }, { label: "넣기만", re: /넣기만|넣어만|넣어두|붙여/ }], { shown: `💬 「${kroomName()}」 방\n\n${text}\n\n카톡 전송을 할까요?`, hint: '"네" · "넣기만" · "취소"' });
           if (a.i < 0 && offer && !run.stop) { res = res || "make"; total += n; if (more || q.length) closeMsgModal(); continue; }   // 만들기만 시킨 것이라 실패가 아님
           if (a.i < 0) return bad(st, `${what}은 보내지 않았습니다. 창을 열어 두었습니다`);
           if (msgCur !== cur || $("msg-text").value.replace(/\r/g, "") !== text) return bad(st, "글이 바뀌어 보내지 않았습니다. 다시 말씀해 주세요");
@@ -510,5 +515,5 @@ const Cmd = (() => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(() => kakaoLate(), 2500); });
   window.addEventListener("online", () => setTimeout(autoSend, 3000));
   ["cmd-err-n", "cmd-err-want"].forEach(id => $(id).addEventListener("input", errDraw));
-  return { errOpen, errClose, errSend, errCopy, start, go, stop, cancel, away, active: () => !!(run && !run.end), onReady() { setTimeout(sweep, 2000); if (link) { link = false; setTimeout(start, 300); } setTimeout(() => kakaoLate(), 1500); }, late: kakaoLate, _t: { logs, report, get run() { return run; }, YES, NO } };
+  return { errOpen, errClose, errSend, errCopy, start, go, sendReady, stop, cancel, away, active: () => !!(run && !run.end), onReady() { setTimeout(sweep, 2000); if (link) { link = false; setTimeout(start, 300); } setTimeout(() => kakaoLate(), 1500); }, late: kakaoLate, _t: { logs, report, get run() { return run; }, YES, NO } };
 })();
