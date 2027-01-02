@@ -1,5 +1,5 @@
 /* 준의 업무비서 v1.49 — 비서와 통화(실시간 음성 대화)
-   서버(/talk-start)가 준 1회용 입장권으로 Gemini Live에 바로 연결. API 키는 여기 없음. 소리는 저장하지 않음.
+   서버(/talk-start)가 준 1회용 입장권으로 Gemini Live에 바로 연결. API 키는 여기 없음. 소리는 talkrec.js가 따로 녹음(v3.23).
    업무가 바뀌는 길은 지금 AI 대화와 똑같음: work_order → 확인 카드 → 준이 말로 "저장"(아래 gate가 따로 검사)하거나 화면 [저장]. */
 const Talk = (() => {
   const $ = id => document.getElementById(id);
@@ -100,6 +100,7 @@ const Talk = (() => {
     if (c.state !== "running") throw Object.assign(new Error("눌러서 시작해야 합니다"), { code: "gesture" });
     s.gain = c.createGain(); s.gain.gain.value = (vol() / 100) ** 2; s.gain.connect(c.destination);
     c.onstatechange = () => { if (!s.over && s.ctx === c && c.state !== "running" && !document.hidden) c.resume().catch(() => {}); };   // 전화·다른 앱이 소리를 가져가 멈추면 다시 켬
+    if (s.rec === undefined) s.rec = window.TalkRec ? TalkRec.make(s) : null; s.recIn = s.rec ? s.rec.input(c) : null;   // v3.23 녹음(안 되면 통화만)
     s.ctxT = -1; const w = s.early; s.early = []; w.forEach(x => play(s, x));
   }
   // v1.66 마이크를 먼저 켠 뒤 소리 출력을 엶. 안드로이드는 출력을 여는 순간의 상태로 통로를 정함:
@@ -128,7 +129,7 @@ const Talk = (() => {
       if (now < loudUntil) { hold.forEach(push); hold = []; push(d); return; }
       hold.push(d); while (hold.length > 5) push(new Float32Array(hold.shift().length));
     };
-    src.connect(proc); proc.connect(s.ctx.destination); s.src = src; s.proc = proc;
+    src.connect(proc); proc.connect(s.ctx.destination); if (s.recIn) try { src.connect(s.recIn); } catch (e) {} s.src = src; s.proc = proc;
   }
   function unwire(s) { try { if (s.proc) { s.proc.disconnect(); s.src.disconnect(); } } catch (e) {} s.proc = s.src = null; }
   function closeMic(s) {
@@ -147,7 +148,7 @@ const Talk = (() => {
   }
   function play(s, x) {
     const c = s.ctx, ab = c.createBuffer(1, x.pcm.length, x.rate); ab.getChannelData(0).set(x.pcm);
-    const src = c.createBufferSource(); src.buffer = ab; src.connect(s.gain);
+    const src = c.createBufferSource(); src.buffer = ab; src.connect(s.gain); if (s.recIn) try { src.connect(s.recIn); } catch (e) {}   // 녹음에는 소리 크기 조절 전 것
     const t = Math.max(c.currentTime + 0.05, s.playAt); src.start(t); s.playAt = t + ab.duration; src.x = x; src.till = s.playAt;
     s.nodes.add(src); src.onended = () => { s.nodes.delete(src); if (!s.over && !s.nodes.size) paint(); };
   }
@@ -156,7 +157,7 @@ const Talk = (() => {
   async function reopen(s, list, hard) {
     if (s.reopening || s.over || !s.ctx) return false; s.reopening = true; const old = s.ctx;
     try {
-      flushPlay(s); s.early = list; s.gain = null; unwire(s); old.onstatechange = null; try { old.close().catch(() => {}); } catch (e) {}
+      if (s.rec) s.rec.stop(); s.recIn = null; flushPlay(s); s.early = list; s.gain = null; unwire(s); old.onstatechange = null; try { old.close().catch(() => {}); } catch (e) {}
       s.reopened = (s.reopened || 0) + 1;
       if (hard) { closeMic(s); s.ctx = null; try { await openMic(s); } catch (e) { if (!s.over && !s.ctx) await openAudio(s); } }
       else { await openAudio(s); if (!s.over && s.stream) wireMic(s, s.stream); }
@@ -265,7 +266,7 @@ const Talk = (() => {
   const talkAi = () => { let v = ""; try { v = localStorage.getItem(AI_KEY) || ""; } catch (e) {} return v === "new" || v === "old" ? v : AI_DEF; };
   async function load(s, body) {
     for (let ai = talkAi(); ; ai = "old") {
-      s.cfg = await Store.talk("talk-start", { ...body, edit: 1, keep: 1, hand: 1, ai }); s.cfgAt = Date.now(); if (s.over) return; s.id = s.cfg.talk_id; takeItems(s, s.cfg.items); takeHands(s, s.cfg.hands); takeNews(s, s.cfg.news, true);
+      s.cfg = await Store.talk("talk-start", { ...body, edit: 1, keep: 1, hand: 1, ai, ...(window.TalkRec && TalkRec.on() && TalkRec.can() ? { rec: 1 } : {}) }); s.cfgAt = Date.now(); if (s.over) return; s.id = s.cfg.talk_id; takeItems(s, s.cfg.items); takeHands(s, s.cfg.hands); takeNews(s, s.cfg.news, true);
       s.fell = talkAi() === "new" && s.cfg.ai === "old";
       try { await dial(s, null); return; } catch (e) { if (s.over || ai !== "new" || s.cfg.ai !== "new") throw e; console.warn("talk new ai", e && (e.info || e.message)); }
     }
@@ -316,6 +317,7 @@ const Talk = (() => {
     if (m.goAway && !s.t0) { if (s === W) dropWarm(); else { try { s.ws.close(); } catch (e) {} } return; }
     if (m.goAway) { const left = parseFloat(m.goAway.timeLeft) || 5; const until = Date.now() + Math.max(0, left - 3) * 1000;   // 말이 끝나길 기다렸다가 다시 연결
       (async () => { while (!s.over && playing(s) && Date.now() < until) await sleep(200); redial(s); })(); }
+    if (m.toolCall) s.toolLine = s.lines.length;
     if (m.toolCall) (m.toolCall.functionCalls || []).forEach(c => onTool(s, c));
     if (m.toolCallCancellation) (m.toolCallCancellation.ids || []).forEach(id => { s.dead.add(id); if (s.card && s.card.call === id) { s.card.voiceOff = true; } });
     const c = m.serverContent; if (!c) return; s.got = true;
@@ -323,7 +325,7 @@ const Talk = (() => {
     if (c.inputTranscription && c.inputTranscription.text) heard(s, c.inputTranscription.text);
     if (c.outputTranscription && c.outputTranscription.text) { s.aiTurn = true; s.aiSince = true; addLine(s, "ai", c.outputTranscription.text); if (s.card && !s.card.wait) { s.card.said += c.outputTranscription.text; if (s.card.armed) s.card.after = (s.card.after || "") + c.outputTranscription.text; else if (cardRead(s.card)) { s.card.armed = true; s.card.fresh = true; } } }
     ((c.modelTurn && c.modelTurn.parts) || []).forEach(p => { if (p.inlineData && p.inlineData.data) { s.aiTurn = true; s.last = Date.now(); sound(s, p.inlineData.data, p.inlineData.mimeType); } });
-    if (c.turnComplete) { s.turnNew = true; lateSave(s); turnEnd(s); const l = s.lines[s.lines.length - 1]; if (l && l.who === "ai") l.end = true; if (l && l.who === "ai" && notKorean(l.text) && !l.redo) { l.redo = true; if (Date.now() - (s.redoAt || 0) > 20000) { s.redoAt = Date.now(); say(s, "(방금 한국어가 아닌 말로 답했습니다. 사과는 하지 말고 같은 내용을 한국어로 다시 말해 주세요.)"); } } }
+    if (c.turnComplete) { s.turnNew = true; lateSave(s); falseSent(s); turnEnd(s); const l = s.lines[s.lines.length - 1]; if (l && l.who === "ai") l.end = true; if (l && l.who === "ai" && notKorean(l.text) && !l.redo) { l.redo = true; if (Date.now() - (s.redoAt || 0) > 20000) { s.redoAt = Date.now(); say(s, "(방금 한국어가 아닌 말로 답했습니다. 사과는 하지 말고 같은 내용을 한국어로 다시 말해 주세요.)"); } } }
     paint();
   }
   /** v3.21 준이 카드를 듣고 분명히 답했는데 비서가 "하겠습니다"라고 말만 하고 confirm_card를 안 부른 때(시험에서 나옴): 앱이 그 대답대로 처리하고 비서에게 알림 */
@@ -334,6 +336,13 @@ const Talk = (() => {
       if (s.over || s.card !== c || c.busy || s.sure || s.ans !== a) return; if (await settle(s)) return;
       if (CLAIM.test(said) && !c.lied && !c.voiceOff) { c.lied = true; c.armed = false; c.said = ""; say(s, `(방금 됐다고 말했지만 아직 아무것도 처리되지 않았습니다. 확인 카드가 그대로 남아 있습니다. "아직 처리 전입니다"라고 짧게 바로잡고, 카드를 말한 뒤 물어보세요. 카드: ${c.fn ? Hands.noTel(c.text) : c.text}. 물음: ${c.ask || "저장할까요?"})`); }
     }, 1500);
+  }
+  /** v3.23 "클로드한테 보내"에 fix_request를 안 부르고 남겼다고 말한 때(시험에서 나옴): 바로잡고 부르게 함. 준의 그 말마다 한 번 */
+  const SENT = /(?:남겼|남겨\s*(?:두었|뒀|놓았|놨)|보냈|전했|전달했|접수했|저장했|요청했)습니다/;
+  function falseSent(s) {
+    const n = s.lines.length, l = s.lines[n - 1]; if (s.card || !l || l.who !== "ai" || !SENT.test(l.text)) return;
+    let i = n - 1; while (i >= 0 && s.lines[i].who !== "me") i--; const me = s.lines[i]; if (!me || me.fixed || !/클로드|클로즈|크로드|클라우드|수정\s*요청/.test(me.text) || (s.toolLine || 0) > i) return; me.fixed = true;
+    say(s, "(방금 남겼다고 말했지만 fix_request를 부르지 않아 아무것도 남지 않았습니다. 지금 fix_request를 부르고, 나온 카드를 읽은 뒤 물어보세요.)");
   }
   async function settle(s, quiet) {
     const c = s.card, a = s.ans; if (!c || c.busy || c.voiceOff || s.sure || c.kind !== "save" || !a || a.card !== c.id || judge(c, a.text).d !== "save") return false;
@@ -415,7 +424,7 @@ const Talk = (() => {
   // ---------- v3.21 말로 하는 그 밖의 일(hands.js): 카드 → 읽기 → 준의 말 → 실행 ----------
   function takeHands(s, xs) { (Array.isArray(xs) ? xs : []).forEach(x => { if (x && x.key && x.id) s.hands.set(x.key, x); }); }
   const keyOf = k => String(k || "").replace(/[()\s]/g, "");
-  const handCx = s => { const h = (kind, k) => { const x = s.hands.get(keyOf(k)); return x && x.kind === kind ? x : null; }; return { item: k => { const it = s.items.get(keyOf(k)); return it && !it.bad ? it : null; }, hand: (kind, k) => (h(kind, k) || {}).id || "", name: (kind, k) => (h(kind, k) || {}).label || "", extra: (kind, k) => h(kind, k) || {} }; };
+  const handCx = s => { const h = (kind, k) => { const x = s.hands.get(keyOf(k)); return x && x.kind === kind ? x : null; }; return { item: k => { const it = s.items.get(keyOf(k)); return it && !it.bad ? it : null; }, hand: (kind, k) => (h(kind, k) || {}).id || "", name: (kind, k) => (h(kind, k) || {}).label || "", extra: (kind, k) => h(kind, k) || {}, id: s.id || "", seq: () => ++s.seq, lines: n => s.lines.slice(-n).map(l => ({ who: l.who, text: koOnly(l) })).filter(l => l.text) }; };
   function setFn(s, call, spec) {
     const c = s.card = { id: "h" + (++s.seq), items: spec.items || [], kind: spec.kind || "save", fn: spec.fn || true, pick: spec.pick, text: spec.kind === "pick" ? spec.items.map((x, i) => `${i + 1}번, ${x.label}`).join(". ") : dowSay(spec.text), rows: spec.rows || [], need: spec.need || [spec.text], ask: spec.ask, btn: spec.btn || "저장", yes: spec.yes || "저장", odd: spec.odd || "", armed: false, said: "", wait: s.aiTurn, voiceOff: false, call: call.id };
     if (c.kind === "pick") c.need = c.items.map(x => x.label); s.ans = null; s.order = null; paintCard(); return c;
@@ -636,7 +645,7 @@ const Talk = (() => {
   const WHY = { left: "앱을 벗어나서 통화를 끊었습니다", bye: "통화를 마쳤습니다", user: "통화를 마쳤습니다", idle: "2분 동안 말씀이 없어 끊었습니다", max: "한 번에 25분까지라 끊었습니다", cut: "연결이 끊겼습니다", quota: "오늘 무료 통화 한도를 다 썼습니다. 유료로 넘어가지 않습니다", offline: "인터넷 연결이 필요합니다", fail: "연결하지 못했습니다. 잠시 뒤 다시 걸어 주세요", mic: "마이크를 켤 수 없습니다", gesture: "아래 버튼을 한 번 눌러 주세요" };
   function end(why, msg) {
     const s = S; if (!s || s.over) return;
-    s.over = true; s.t1 = Date.now(); s.ready = false; clearInterval(s.timer); flushPlay(s); closeMic(s);
+    s.over = true; s.t1 = Date.now(); s.ready = false; clearInterval(s.timer); if (s.rec) s.rec.finish(!!s.t0 && s.lines.length > 0); flushPlay(s); closeMic(s);
     if (s.ws) { s.ws.onclose = s.ws.onmessage = null; try { s.ws.close(); } catch (e) {} }
     if (s.ctx) { try { s.ctx.close(); } catch (e) {} } if (s.wake) { try { s.wake.release(); } catch (e) {} }
     if (s.t0) { keep(s, true); flushLogs(); } if (window.Hands) Hands.after(why);   // v3.21 통화에서 "보내"라고 한 글
@@ -706,7 +715,7 @@ const Talk = (() => {
   function paint() {
     const s = S; if (!s || s.over) return;
     if (s.t0) $("talk-time").textContent = $("talk-mini-t").textContent = mmss(secOf(s));
-    const st = !s.t0 ? "" : s.redialing ? "다시 연결 중…" : s.busy ? s.busy + "…" : playing(s) ? "말하는 중" : s.muted ? "음소거 중" : "듣는 중";
+    const st = !s.t0 ? "" : s.redialing ? "다시 연결 중…" : s.busy ? s.busy + "…" : playing(s) ? "말하는 중" : s.muted ? "음소거 중" : "듣는 중", rc = !!(s.t0 && s.rec && s.rec.live); if (rc !== s.recOn) { s.recOn = rc; ovEl.classList.toggle("rec", rc); }
     if ($("talk-state").textContent !== st) $("talk-state").textContent = st;
     $("talk-ov").classList.toggle("speaking", !!s.t0 && playing(s)); const mb = $("talk-mute"); mb.classList.toggle("on", s.muted); mb.setAttribute("aria-pressed", String(s.muted)); $("talk-mute-t").textContent = s.muted ? "내 마이크 꺼짐" : "내 마이크 켜짐";
   }
@@ -739,7 +748,7 @@ const Talk = (() => {
   // ---------- 바로가기 #talk ----------
   let linkWait = location.hash === "#talk"; if (linkWait) takeLinkHash();
   window.addEventListener("hashchange", () => { if (location.hash !== "#talk") return; if (linkFromPop()) return; takeLinkHash(); if (CLOUD() && cloudReady) start(true); else linkWait = true; });
-  function onReady() { flushLogs(); if (window.Hands) setTimeout(() => Hands.flush(true), 2500); if (linkWait) { linkWait = false; setTimeout(() => start(true), 300); } }
+  function onReady() { flushLogs(); if (window.TalkRec) TalkRec.onReady(); if (window.Hands) setTimeout(() => Hands.flush(true), 2500); if (linkWait) { linkWait = false; setTimeout(() => start(true), 300); } }
 
   return { ai: talkAi, aiChanged: dropWarm, warm, start, hangup, mute, loud, mini, place, attach, docked, fresh, active, onReady, onData, setVol, vol, flushLogs, again() { const l = !!(S && S.link && !S.t0); hide(); start(l); }, toVoice() { hide(); voiceStart(false); }, _t: { numKo, dowSay, answerOf, judge, cardRead, readOk, makeResampler, get S() { return S; }, get W() { return W; }, set warmBlock(v) { warmBlock = v; }, get warmLog() { return warmLog; } } };
 })();
