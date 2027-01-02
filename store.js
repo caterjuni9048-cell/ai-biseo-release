@@ -1625,7 +1625,7 @@
     return false;
   }
 
-  let keepT = 0;
+  let keepT = 0, careT = 0;
   function scheduleReload() { clearTimeout(reloadTimer); reloadTimer = setTimeout(loadAll, 400); }
 
   function subscribe() {
@@ -1638,6 +1638,7 @@
       });
     });
     channel.on("postgres_changes", { event: "*", schema: "public", table: "followups", filter: "owner_id=eq." + user.id }, () => { clearTimeout(keepT); keepT = setTimeout(() => window.Keep && Keep.changed(), 800); });   // v1.76
+    channel.on("postgres_changes", { event: "*", schema: "public", table: "cares", filter: "owner_id=eq." + user.id }, () => { clearTimeout(careT); careT = setTimeout(() => window.Care && Care.changed(), 800); });   // v3.24
     channel.on("postgres_changes", { event: "*", schema: "public", table: "missed_calls", filter: "owner_id=eq." + user.id }, () => window.Phone && Phone.changed());   // v2.2
     channel.on("postgres_changes", { event: "*", schema: "public", table: "prod_events", filter: "owner_id=eq." + user.id }, () => window.Prod && Prod.changed());   // v1.91
     channel.on("postgres_changes", { event: "*", schema: "public", table: "stocks", filter: "owner_id=eq." + user.id }, () => { scheduleReload(); if (window.Keep && Keep.stock) Keep.stock(); });   // v1.87 장부가 바뀌면 재고판·설정 목록
@@ -2336,6 +2337,15 @@
     },
     async missedDone(ids, on) { if (!needOnline()) throw new Error("오프라인"); const { error } = await sb.rpc("missed_done", { p_ids: ids, p_done: on }); if (error) throw error; },
     async followSet(id, state) { if (!needOnline()) throw new Error("오프라인"); const { error } = await sb.rpc("followup_set", { p_id: id, p_state: state }); if (error) throw error; },
+    // v3.24 먼저 챙길 것: 읽기는 본인 것만(RLS), 누른 것은 함수로
+    async cares() {
+      if (!sb || !user) throw new Error("로그인 필요");
+      const [a, b] = await Promise.all([sb.from("cares").select("id,key,kind,who,title,why,ask,draft,links,due,urgent,state,show_at,follow_id").eq("state", "open").order("show_at", { ascending: true }).limit(100), sb.from("ui_state").select("v").eq("k", "care_mute").limit(1)]);
+      if (a.error) throw new Error(friendly(a.error)); const l = b.data && b.data[0] && b.data[0].v && b.data[0].v.list;
+      return { rows: a.data || [], mutes: Array.isArray(l) ? l : [] };
+    },
+    async careSet(id, act) { if (!needOnline()) throw new Error("오프라인"); const { data, error } = await sb.rpc("care_set", { p_id: id, p_act: act }); if (error) throw error; return data; },
+    async careMute(kind, who, on) { if (!needOnline()) throw new Error("오프라인"); const { data, error } = await sb.rpc("care_mute", { p_kind: kind, p_who: who, p_on: on }); if (error) throw error; return data; },
     followFind() { return this.talk("follow", {}); },
     stockBoard() { return this.talk("stock-board", {}); },
     // v1.91 생산 발주 내역: 읽기는 본인 것만(RLS), 직접 기록은 함수로, 연락 읽기는 서버
